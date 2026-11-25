@@ -41,7 +41,8 @@
     "kb": "Bază de cunoștințe…",
     "about": "Despre…",
     "preferences": "Setări aplicație",
-    "import": "Importă STL…"
+    "import": "Importă STL…",
+    "sculpt": "Sculptează mesh…"
   },
   "file": {
     "untitled": "Fără titlu",
@@ -595,5 +596,33 @@
     "tune": "Fiecare tăietură devine un cursor în Parametri, deci o poți muta și vedea previzualizarea.",
     "failed": "Nu s-a putut importa: {{error}}",
     "added": "{{name}} adăugat în model"
+  },
+  "sculpt": {
+    "title": "Sculptează {{name}}",
+    "mesh": "Mesh",
+    "brush": "Pensulă",
+    "radius": "Rază",
+    "strength": "Intensitate",
+    "invert": "Apasă în interior (sapă)",
+    "symmetry": "Simetrie",
+    "undo": "Anulează",
+    "redo": "Refă",
+    "subdivide": "Mai mult detaliu (subdivizare)",
+    "triangles": "{{count}} triunghiuri",
+    "tooBig": "Nu s-a subdivizat: ar depăși {{max}} triunghiuri.",
+    "help": "Click stânga: pensulă. Click dreapta: deplasare. Rotiță: zoom. Tragere pe spațiu gol: rotire. [ și ] schimbă raza.",
+    "saveNote": "Salvarea înlocuiește mesh-ul importat din proiect; modelul îl folosește imediat.",
+    "done": "Salvează și închide",
+    "none": "Nu există niciun mesh importat de sculptat. Importă mai întâi un STL.",
+    "failed": "Nu am putut deschide mesh-ul: {{error}}",
+    "saveFailed": "Nu am putut salva: {{error}}",
+    "empty": "Acest mesh nu are triunghiuri.",
+    "tools": {
+      "draw": "Desenează (lut)",
+      "smooth": "Netezește",
+      "grab": "Trage",
+      "inflate": "Umflă",
+      "flatten": "Aplatizează"
+    }
   }
 }

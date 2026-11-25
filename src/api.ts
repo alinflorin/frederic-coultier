@@ -389,6 +389,11 @@ export async function pickMeshToImport(): Promise<string | null> {
 
 export const importMesh = (path: string) => invoke<AssetInfo>("import_mesh", { path });
 export const listAssets = () => invoke<AssetInfo[]>("list_assets");
+/** The STL bytes of an imported mesh, as stored in the project. */
+export const readAsset = (name: string) => invoke<ArrayBuffer>("read_asset", { name });
+/** Replaces an imported mesh with a sculpted version (binary STL). The body goes raw, not through JSON. */
+export const writeAsset = (name: string, stl: Uint8Array) =>
+  invoke<AssetInfo>("write_asset", stl, { headers: { "x-asset-name": encodeURIComponent(name) } });
 export const removeAsset = (name: string) => invoke<boolean>("remove_asset", { name });
 /** A new project starts with no imported meshes. */
 export const clearAssets = () => invoke<void>("clear_assets");

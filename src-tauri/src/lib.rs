@@ -61,6 +61,50 @@ fn import_mesh(path: PathBuf) -> Result<assets::AssetInfo, String> {
     assets::add_stl(&name, bytes)
 }
 
+/// The STL bytes of an imported mesh, for sculpting. Binary reply, to keep megabytes out of JSON.
+#[tauri::command]
+fn read_asset(name: String) -> Result<Response, String> {
+    let bytes = assets::get(&name).ok_or_else(|| format!("no imported mesh named {name}"))?;
+    Ok(Response::new(bytes.to_vec()))
+}
+
+/// Replaces an imported mesh with its sculpted version. The body is the raw binary STL and the
+/// mesh's name travels in the `x-asset-name` header (percent-encoded), so nothing goes through JSON.
+#[tauri::command]
+fn write_asset(request: tauri::ipc::Request<'_>) -> Result<assets::AssetInfo, String> {
+    const MAX: usize = 256 * 1024 * 1024;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected a binary body".into());
+    };
+    if bytes.len() > MAX {
+        return Err("the sculpted mesh is too large (limit 256 MB)".into());
+    }
+    let name = request
+        .headers()
+        .get("x-asset-name")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing mesh name")?;
+    let name = urlencoding_decode(name);
+    assets::replace_stl(&name, bytes.clone()).ok_or_else(|| format!("could not store the sculpted mesh {name}"))
+}
+
+/// Minimal percent-decoding for the header above (names hold only letters, digits, `.`, `-`, `_`).
+fn urlencoding_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+            out.push(v);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Drops an imported mesh from the project. The source is the caller's business.
 #[tauri::command]
 fn remove_asset(name: String) -> bool {
@@ -482,6 +526,8 @@ pub fn run() {
             list_assets,
             import_mesh,
             remove_asset,
+            read_asset,
+            write_asset,
             agent::bridge::agent_reply,
             agent::mcp_status,
             agent::mcp_configure,

@@ -41,7 +41,8 @@
     "kb": "Knowledge base…",
     "about": "About…",
     "preferences": "App settings",
-    "import": "Import STL…"
+    "import": "Import STL…",
+    "sculpt": "Sculpt mesh…"
   },
   "file": {
     "untitled": "Untitled",
@@ -595,5 +596,33 @@
     "tune": "Each cut becomes a slider in Parameters, so you can move it and watch the preview.",
     "failed": "Could not import: {{error}}",
     "added": "Added {{name}} to the model"
+  },
+  "sculpt": {
+    "title": "Sculpt {{name}}",
+    "mesh": "Mesh",
+    "brush": "Brush",
+    "radius": "Radius",
+    "strength": "Strength",
+    "invert": "Push in (hold to carve)",
+    "symmetry": "Symmetry",
+    "undo": "Undo",
+    "redo": "Redo",
+    "subdivide": "Add detail (subdivide)",
+    "triangles": "{{count}} triangles",
+    "tooBig": "Not subdivided: that would pass {{max}} triangles.",
+    "help": "Left button: brush. Right button: pan. Scroll: zoom. Drag on empty space: orbit. [ and ] change the radius.",
+    "saveNote": "Saving replaces the imported mesh in the project; the model uses it right away.",
+    "done": "Save and close",
+    "none": "There is no imported mesh to sculpt. Import an STL first.",
+    "failed": "Could not open the mesh: {{error}}",
+    "saveFailed": "Could not save: {{error}}",
+    "empty": "This mesh has no triangles.",
+    "tools": {
+      "draw": "Draw (clay)",
+      "smooth": "Smooth",
+      "grab": "Grab",
+      "inflate": "Inflate",
+      "flatten": "Flatten"
+    }
   }
 }

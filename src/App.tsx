@@ -13,6 +13,7 @@ import {
   type PrintLayout,
   clearAssets,
   importMesh,
+  listAssets,
   pickMeshToImport,
   exportModel,
   inTauri,
@@ -29,6 +30,7 @@ import {
 import { emptyProject, sampleProject } from "./defaults";
 import { appendSource } from "./importScad";
 import { ImportDialog } from "./components/ImportDialog";
+import { SculptDialog } from "./components/SculptDialog";
 import { removeSnapshot, renameSnapshot, restoreSnapshot, withSnapshot } from "./history";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { addRecent, baseName, fromWire, getRecents, removeRecent, toWire } from "./project";
@@ -84,6 +86,10 @@ function App() {
   const [dialog, setDialog] = useState<DialogId>(null);
   /** An STL just imported, waiting for the user to choose what to remove from it. */
   const [imported, setImported] = useState<AssetInfo | null>(null);
+  /** The meshes in the project, while the sculpt window is open. */
+  const [sculpting, setSculpting] = useState<{ assets: AssetInfo[]; name: string } | null>(null);
+  /** Bumped when a mesh file was replaced, so the model is rendered again. */
+  const [assetRev, setAssetRev] = useState(0);
   const [pending, setPending] = useState<{ next: () => void } | null>(null);
   // Pictures and files waiting to go with the next chat message (the preview can add a drawing).
   const [draftFiles, setDraftFiles] = useState<Attached[]>([]);
@@ -243,7 +249,7 @@ function App() {
       }
     }, RENDER_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [source, projectId]);
+  }, [source, projectId, assetRev]);
 
   // --- print layout: tilted piece with supports, refreshed when anything it depends on changes ---
   const supOpts = project?.settings.printing.supports;
@@ -353,6 +359,15 @@ function App() {
       if (p) setImported(await importMesh(p));
     } catch (e) {
       notify(t("import.failed", { error: errorText(e) }));
+    }
+  };
+  const sculptMesh = async () => {
+    try {
+      const assets = await listAssets();
+      if (!assets.length) return notify(t("sculpt.none"));
+      setSculpting({ assets, name: assets[assets.length - 1].name });
+    } catch (e) {
+      notify(t("sculpt.failed", { error: errorText(e) }));
     }
   };
   const insertImport = (scad: string) => {
@@ -521,6 +536,7 @@ function App() {
           { label: t("menu.save"), shortcut: "Ctrl+S", onSelect: doSave, disabled: !open },
           { label: t("menu.saveAs"), shortcut: "Ctrl+Shift+S", onSelect: doSaveAs, disabled: !open },
           { label: t("menu.import"), onSelect: importStl, disabled: !open },
+          { label: t("menu.sculpt"), onSelect: () => void sculptMesh(), disabled: !open },
           { separator: true, label: "" },
           { label: t("menu.history"), shortcut: "Ctrl+H", onSelect: () => setDialog("history"), disabled: !open },
           { label: t("menu.export"), shortcut: "Ctrl+E", onSelect: () => setDialog("export"), disabled: !open },
@@ -761,6 +777,17 @@ function App() {
         </Box>
       )}
 
+      {sculpting && (
+        <SculptDialog
+          assets={sculpting.assets}
+          initial={sculpting.name}
+          onSaved={() => {
+            setAssetRev((n) => n + 1);
+            setDirty(true);
+          }}
+          onClose={() => setSculpting(null)}
+        />
+      )}
       {imported && <ImportDialog asset={imported} onInsert={insertImport} onClose={() => setImported(null)} />}
       {dialog === "settings" && project && (
         <SettingsDialog project={project} layout={layout} onChange={patchSettings} onSupports={patchSupports} onClose={() => setDialog(null)} />

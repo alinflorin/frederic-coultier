@@ -129,6 +129,19 @@ pub fn repair(name: &str) -> Option<(AssetInfo, bool)> {
     Some((AssetInfo { repair: report, ..info(name, &new) }, changed))
 }
 
+/// Replaces the bytes of the stored file `name` (a sculpted version of it). Returns None if there
+/// is no such file or the new bytes hold no triangles; the old file is then left as it was.
+pub fn replace_stl(name: &str, bytes: Vec<u8>) -> Option<AssetInfo> {
+    let probe = info(name, &bytes);
+    if probe.triangles == 0 {
+        return None;
+    }
+    let mut g = lock();
+    let slot = g.get_mut(name)?;
+    *slot = Arc::new(bytes);
+    Some(probe)
+}
+
 /// Adds an STL (binary or ASCII) under a name derived from `file_name`, never replacing another
 /// file: a clash gets `-2`, `-3`, ... Rejects files with no triangles.
 pub fn add_stl(file_name: &str, bytes: Vec<u8>) -> Result<AssetInfo, String> {
