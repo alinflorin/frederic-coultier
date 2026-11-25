@@ -9,6 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use openrscad_geom::Mesh;
+use serde::{Deserialize, Serialize};
 
 use crate::bvh::moller;
 
@@ -409,6 +410,126 @@ pub fn scale(m: &mut Mesh, at: &[(V3, V3)], radius: f64, factor: f64, axes: [boo
         }
     }
     apply(m, &delta)
+}
+
+// ------------------------------------------------------------------ the operation list
+
+/// One recorded edit of an imported mesh. The list of these, replayed on the file as it was
+/// imported, gives the file as it is now, so any step can be dropped or undone later. `radius` is
+/// None for "the whole mesh"; `edge` is None for the default (radius / 8); `refine` says whether
+/// triangles around the centres were split first.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum MeshOp {
+    Sculpt {
+        mode: String,
+        at: V3,
+        radius: Option<f64>,
+        amount: f64,
+        dir: Option<V3>,
+        passes: usize,
+        mirror: [bool; 3],
+        edge: Option<f64>,
+        refine: bool,
+    },
+    Move { at: V3, radius: f64, by: V3, mirror: [bool; 3], edge: Option<f64>, refine: bool },
+    Scale {
+        at: Option<V3>,
+        radius: Option<f64>,
+        factor: f64,
+        axes: [bool; 3],
+        mirror: [bool; 3],
+        edge: Option<f64>,
+        refine: bool,
+    },
+    Refine { at: V3, radius: f64, edge: f64 },
+}
+
+fn axes_text(a: [bool; 3]) -> String {
+    ["x", "y", "z"].iter().zip(a).filter(|(_, on)| *on).map(|(l, _)| *l).collect()
+}
+
+fn pt(v: V3) -> String {
+    format!("{},{},{}", fmt(v[0]), fmt(v[1]), fmt(v[2]))
+}
+
+fn fmt(v: f64) -> String {
+    let s = format!("{v:.3}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+impl MeshOp {
+    /// One line for `mesh-ops`.
+    pub fn describe(&self) -> String {
+        let reach = |r: &Option<f64>| r.map_or("--all".to_string(), |r| format!("--radius {}", fmt(r)));
+        let mir = |m: &[bool; 3]| if m.iter().any(|b| *b) { format!(" --mirror {}", axes_text(*m)) } else { String::new() };
+        match self {
+            MeshOp::Sculpt { mode, at, radius, amount, dir, passes, mirror, .. } => format!(
+                "sculpt {mode} --at {} {} --amount {}{}{}{}",
+                pt(*at),
+                reach(radius),
+                fmt(*amount),
+                dir.map_or(String::new(), |d| format!(" --dir {}", pt(d))),
+                if mode == "smooth" { format!(" --passes {passes}") } else { String::new() },
+                mir(mirror)
+            ),
+            MeshOp::Move { at, radius, by, mirror, .. } => {
+                format!("move --at {} --radius {} --by {}{}", pt(*at), fmt(*radius), pt(*by), mir(mirror))
+            }
+            MeshOp::Scale { at, radius, factor, axes, mirror, .. } => format!(
+                "scale --factor {}{}{} {}{}",
+                fmt(*factor),
+                if *axes == [true; 3] { String::new() } else { format!(" --axis {}", axes_text(*axes)) },
+                at.map_or(String::new(), |a| format!(" --at {}", pt(a))),
+                reach(radius),
+                mir(mirror)
+            ),
+            MeshOp::Refine { at, radius, edge } => format!("refine --at {} --radius {} --edge {}", pt(*at), fmt(*radius), fmt(*edge)),
+        }
+    }
+}
+
+/// What running an operation did.
+#[derive(Debug, Default, Clone)]
+pub struct Ran {
+    pub moved: Moved,
+    /// Triangles added by splitting.
+    pub added: usize,
+}
+
+fn split_around(m: &mut Mesh, at: &[(V3, V3)], radius: Option<f64>, edge: Option<f64>, refine_on: bool) -> usize {
+    let Some(radius) = radius.filter(|_| refine_on) else { return 0 };
+    let diag = bounds(m).map_or(1.0, |(lo, hi)| len(sub(hi, lo)));
+    let edge = edge.unwrap_or((radius / 8.0).max(diag / 1500.0));
+    at.iter().map(|&(c, _)| refine(m, &Region { center: c, radius }, edge, MAX_TRIANGLES)).sum()
+}
+
+/// Runs one operation on a mesh. Errors are things the caller got wrong (an unknown mode).
+pub fn run(m: &mut Mesh, op: &MeshOp) -> Result<Ran, String> {
+    match op {
+        MeshOp::Sculpt { mode, at, radius, amount, dir, passes, mirror, edge, refine } => {
+            let mode = Mode::parse(mode)?;
+            let centres = mirrored(m, *at, *mirror);
+            let added = split_around(m, &centres, *radius, *edge, *refine);
+            let moved = brush(m, mode, &centres, radius.unwrap_or(f64::INFINITY), *amount, *dir, *passes);
+            Ok(Ran { moved, added })
+        }
+        MeshOp::Move { at, radius, by, mirror, edge, refine } => {
+            let centres = mirrored(m, *at, *mirror);
+            let added = split_around(m, &centres, Some(*radius), *edge, *refine);
+            Ok(Ran { moved: grab(m, &centres, *radius, *by), added })
+        }
+        MeshOp::Scale { at, radius, factor, axes, mirror, edge, refine } => {
+            let mid = bounds(m).map_or([0.0; 3], |(lo, hi)| mul(add(lo, hi), 0.5));
+            let centres = mirrored(m, at.unwrap_or(mid), *mirror);
+            let added = split_around(m, &centres, *radius, *edge, *refine);
+            Ok(Ran { moved: scale(m, &centres, radius.unwrap_or(f64::INFINITY), *factor, *axes), added })
+        }
+        MeshOp::Refine { at, radius, edge } => {
+            let added = refine(m, &Region { center: *at, radius: *radius }, *edge, MAX_TRIANGLES);
+            Ok(Ran { moved: Moved::default(), added })
+        }
+    }
 }
 
 // ------------------------------------------------------------------ reading the surface

@@ -142,7 +142,7 @@ When the user brings their own STL (`import-mesh`) there are two ways to change 
 Two rules of order and cost:
 
 - `mesh-*` changes the file and OpenSCAD combines the file with other shapes, so **shape the surface first with `mesh-*`, then cut and add with OpenSCAD**. Cuts made earlier at fixed positions may no longer fit.
-- An OpenSCAD value can be changed later with a slider; a `mesh-*` stroke cannot, only `mesh-undo` (8 steps, lost when the project closes). If the user may want to tune the value, prefer OpenSCAD. If a shape could be made either way (a groove, a rib), prefer OpenSCAD when it is a clean shape and `mesh-*` when it should follow the surface.
+- An OpenSCAD value can be changed later with a slider; a `mesh-*` stroke has no slider; it is a step in a list (`mesh-ops`) that you can take back with `mesh-undo` or remove with `mesh-drop`, but not tune. If the user may want to tune the value, prefer OpenSCAD. If a shape could be made either way (a groove, a rib), prefer OpenSCAD when it is a clean shape and `mesh-*` when it should follow the surface.
 
 How to work with `mesh-*`:
 

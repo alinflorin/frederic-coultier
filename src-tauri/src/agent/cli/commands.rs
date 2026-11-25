@@ -82,6 +82,8 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "mesh-scale" => mesh_scale(c, args).await,
         "mesh-refine" => mesh_refine(c, args).await,
         "mesh-undo" => mesh_undo(c, args).await,
+        "mesh-ops" => mesh_ops(c, args).await,
+        "mesh-drop" => mesh_drop(c, args).await,
         "save-project" | "save" => save_project(c, args).await,
         "history" => history(c, args).await,
         "snapshot" => snapshot(c, args).await,
@@ -390,6 +392,9 @@ async fn repair_mesh(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     let [name] = p.pos.as_slice() else {
         return Err("give exactly one imported file name (see import-mesh)".into());
     };
+    if !crate::assets::ops(name).is_empty() {
+        return Err(format!("{name} has mesh-* edits (see mesh-ops), and a repair could not be replayed with them. Run `mesh-undo {name} --all`, repair, then redo the edits"));
+    }
     let (a, changed) =
         crate::assets::repair(name).ok_or("no imported file has that name")?;
     match (&a.repair, changed) {
@@ -459,28 +464,18 @@ fn mesh_mirror(p: &Parsed) -> Result<[bool; 3], String> {
     p.value("mirror").map_or(Ok([false; 3]), crate::meshedit::parse_axes)
 }
 
-/// Splits long triangles around the centres so a stroke has vertices to move, unless told not to.
-fn mesh_prepare(m: &mut openrscad_geom::Mesh, p: &Parsed, at: &[([f64; 3], [f64; 3])], radius: f64) -> Result<usize, String> {
-    if p.has("no-refine") || radius.is_infinite() {
-        return Ok(0);
+/// Runs `op` on the stored file, records it in the file's operation list, tells the app, and
+/// reports what the preview made of it. Nothing is stored when it moved nothing.
+async fn mesh_apply(c: &Ctx<'_>, name: &str, op: crate::meshedit::MeshOp, radius: Option<f64>, what: &str) -> Result<Out, String> {
+    let mut m = mesh_of(name)?;
+    let ran = crate::meshedit::run(&mut m, &op)?;
+    let is_refine = matches!(op, crate::meshedit::MeshOp::Refine { .. });
+    if ran.moved.vertices == 0 && !is_refine {
+        return Err(nothing_moved(radius.unwrap_or(f64::INFINITY)));
     }
-    let diag = crate::meshedit::bounds(m).map_or(1.0, |(lo, hi)| {
-        ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt()
-    });
-    let edge = p.number("edge")?.unwrap_or((radius / 8.0).max(diag / 1500.0));
-    if edge <= 0.0 {
-        return Err("--edge must be above 0".into());
+    if is_refine && ran.added == 0 {
+        return Err("no edge is longer than that in the region (or the triangle limit was reached); nothing was changed".into());
     }
-    let mut added = 0;
-    for &(c, _) in at {
-        let reg = crate::meshedit::Region { center: c, radius };
-        added += crate::meshedit::refine(m, &reg, edge, crate::meshedit::MAX_TRIANGLES);
-    }
-    Ok(added)
-}
-
-/// Stores the edited mesh, tells the app, and reports what the preview made of it.
-async fn mesh_commit(c: &Ctx<'_>, name: &str, m: &openrscad_geom::Mesh, what: String) -> Result<Out, String> {
     if m.tris.len() > crate::meshedit::MAX_TRIANGLES {
         return Err(format!(
             "that would make {} triangles, above the limit of {}; nothing was changed. Use a smaller radius or a larger --edge",
@@ -488,15 +483,23 @@ async fn mesh_commit(c: &Ctx<'_>, name: &str, m: &openrscad_geom::Mesh, what: St
             crate::meshedit::MAX_TRIANGLES
         ));
     }
-    let info = crate::assets::edit_stl(name, m.to_binary_stl()).ok_or("could not store the edited mesh")?;
-    let tail = match c.slow("assets.changed", json!({})).await {
-        Ok(r) => render_summary(&r),
-        Err(m) => format!("(could not read the render result: {m})"),
-    };
+    let info = crate::assets::push_op(name, op, m.to_binary_stl()).ok_or("could not store the edited mesh")?;
+    let steps = crate::assets::ops(name).len();
+    let split = if ran.added > 0 { format!(", after adding {} triangles there", ran.added) } else { String::new() };
+    let moved = if is_refine { String::new() } else { format!(": {} vertices moved, at most {} mm", ran.moved.vertices, n(ran.moved.max)) };
+    let tail = app_render(c).await;
     say(format!(
-        "ok: {what}; {name} has {} triangles now. mesh-undo {name} takes it back.\n{tail}",
+        "ok: {what}{moved}{split}; step {steps} of {name}, {} triangles now. `mesh-undo {name}` takes it back.\n{tail}",
         info.triangles
     ))
+}
+
+/// Tells the app a mesh changed and returns the line about the re-render.
+async fn app_render(c: &Ctx<'_>) -> String {
+    match c.slow("assets.changed", json!({})).await {
+        Ok(r) => render_summary(&r),
+        Err(m) => format!("(could not read the render result: {m})"),
+    }
 }
 
 fn nothing_moved(radius: f64) -> String {
@@ -542,15 +545,14 @@ async fn mesh_probe(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
 }
 
 async fn mesh_sculpt(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
-    use crate::meshedit::{self as me, Mode};
+    use crate::meshedit::{MeshOp, Mode};
     let p = options(args, MESH_SCULPT_FLAGS)?;
     let [name, mode] = p.pos.as_slice() else {
         return Err("give the file name and a mode: mesh-sculpt NAME draw|inflate|smooth|flatten --at X,Y,Z --radius R".into());
     };
-    let mode = Mode::parse(mode)?;
+    let m = Mode::parse(mode)?;
     let (at, radius) = mesh_region(&p, true)?;
-    let mut m = mesh_of(name)?;
-    let amount = match (p.number("amount")?, mode) {
+    let amount = match (p.number("amount")?, m) {
         (Some(a), _) => a,
         (None, Mode::Draw | Mode::Inflate) => {
             return Err("give --amount D: how far to push in mm (negative goes into the surface)".into());
@@ -558,44 +560,47 @@ async fn mesh_sculpt(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
         (None, Mode::Smooth) => 0.5,
         (None, Mode::Flatten) => 0.8,
     };
-    let dir = p.value("dir").map(parse::point).transpose()?;
-    let passes = p.number("passes")?.map_or(3, |v| v.clamp(1.0, 50.0) as usize);
-    let centres = me::mirrored(&m, at.unwrap_or([0.0; 3]), mesh_mirror(&p)?);
-    let added = mesh_prepare(&mut m, &p, &centres, radius)?;
-    let moved = me::brush(&mut m, mode, &centres, radius, amount, dir, passes);
-    if moved.vertices == 0 {
-        return Err(nothing_moved(radius));
-    }
-    let word = match mode {
+    let op = MeshOp::Sculpt {
+        mode: mode.clone(),
+        at: at.unwrap_or([0.0; 3]),
+        radius: radius.is_finite().then_some(radius),
+        amount,
+        dir: p.value("dir").map(parse::point).transpose()?,
+        passes: p.number("passes")?.map_or(3, |v| v.clamp(1.0, 50.0) as usize),
+        mirror: mesh_mirror(&p)?,
+        edge: mesh_edge(&p)?,
+        refine: !p.has("no-refine"),
+    };
+    let word = match m {
         Mode::Draw => "drew",
         Mode::Inflate => "inflated",
         Mode::Smooth => "smoothed",
         Mode::Flatten => "flattened",
     };
     let where_ = if radius.is_infinite() { "the whole mesh".to_string() } else { format!("within {} mm of ({})", n(radius), p3(at.unwrap_or_default())) };
-    let split = if added > 0 { format!(", after adding {added} triangles there for detail") } else { String::new() };
-    mesh_commit(c, name, &m, format!("{word} {where_}: {} vertices moved, at most {} mm{split}", moved.vertices, n(moved.max))).await
+    mesh_apply(c, name, op, Some(radius), &format!("{word} {where_}")).await
+}
+
+fn mesh_edge(p: &Parsed) -> Result<Option<f64>, String> {
+    match p.number("edge")? {
+        Some(e) if e <= 0.0 => Err("--edge must be above 0".into()),
+        e => Ok(e),
+    }
 }
 
 async fn mesh_move(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
-    use crate::meshedit as me;
+    use crate::meshedit::MeshOp;
     let p = options(args, MESH_MOVE_FLAGS)?;
     let name = mesh_name(&p)?;
     let (at, radius) = mesh_region(&p, false)?;
     let by = parse::point(p.value("by").ok_or("give --by DX,DY,DZ: how far to pull the patch, in mm")?)?;
-    let mut m = mesh_of(&name)?;
-    let centres = me::mirrored(&m, at.unwrap_or_default(), mesh_mirror(&p)?);
-    let added = mesh_prepare(&mut m, &p, &centres, radius)?;
-    let moved = me::grab(&mut m, &centres, radius, by);
-    if moved.vertices == 0 {
-        return Err(nothing_moved(radius));
-    }
-    let split = if added > 0 { format!(", after adding {added} triangles there" ) } else { String::new() };
-    mesh_commit(c, &name, &m, format!("pulled the patch around ({}) by ({}): {} vertices moved, at most {} mm{split}", p3(at.unwrap_or_default()), p3(by), moved.vertices, n(moved.max))).await
+    let at = at.unwrap_or_default();
+    let op = MeshOp::Move { at, radius, by, mirror: mesh_mirror(&p)?, edge: mesh_edge(&p)?, refine: !p.has("no-refine") };
+    mesh_apply(c, &name, op, Some(radius), &format!("pulled the patch around ({}) by ({})", p3(at), p3(by))).await
 }
 
 async fn mesh_scale(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
-    use crate::meshedit as me;
+    use crate::meshedit::{self as me, MeshOp};
     let p = options(args, MESH_SCALE_FLAGS)?;
     let name = mesh_name(&p)?;
     let (at, radius) = mesh_region(&p, true)?;
@@ -607,48 +612,72 @@ async fn mesh_scale(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     if axes == [false; 3] {
         return Err("--axis needs at least one of x, y, z".into());
     }
-    let mut m = mesh_of(&name)?;
-    // the whole mesh scales about the given point, or about its middle
-    let mid = me::bounds(&m).map_or([0.0; 3], |(lo, hi)| [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0]);
-    let centre = at.unwrap_or(mid);
-    let centres = me::mirrored(&m, centre, mesh_mirror(&p)?);
-    let added = mesh_prepare(&mut m, &p, &centres, radius)?;
-    let moved = me::scale(&mut m, &centres, radius, factor, axes);
-    if moved.vertices == 0 {
-        return Err(nothing_moved(radius));
-    }
-    let where_ = if radius.is_infinite() { format!("the whole mesh about ({})", p3(centre)) } else { format!("the patch within {} mm of ({})", n(radius), p3(centre)) };
-    let split = if added > 0 { format!(", after adding {added} triangles there") } else { String::new() };
-    mesh_commit(c, &name, &m, format!("scaled {where_} by {}: {} vertices moved, at most {} mm{split}", n(factor), moved.vertices, n(moved.max))).await
+    let op = MeshOp::Scale {
+        at,
+        radius: radius.is_finite().then_some(radius),
+        factor,
+        axes,
+        mirror: mesh_mirror(&p)?,
+        edge: mesh_edge(&p)?,
+        refine: !p.has("no-refine"),
+    };
+    let where_ = if radius.is_infinite() { "the whole mesh".to_string() } else { format!("the patch within {} mm of ({})", n(radius), p3(at.unwrap_or_default())) };
+    mesh_apply(c, &name, op, Some(radius), &format!("scaled {where_} by {}", n(factor))).await
 }
 
 async fn mesh_refine(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
-    use crate::meshedit as me;
+    use crate::meshedit::MeshOp;
     let p = options(args, MESH_REFINE_FLAGS)?;
     let name = mesh_name(&p)?;
     let (at, radius) = mesh_region(&p, false)?;
-    let edge = p.number("edge")?.ok_or("give --edge L: split triangle edges longer than this many mm")?;
-    if edge <= 0.0 {
-        return Err("--edge must be above 0".into());
-    }
-    let mut m = mesh_of(&name)?;
-    let reg = me::Region { center: at.unwrap_or_default(), radius };
-    let added = me::refine(&mut m, &reg, edge, me::MAX_TRIANGLES);
-    if added == 0 {
-        return Err(format!("no edge longer than {} mm in that region (or the triangle limit was reached); nothing was changed", n(edge)));
-    }
-    mesh_commit(c, &name, &m, format!("added {added} triangles within {} mm of ({}); the shape is unchanged", n(radius), p3(at.unwrap_or_default()))).await
+    let edge = mesh_edge(&p)?.ok_or("give --edge L: split triangle edges longer than this many mm")?;
+    let at = at.unwrap_or_default();
+    let op = MeshOp::Refine { at, radius, edge };
+    mesh_apply(c, &name, op, Some(radius), &format!("split the triangles within {} mm of ({}); the shape is unchanged", n(radius), p3(at))).await
 }
 
-async fn mesh_undo(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+async fn mesh_ops(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     let p = options(args, NO_FLAGS)?;
     let name = mesh_name(&p)?;
-    let info = crate::assets::undo(&name).ok_or("nothing to undo for that file (only mesh-* edits of this session can be undone)")?;
-    let tail = match c.slow("assets.changed", json!({})).await {
-        Ok(r) => render_summary(&r),
-        Err(m) => format!("(could not read the render result: {m})"),
+    mesh_of(&name)?;
+    let list = crate::assets::ops(&name);
+    if list.is_empty() {
+        return say(format!("{name} has no mesh-* edits: it is as imported (or as last sculpted by hand)"));
+    }
+    let lines: Vec<String> = list.iter().enumerate().map(|(i, o)| format!("{}: {}", i + 1, o.describe())).collect();
+    say(format!("{name}: {} step(s) on top of the imported mesh, oldest first\n{}\nmesh-undo takes the last one back, mesh-drop N removes step N and replays the rest", list.len(), lines.join("\n")))
+}
+
+pub(super) const MESH_UNDO_FLAGS: &[Flag] = &[switch("all")];
+
+async fn mesh_undo(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, MESH_UNDO_FLAGS)?;
+    let name = mesh_name(&p)?;
+    let all = p.has("all");
+    let info = crate::assets::rewind(&name, |l| {
+        if all { l.clear() } else { l.pop(); }
+        Ok(())
+    })?;
+    let left = crate::assets::ops(&name).len();
+    let tail = app_render(c).await;
+    say(format!("ok: {name} is {} ({} triangles)\n{tail}", if left == 0 { "back as imported".to_string() } else { format!("back to step {left}") }, info.triangles))
+}
+
+async fn mesh_drop(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, NO_FLAGS)?;
+    let [name, step] = p.pos.as_slice() else {
+        return Err("give the file name and the step number: mesh-drop NAME N (see mesh-ops)".into());
     };
-    say(format!("ok: {name} is back to its previous version ({} triangles)\n{tail}", info.triangles))
+    let k: usize = step.parse().map_err(|_| format!("{step:?} is not a step number"))?;
+    let info = crate::assets::rewind(name, |l| {
+        if k == 0 || k > l.len() {
+            return Err(format!("there is no step {k}; the file has {} (see mesh-ops)", l.len()));
+        }
+        l.remove(k - 1);
+        Ok(())
+    })?;
+    let tail = app_render(c).await;
+    say(format!("ok: step {k} of {name} removed and the later ones replayed ({} triangles)\n{tail}", info.triangles))
 }
 
 async fn import_mesh(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
@@ -2389,9 +2418,24 @@ mod tests {
         a.err("mesh-sculpt nope.stl smooth --all").await;
         a.ok("mesh-move plate.stl --at 5,5,0 --radius 3 --by 0,0,1 --mirror x").await;
         a.ok("mesh-scale plate.stl --all --factor 2 --axis xy").await;
+        let out = a.ok("mesh-ops plate.stl").await;
+        assert!(out.contains("3 step(s)") && out.contains("1: sculpt draw") && out.contains("3: scale"), "{out}");
+        // the list and the starting mesh travel with the project and come back as they were
+        let saved: Vec<(String, Vec<u8>)> = crate::assets::all().into_iter().map(|(n, b)| (n, b.to_vec())).collect();
+        assert!(saved.iter().any(|(n, _)| n == "plate.stl.base") && saved.iter().any(|(n, _)| n == "plate.stl.ops.json"));
+        let now = crate::assets::get("plate.stl").unwrap().to_vec();
+        crate::assets::replace_all(saved);
+        assert_eq!(crate::assets::ops("plate.stl").len(), 3);
+        assert_eq!(crate::assets::get("plate.stl").unwrap().to_vec(), now);
+        // a middle step can be removed; the rest is replayed
+        a.ok("mesh-drop plate.stl 1").await;
+        assert!(zmax() > 1.9 && zmax() < 2.1, "{}", zmax()); // only the move is left (twice: the centre is on the mirror plane); the 0.5 bump is gone
+        a.err("mesh-drop plate.stl 9").await;
+        a.err("repair-mesh plate.stl").await;
+        a.ok("mesh-sculpt plate.stl draw --at 5,5,2 --radius 2 --amount 0.5").await;
         a.ok("mesh-undo plate.stl").await;
         a.ok("mesh-undo plate.stl").await;
-        a.ok("mesh-undo plate.stl").await;
+        a.ok("mesh-undo plate.stl --all").await;
         assert_eq!(crate::assets::get("plate.stl").unwrap().len(), plate.to_binary_stl().len());
         assert!(zmax().abs() < 1e-6);
         a.err("mesh-undo plate.stl").await;
