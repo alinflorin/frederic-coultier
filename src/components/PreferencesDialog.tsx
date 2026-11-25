@@ -55,6 +55,7 @@ export function PreferencesDialog({
   const { t, i18n } = useTranslation();
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const [allTools, setAllTools] = useState(() => getPref<boolean>("chatAllTools") === true);
+  const [codeMode, setCodeMode] = useState(() => getPref<boolean>("chatCodeMode") === true);
   // someone may have signed in since the app started
   useEffect(() => {
     onRefreshEngines();
@@ -128,6 +129,17 @@ export function PreferencesDialog({
         />
       </Field>
       <Note>{t("prefs.chat.allToolsHint")}</Note>
+      <Field label={t("prefs.chat.codeMode")}>
+        <Check
+          checked={codeMode}
+          onChange={(on) => {
+            setPref("chatCodeMode", on);
+            setCodeMode(on);
+          }}
+          label=""
+        />
+      </Field>
+      <Note>{t("prefs.chat.codeModeHint")}</Note>
       <Field label={t("prefs.chat.chime")}>
         <Check checked={chime.on} onChange={setChimeOn} label="" />
         <Button type="button" variant="default" size="xs" onClick={playChime}>{t("prefs.chat.chimePlay")}</Button>

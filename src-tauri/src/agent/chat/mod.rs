@@ -189,6 +189,8 @@ pub struct Turn<'a> {
     pub mcp_url: &'a str,
     /// Every tool the agent has; otherwise web search, reading files and ours.
     pub all_tools: bool,
+    /// Claude Code's experimental Code Mode (one script makes several tool calls); ignored by other engines.
+    pub code_mode: bool,
 }
 
 /// A process to start.
@@ -596,6 +598,7 @@ pub async fn chat_send(
     model: Option<String>,
     effort: Option<String>,
     all_tools: Option<bool>,
+    code_mode: Option<bool>,
     app: AppHandle,
     mcp: State<'_, Arc<Mcp>>,
     running: State<'_, Running>,
@@ -641,6 +644,7 @@ pub async fn chat_send(
         session: session.as_deref(),
         mcp_url: &url,
         all_tools: all_tools.unwrap_or(false),
+        code_mode: code_mode.unwrap_or(false),
     };
     let result = run(e.as_ref(), &turn, &paths, &cancel, &emit).await;
     *running.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
@@ -781,6 +785,7 @@ mod tests {
                 session: None,
                 mcp_url: &url,
                 all_tools: true,
+                code_mode: false,
             };
             let r1 = run(e.as_ref(), &first, &paths, &cancel, &say)
                 .await
@@ -800,6 +805,7 @@ mod tests {
                 session: r1.session.as_deref(),
                 mcp_url: &url,
                 all_tools: true,
+                code_mode: false,
             };
             let r2 = run(e.as_ref(), &second, &paths, &cancel, &say)
                 .await

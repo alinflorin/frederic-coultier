@@ -62,7 +62,10 @@ export const sendToEngine = (
   effort: string,
   files: Attached[] = [],
 ) =>
-  invoke<Reply>("chat_send", { engineId, prompt, files, session, model, effort, allTools: getPref<boolean>("chatAllTools") === true });
+  invoke<Reply>("chat_send", {
+    engineId, prompt, files, session, model, effort, allTools: getPref<boolean>("chatAllTools") === true,
+    codeMode: getPref<boolean>("chatCodeMode") === true,
+  });
 
 export const stopEngine = () => invoke("chat_cancel");
 

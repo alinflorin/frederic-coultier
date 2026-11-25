@@ -461,6 +461,8 @@
       "chimeAfter": "Timp minim (secunde)",
       "chimePlay": "Ascultă",
       "allToolsHint": "Dezactivat: agentul poate căuta pe web, citi fișiere și folosi FC. Activat: și shell-ul, modificarea fișierelor și orice alt tool are.",
+      "codeMode": "Code Mode (doar Claude, experimental)",
+      "codeModeHint": "Dezactivat implicit. Agentul scrie un singur script care face mai multe apeluri de tool-uri și vede doar ce returnează scriptul. Adaugă circa 8k tokeni de prompt per mesaj, deci merită doar când agentul face multe apeluri. Experimental în Claude Code; se poate schimba sau elimina în orice versiune.",
       "enabled": "Activat",
       "hint": "Afișează un panou de chat lângă editor, unde Claude sau Codex proiectează împreună cu tine. Folosește contul cu care ești deja autentificat pe acest calculator.",
       "agent": "Agent",

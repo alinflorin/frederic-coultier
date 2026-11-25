@@ -115,8 +115,14 @@ impl Engine for Claude {
         } else {
             // ours, web search and reading files; anything else is refused without asking
             args.extend(["--permission-mode", "dontAsk"].map(String::from));
-            args.extend(["--tools", "WebSearch,WebFetch,Read,Glob,Grep"].map(String::from));
-            args.extend(["--allowedTools", "WebSearch,WebFetch,Read,Glob,Grep"].map(String::from));
+            // Code Mode's tool is called REPL; a tool not named in --tools is dropped without a message
+            let tools = if turn.code_mode { "REPL,WebSearch,WebFetch,Read,Glob,Grep" } else { "WebSearch,WebFetch,Read,Glob,Grep" };
+            args.extend(["--tools", tools].map(String::from));
+            args.extend(["--allowedTools", tools].map(String::from));
+        }
+        if turn.code_mode {
+            // `-p` reads this variable only from the env block of --settings, not from the environment
+            args.extend(["--settings", r#"{"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}"#].map(String::from));
         }
         args.push("--append-system-prompt-file".into());
         args.push(manual.to_string_lossy().into_owned());
@@ -392,6 +398,7 @@ mod tests {
             session: None,
             mcp_url: "http://127.0.0.1:1/mcp",
             all_tools: true,
+            code_mode: false,
         };
         let inv = Claude.prepare(&t, &paths("pictures_and_text_files_go_in_one_structured_message")).unwrap();
         assert!(inv.args.join(" ").contains("--input-format stream-json"));
@@ -414,11 +421,36 @@ mod tests {
             session: None,
             mcp_url: "http://127.0.0.1:1/mcp",
             all_tools: false,
+            code_mode: false,
         };
         let a = Claude.prepare(&t, &p).unwrap().args.join(" ");
         assert!(
             a.contains("--permission-mode dontAsk") && a.contains("--tools WebSearch,WebFetch,Read,Glob,Grep") && a.contains("--allowedTools WebSearch"),
             "{a}"
+        );
+    }
+
+    #[test]
+    fn code_mode_adds_the_repl_tool_and_the_setting_only_when_on() {
+        let p = paths("code_mode_adds_the_repl_tool_and_the_setting_only_when_on");
+        let mut t = Turn {
+            model: None,
+            effort: None,
+            instructions: "",
+            prompt: "hi",
+            files: &[],
+            session: None,
+            mcp_url: "http://127.0.0.1:1/mcp",
+            all_tools: false,
+            code_mode: false,
+        };
+        let off = Claude.prepare(&t, &p).unwrap().args.join(" ");
+        assert!(!off.contains("REPL") && !off.contains("CODE_MODE"), "{off}");
+        t.code_mode = true;
+        let on = Claude.prepare(&t, &p).unwrap().args.join(" ");
+        assert!(
+            on.contains("--tools REPL,WebSearch") && on.contains("--allowedTools REPL,WebSearch") && on.contains("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"),
+            "{on}"
         );
     }
 
@@ -434,6 +466,7 @@ mod tests {
             session: Some("s1"),
             mcp_url: "http://127.0.0.1:1/mcp",
             all_tools: true,
+            code_mode: false,
         };
         let inv = Claude.prepare(&t, &p).unwrap();
         let a = inv.args.join(" ");

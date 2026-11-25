@@ -445,6 +445,7 @@ mod tests {
             session: Some("t9"),
             mcp_url: "http://127.0.0.1:1/mcp",
             all_tools: true,
+            code_mode: false,
         };
         let inv = Codex.prepare(&t, &p).unwrap();
         assert_eq!(inv.args[..4], ["exec", "--approve-for-me", "resume", "t9"]);

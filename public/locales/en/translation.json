@@ -461,6 +461,8 @@
       "chimeAfter": "Minimum time (seconds)",
       "chimePlay": "Play",
       "allToolsHint": "Off: the agent may use web search, read files and use FC. On: also its shell, file changes and any other tool it has.",
+      "codeMode": "Code Mode (Claude only, experimental)",
+      "codeModeHint": "Off by default. The agent writes one script that makes several tool calls and only sees what the script returns. It adds about 8k prompt tokens per message, so it only pays off when the agent makes many calls. Experimental in Claude Code; it can change or be removed in any release.",
       "enabled": "Enabled",
       "hint": "Shows a chat panel next to the editor, where Claude or Codex designs with you. It uses the account you are already signed in with on this computer.",
       "agent": "Agent",
