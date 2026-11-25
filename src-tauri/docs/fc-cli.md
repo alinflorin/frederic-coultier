@@ -149,8 +149,9 @@ How to work with `mesh-*`:
 1. `mesh-info` for the bounds, then `shot` to see the piece. Coordinates of `mesh-*` are the file's own, not the model's when the source moves or scales the `import()`.
 2. `mesh-probe` to turn "the left shoulder" into a surface point and its normal before every stroke.
 3. Small strokes, then `shot`, then the next. If a stroke looks wrong, `mesh-undo` and try again with a smaller amount or radius.
-4. Symmetric pieces: add `--mirror x` (or the right axis) instead of repeating the stroke.
-5. When done, `check` the piece as usual; heavy sculpting can leave thin walls.
+4. Exact corrections (a corner, a prong tip, a stray point): `mesh-vertices` to see the vertices around a spot, then `mesh-vertex` to move one. Moving one vertex stretches the triangles around it, so keep it small, and use the brushes for anything soft.
+5. Symmetric pieces: add `--mirror x` (or the right axis) instead of repeating the stroke.
+6. When done, `check` the piece as usual; heavy sculpting can leave thin walls.
 
 ### 3.5 Supports (only when explicitly asked)
 

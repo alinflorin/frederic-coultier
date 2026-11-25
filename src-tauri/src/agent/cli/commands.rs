@@ -80,6 +80,8 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "mesh-sculpt" => mesh_sculpt(c, args).await,
         "mesh-move" => mesh_move(c, args).await,
         "mesh-scale" => mesh_scale(c, args).await,
+        "mesh-vertices" => mesh_vertices(c, args).await,
+        "mesh-vertex" => mesh_vertex(c, args).await,
         "mesh-refine" => mesh_refine(c, args).await,
         "mesh-undo" => mesh_undo(c, args).await,
         "mesh-ops" => mesh_ops(c, args).await,
@@ -595,8 +597,52 @@ async fn mesh_move(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     let (at, radius) = mesh_region(&p, false)?;
     let by = parse::point(p.value("by").ok_or("give --by DX,DY,DZ: how far to pull the patch, in mm")?)?;
     let at = at.unwrap_or_default();
-    let op = MeshOp::Move { at, radius, by, mirror: mesh_mirror(&p)?, edge: mesh_edge(&p)?, refine: !p.has("no-refine") };
+    let falloff = p.value("falloff").map_or(Ok(crate::meshedit::Falloff::Smooth), crate::meshedit::Falloff::parse)?;
+    let op = MeshOp::Move { at, radius, by, mirror: mesh_mirror(&p)?, edge: mesh_edge(&p)?, refine: !p.has("no-refine"), falloff };
     mesh_apply(c, &name, op, Some(radius), &format!("pulled the patch around ({}) by ({})", p3(at), p3(by))).await
+}
+
+async fn mesh_vertices(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, MESH_VERTICES_FLAGS)?;
+    let name = mesh_name(&p)?;
+    let (at, radius) = mesh_region(&p, false)?;
+    let limit = p.number("limit")?.map_or(30, |v| v.clamp(1.0, 100.0) as usize);
+    let m = mesh_of(&name)?;
+    let (list, total) = crate::meshedit::vertices_near(&m, at.unwrap_or_default(), radius, limit);
+    if list.is_empty() {
+        return say(format!("no vertex within {} mm of that point; try a larger --radius, or mesh-probe to find the surface", n(radius)));
+    }
+    let mut out = format!("{total} vertices within {} mm; the {} nearest, nearest first (position | outward normal | distance | longest edge here):", n(radius), list.len());
+    for v in &list {
+        out.push_str(&format!("\n  ({}) | ({}) | {} | {}", p3(v.point), p3(v.normal), n(v.dist), n(v.edge)));
+    }
+    out.push_str("\nmove one with mesh-vertex NAME --at X,Y,Z --by DX,DY,DZ (the nearest vertex to the point moves)");
+    say(out)
+}
+
+async fn mesh_vertex(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    use crate::meshedit::{self as me, MeshOp};
+    let p = options(args, MESH_VERTEX_FLAGS)?;
+    let name = mesh_name(&p)?;
+    let at = parse::point(p.value("at").ok_or("give --at X,Y,Z: a point at or near the vertex (see mesh-vertices)")?)?;
+    let m = mesh_of(&name)?;
+    let i = me::nearest_vertex(&m, at).ok_or("empty mesh")?;
+    let v = m.verts[i];
+    let by = match (p.value("by"), p.value("to")) {
+        (Some(b), None) => parse::point(b)?,
+        (None, Some(t)) => {
+            let t = parse::point(t)?;
+            [t[0] - v[0], t[1] - v[1], t[2] - v[2]]
+        }
+        _ => return Err("give --by DX,DY,DZ (how far) or --to X,Y,Z (where it should end up), not both".into()),
+    };
+    if by == [0.0; 3] {
+        return Err("that does not move the vertex".into());
+    }
+    let snap = ((v[0] - at[0]).powi(2) + (v[1] - at[1]).powi(2) + (v[2] - at[2]).powi(2)).sqrt();
+    let op = MeshOp::Vertex { at, by, mirror: mesh_mirror(&p)? };
+    let what = format!("moved the vertex at ({}) ({} mm from the point you gave) by ({})", p3(v), n(snap), p3(by));
+    mesh_apply(c, &name, op, Some(0.0), &what).await
 }
 
 async fn mesh_scale(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
@@ -975,8 +1021,17 @@ pub(super) const MESH_SCULPT_FLAGS: &[Flag] = &[
     opt("edge"),
     switch("no-refine"),
 ];
-pub(super) const MESH_MOVE_FLAGS: &[Flag] =
-    &[opt("at"), opt("radius"), opt("by"), opt("mirror"), opt("edge"), switch("no-refine")];
+pub(super) const MESH_MOVE_FLAGS: &[Flag] = &[
+    opt("at"),
+    opt("radius"),
+    opt("by"),
+    opt("falloff"),
+    opt("mirror"),
+    opt("edge"),
+    switch("no-refine"),
+];
+pub(super) const MESH_VERTICES_FLAGS: &[Flag] = &[opt("at"), opt("radius"), opt("limit")];
+pub(super) const MESH_VERTEX_FLAGS: &[Flag] = &[opt("at"), opt("by"), opt("to"), opt("mirror")];
 pub(super) const MESH_SCALE_FLAGS: &[Flag] = &[
     opt("at"),
     opt("radius"),
@@ -2416,7 +2471,14 @@ mod tests {
         a.err("mesh-sculpt plate.stl draw --at 5,5,0 --radius 2").await;
         a.err("mesh-sculpt plate.stl carve --at 5,5,0 --radius 2 --amount 1").await;
         a.err("mesh-sculpt nope.stl smooth --all").await;
-        a.ok("mesh-move plate.stl --at 5,5,0 --radius 3 --by 0,0,1 --mirror x").await;
+        let out = a.ok("mesh-vertices plate.stl --at 5,5,0.5 --radius 1.2 --limit 2").await;
+        assert!(out.contains("nearest first") && out.contains("(5, 5, 0.5)"), "{out}");
+        a.ok("mesh-vertex plate.stl --at 9.9,0.1,0 --to 10,0,3").await;
+        assert!((zmax() - 3.0).abs() < 1e-3, "{}", zmax());
+        a.err("mesh-vertex plate.stl --at 1,1,0 --by 0,0,0").await;
+        a.err("mesh-vertex plate.stl --at 1,1,0 --by 0,0,1 --to 1,1,1").await;
+        a.ok("mesh-undo plate.stl").await;
+        a.ok("mesh-move plate.stl --at 5,5,0 --radius 3 --by 0,0,1 --mirror x --falloff linear").await;
         a.ok("mesh-scale plate.stl --all --factor 2 --axis xy").await;
         let out = a.ok("mesh-ops plate.stl").await;
         assert!(out.contains("3 step(s)") && out.contains("1: sculpt draw") && out.contains("3: scale"), "{out}");

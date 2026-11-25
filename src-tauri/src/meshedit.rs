@@ -51,6 +51,28 @@ pub struct Region {
     pub radius: f64,
 }
 
+/// How the effect of a brush fades from the centre to the edge of its radius.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Falloff {
+    /// Full effect everywhere inside the radius, none outside: the patch moves as one piece.
+    None,
+    Linear,
+    #[default]
+    Smooth,
+}
+
+impl Falloff {
+    pub fn parse(s: &str) -> Result<Falloff, String> {
+        Ok(match s {
+            "none" => Falloff::None,
+            "linear" => Falloff::Linear,
+            "smooth" => Falloff::Smooth,
+            _ => return Err(format!("unknown falloff {s:?}; use none, linear or smooth")),
+        })
+    }
+}
+
 /// `(1 - t²)²`: 1 at the centre, 0 at the edge. The Sculpt window uses the same curve.
 fn falloff(t: f64) -> f64 {
     let s = 1.0 - t * t;
@@ -82,11 +104,22 @@ fn unit(a: V3) -> Option<V3> {
 
 /// Weight of `p` for the region: 0 outside, up to 1 at the centre.
 fn weight(r: &Region, p: V3) -> f64 {
+    weight_with(r, p, Falloff::Smooth)
+}
+
+fn weight_with(r: &Region, p: V3, f: Falloff) -> f64 {
     if r.radius.is_infinite() {
         return 1.0;
     }
     let d = len(sub(p, r.center));
-    if d >= r.radius { 0.0 } else { falloff(d / r.radius) }
+    if d >= r.radius {
+        return 0.0;
+    }
+    match f {
+        Falloff::None => 1.0,
+        Falloff::Linear => 1.0 - d / r.radius,
+        Falloff::Smooth => falloff(d / r.radius),
+    }
 }
 
 /// Reads an STL the way the Sculpt window does: coincident corners welded into one surface.
@@ -376,13 +409,13 @@ pub fn brush(
 }
 
 /// Moves the patch under each centre by `by` (mirrored centres move by the mirrored vector).
-pub fn grab(m: &mut Mesh, at: &[(V3, V3)], radius: f64, by: V3) -> Moved {
+pub fn grab(m: &mut Mesh, at: &[(V3, V3)], radius: f64, by: V3, fall: Falloff) -> Moved {
     let mut delta = vec![[0.0; 3]; m.verts.len()];
     for &(c, sign) in at {
         let reg = Region { center: c, radius };
         let v = [by[0] * sign[0], by[1] * sign[1], by[2] * sign[2]];
         for (i, p) in m.verts.iter().enumerate() {
-            let w = weight(&reg, *p);
+            let w = weight_with(&reg, *p, fall);
             if w > 0.0 {
                 delta[i] = add(delta[i], mul(v, w));
             }
@@ -432,7 +465,18 @@ pub enum MeshOp {
         edge: Option<f64>,
         refine: bool,
     },
-    Move { at: V3, radius: f64, by: V3, mirror: [bool; 3], edge: Option<f64>, refine: bool },
+    Move {
+        at: V3,
+        radius: f64,
+        by: V3,
+        mirror: [bool; 3],
+        edge: Option<f64>,
+        refine: bool,
+        #[serde(default)]
+        falloff: Falloff,
+    },
+    /// The vertex nearest to `at` moves by `by`, alone.
+    Vertex { at: V3, by: V3, mirror: [bool; 3] },
     Scale {
         at: Option<V3>,
         radius: Option<f64>,
@@ -473,9 +517,15 @@ impl MeshOp {
                 if mode == "smooth" { format!(" --passes {passes}") } else { String::new() },
                 mir(mirror)
             ),
-            MeshOp::Move { at, radius, by, mirror, .. } => {
-                format!("move --at {} --radius {} --by {}{}", pt(*at), fmt(*radius), pt(*by), mir(mirror))
-            }
+            MeshOp::Move { at, radius, by, mirror, falloff, .. } => format!(
+                "move --at {} --radius {} --by {}{}{}",
+                pt(*at),
+                fmt(*radius),
+                pt(*by),
+                if *falloff == Falloff::Smooth { String::new() } else { format!(" --falloff {falloff:?}").to_lowercase() },
+                mir(mirror)
+            ),
+            MeshOp::Vertex { at, by, mirror } => format!("vertex --at {} --by {}{}", pt(*at), pt(*by), mir(mirror)),
             MeshOp::Scale { at, radius, factor, axes, mirror, .. } => format!(
                 "scale --factor {}{}{} {}{}",
                 fmt(*factor),
@@ -514,10 +564,19 @@ pub fn run(m: &mut Mesh, op: &MeshOp) -> Result<Ran, String> {
             let moved = brush(m, mode, &centres, radius.unwrap_or(f64::INFINITY), *amount, *dir, *passes);
             Ok(Ran { moved, added })
         }
-        MeshOp::Move { at, radius, by, mirror, edge, refine } => {
+        MeshOp::Move { at, radius, by, mirror, edge, refine, falloff } => {
             let centres = mirrored(m, *at, *mirror);
             let added = split_around(m, &centres, Some(*radius), *edge, *refine);
-            Ok(Ran { moved: grab(m, &centres, *radius, *by), added })
+            Ok(Ran { moved: grab(m, &centres, *radius, *by, *falloff), added })
+        }
+        MeshOp::Vertex { at, by, mirror } => {
+            let mut delta = vec![[0.0; 3]; m.verts.len()];
+            for (c, sign) in mirrored(m, *at, *mirror) {
+                if let Some(i) = nearest_vertex(m, c) {
+                    delta[i] = add(delta[i], [by[0] * sign[0], by[1] * sign[1], by[2] * sign[2]]);
+                }
+            }
+            Ok(Ran { moved: apply(m, &delta), added: 0 })
         }
         MeshOp::Scale { at, radius, factor, axes, mirror, edge, refine } => {
             let mid = bounds(m).map_or([0.0; 3], |(lo, hi)| mul(add(lo, hi), 0.5));
@@ -530,6 +589,56 @@ pub fn run(m: &mut Mesh, op: &MeshOp) -> Result<Ran, String> {
             Ok(Ran { moved: Moved::default(), added })
         }
     }
+}
+
+// ------------------------------------------------------------------ single vertices
+
+/// Index of the vertex nearest to `p`.
+pub fn nearest_vertex(m: &Mesh, p: V3) -> Option<usize> {
+    m.verts
+        .iter()
+        .enumerate()
+        .map(|(i, v)| (i, len(sub(*v, p))))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
+}
+
+/// A vertex as the agent sees it.
+#[derive(Debug, Clone)]
+pub struct VertexInfo {
+    pub point: V3,
+    pub normal: V3,
+    /// Distance from the query point.
+    pub dist: f64,
+    /// Length of the longest edge at the vertex: how coarse the mesh is there.
+    pub edge: f64,
+}
+
+/// The `limit` vertices nearest to `p` within `radius`, nearest first, and how many lie within it.
+pub fn vertices_near(m: &Mesh, p: V3, radius: f64, limit: usize) -> (Vec<VertexInfo>, usize) {
+    let nor = vertex_normals(m);
+    let mut edge = vec![0.0f64; m.verts.len()];
+    for t in &m.tris {
+        for k in 0..3 {
+            let (a, b) = (t[k] as usize, t[(k + 1) % 3] as usize);
+            let l = len(sub(m.verts[a], m.verts[b]));
+            edge[a] = edge[a].max(l);
+            edge[b] = edge[b].max(l);
+        }
+    }
+    let mut found: Vec<VertexInfo> = m
+        .verts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, v)| {
+            let d = len(sub(*v, p));
+            (d <= radius).then(|| VertexInfo { point: *v, normal: nor[i], dist: d, edge: edge[i] })
+        })
+        .collect();
+    let total = found.len();
+    found.sort_by(|a, b| a.dist.total_cmp(&b.dist));
+    found.truncate(limit);
+    (found, total)
 }
 
 // ------------------------------------------------------------------ reading the surface
@@ -642,7 +751,7 @@ mod tests {
         assert_eq!(at.len(), 2);
         assert!((at[1].0[0] - 8.0).abs() < 1e-9 && at[1].1[0] == -1.0);
         let mut m = m;
-        grab(&mut m, &at, 2.0, [1.0, 0.0, 0.0]);
+        grab(&mut m, &at, 2.0, [1.0, 0.0, 0.0], Falloff::Smooth);
         let left = m.verts.iter().filter(|v| v[0] < 5.0).map(|v| v[0]).fold(f64::MIN, f64::max);
         let right = m.verts.iter().filter(|v| v[0] > 5.0).map(|v| v[0]).fold(f64::MAX, f64::min);
         assert!(left < 5.0 && right > 5.0);
@@ -686,10 +795,39 @@ mod tests {
     }
 
     #[test]
+    fn one_vertex_moves_alone_and_a_hard_falloff_moves_a_patch_rigidly() {
+        let mut m = plate(10);
+        let before = m.verts.clone();
+        let op = MeshOp::Vertex { at: [5.2, 4.9, 0.0], by: [0.0, 0.0, 1.0], mirror: [false; 3] };
+        let r = run(&mut m, &op).unwrap();
+        assert_eq!(r.moved.vertices, 1);
+        let moved: Vec<usize> = (0..m.verts.len()).filter(|&i| m.verts[i] != before[i]).collect();
+        assert_eq!(moved.len(), 1);
+        assert_eq!(before[moved[0]], [5.0, 5.0, 0.0]);
+        // mirrored across x: the vertex at x = 5 is its own mirror and moves once, not twice
+        let mut m = plate(10);
+        let op = MeshOp::Vertex { at: [2.0, 5.0, 0.0], by: [0.0, 0.0, 1.0], mirror: [true, false, false] };
+        assert_eq!(run(&mut m, &op).unwrap().moved.vertices, 2);
+        let mut m = plate(10);
+        let at = mirrored(&m, [5.0, 5.0, 0.0], [false; 3]);
+        grab(&mut m, &at, 2.0, [0.0, 0.0, 1.0], Falloff::None);
+        let lifted: Vec<f64> = m.verts.iter().filter(|v| v[2] != 0.0).map(|v| v[2]).collect();
+        assert!(lifted.len() > 5 && lifted.iter().all(|z| *z == 1.0));
+        let (near, total) = vertices_near(&m, [5.0, 5.0, 1.0], 1.5, 3);
+        assert_eq!(near.len(), 3);
+        assert!(total > 3 && near[0].dist <= near[1].dist && near[0].edge > 0.9);
+        let json = serde_json::to_string(&op).unwrap();
+        assert_eq!(serde_json::from_str::<MeshOp>(&json).unwrap(), op);
+        // a Move saved before falloff existed still loads, as smooth
+        let old = r#"{"op":"move","at":[0,0,0],"radius":1,"by":[0,0,1],"mirror":[false,false,false],"edge":null,"refine":true}"#;
+        assert!(matches!(serde_json::from_str::<MeshOp>(old).unwrap(), MeshOp::Move { falloff: Falloff::Smooth, .. }));
+    }
+
+    #[test]
     fn stl_roundtrip_keeps_the_edit() {
         let mut m = plate(4);
         let at = mirrored(&m, [5.0, 5.0, 0.0], [false; 3]);
-        grab(&mut m, &at, 6.0, [0.0, 0.0, 2.0]);
+        grab(&mut m, &at, 6.0, [0.0, 0.0, 2.0], Falloff::Smooth);
         let back = load(&m.to_binary_stl());
         assert!((zmax(&back) - 2.0).abs() < 1e-4);
         assert_eq!(back.tris.len(), m.tris.len());
