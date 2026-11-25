@@ -518,6 +518,10 @@ function App() {
       newProject: (sample) => actions.current.newProject(sample),
       openFile: (p) => actions.current.openFile(p),
       saveTo: (p) => actions.current.saveTo(p),
+      assetsChanged: () => {
+        setAssetRev((n) => n + 1);
+        setDirty(true);
+      },
     }),
     [edit, snapshot, commit],
   );

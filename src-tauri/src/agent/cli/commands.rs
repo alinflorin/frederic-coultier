@@ -75,6 +75,13 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "open-project" => open_project(c, args).await,
         "import-mesh" => import_mesh(c, args).await,
         "repair-mesh" => repair_mesh(c, args).await,
+        "mesh-info" => mesh_info(c, args).await,
+        "mesh-probe" => mesh_probe(c, args).await,
+        "mesh-sculpt" => mesh_sculpt(c, args).await,
+        "mesh-move" => mesh_move(c, args).await,
+        "mesh-scale" => mesh_scale(c, args).await,
+        "mesh-refine" => mesh_refine(c, args).await,
+        "mesh-undo" => mesh_undo(c, args).await,
         "save-project" | "save" => save_project(c, args).await,
         "history" => history(c, args).await,
         "snapshot" => snapshot(c, args).await,
@@ -378,7 +385,7 @@ fn repair_line(r: &crate::meshtools::RepairReport) -> String {
     )
 }
 
-async fn repair_mesh(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+async fn repair_mesh(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     let p = options(args, NO_FLAGS)?;
     let [name] = p.pos.as_slice() else {
         return Err("give exactly one imported file name (see import-mesh)".into());
@@ -388,8 +395,12 @@ async fn repair_mesh(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     match (&a.repair, changed) {
         (Some(r), true) => {
             let left = r.after.open_edges + r.after.non_manifold_edges + r.after.winding_edges;
+            let tail = match c.slow("assets.changed", json!({})).await {
+                Ok(v) => format!("\n{}", render_summary(&v)),
+                Err(_) => String::new(),
+            };
             say(format!(
-                "ok: {} repaired ({} triangles now)\n{}{}",
+                "ok: {} repaired ({} triangles now)\n{}{}{tail}",
                 name,
                 a.triangles,
                 repair_line(r),
@@ -400,6 +411,244 @@ async fn repair_mesh(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
             "nothing changed: {name} is already closed and manifold, or the repair would not have improved it"
         )),
     }
+}
+
+
+// ---- editing an imported mesh ----
+
+fn p3(v: [f64; 3]) -> String {
+    format!("{}, {}, {}", n(v[0]), n(v[1]), n(v[2]))
+}
+
+/// The one imported file a `mesh-*` command works on, parsed and welded.
+fn mesh_of(name: &str) -> Result<openrscad_geom::Mesh, String> {
+    let bytes = crate::assets::get(name)
+        .ok_or_else(|| format!("no imported file is called {name:?}; import-mesh prints the names"))?;
+    let m = crate::meshedit::load(&bytes);
+    if m.tris.is_empty() {
+        return Err(format!("{name} has no triangles"));
+    }
+    Ok(m)
+}
+
+fn mesh_name(p: &Parsed) -> Result<String, String> {
+    p.pos.first().cloned().ok_or_else(|| "give the imported file name first (see import-mesh)".into())
+}
+
+/// `--at X,Y,Z` and `--radius R`, or `--all`. The centre is None for `--all` without `--at`.
+fn mesh_region(p: &Parsed, allow_all: bool) -> Result<(Option<[f64; 3]>, f64), String> {
+    let at = p.value("at").map(parse::point).transpose()?;
+    if p.has("all") {
+        if !allow_all {
+            return Err("--all does not apply to this command".into());
+        }
+        if p.has("radius") {
+            return Err("give --radius or --all, not both".into());
+        }
+        return Ok((at, f64::INFINITY));
+    }
+    let radius = p.number("radius")?.ok_or("give --at X,Y,Z and --radius R (mm), where the work happens; see mesh-probe to find a point on the surface")?;
+    if radius <= 0.0 {
+        return Err("--radius must be above 0".into());
+    }
+    let at = at.ok_or("give --at X,Y,Z: the centre of the work, in the file's own coordinates")?;
+    Ok((Some(at), radius))
+}
+
+fn mesh_mirror(p: &Parsed) -> Result<[bool; 3], String> {
+    p.value("mirror").map_or(Ok([false; 3]), crate::meshedit::parse_axes)
+}
+
+/// Splits long triangles around the centres so a stroke has vertices to move, unless told not to.
+fn mesh_prepare(m: &mut openrscad_geom::Mesh, p: &Parsed, at: &[([f64; 3], [f64; 3])], radius: f64) -> Result<usize, String> {
+    if p.has("no-refine") || radius.is_infinite() {
+        return Ok(0);
+    }
+    let diag = crate::meshedit::bounds(m).map_or(1.0, |(lo, hi)| {
+        ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt()
+    });
+    let edge = p.number("edge")?.unwrap_or((radius / 8.0).max(diag / 1500.0));
+    if edge <= 0.0 {
+        return Err("--edge must be above 0".into());
+    }
+    let mut added = 0;
+    for &(c, _) in at {
+        let reg = crate::meshedit::Region { center: c, radius };
+        added += crate::meshedit::refine(m, &reg, edge, crate::meshedit::MAX_TRIANGLES);
+    }
+    Ok(added)
+}
+
+/// Stores the edited mesh, tells the app, and reports what the preview made of it.
+async fn mesh_commit(c: &Ctx<'_>, name: &str, m: &openrscad_geom::Mesh, what: String) -> Result<Out, String> {
+    if m.tris.len() > crate::meshedit::MAX_TRIANGLES {
+        return Err(format!(
+            "that would make {} triangles, above the limit of {}; nothing was changed. Use a smaller radius or a larger --edge",
+            m.tris.len(),
+            crate::meshedit::MAX_TRIANGLES
+        ));
+    }
+    let info = crate::assets::edit_stl(name, m.to_binary_stl()).ok_or("could not store the edited mesh")?;
+    let tail = match c.slow("assets.changed", json!({})).await {
+        Ok(r) => render_summary(&r),
+        Err(m) => format!("(could not read the render result: {m})"),
+    };
+    say(format!(
+        "ok: {what}; {name} has {} triangles now. mesh-undo {name} takes it back.\n{tail}",
+        info.triangles
+    ))
+}
+
+fn nothing_moved(radius: f64) -> String {
+    format!("no vertex lies within {} mm of that point, so nothing was changed. Find a point on the surface with mesh-probe, or use a larger --radius", n(radius))
+}
+
+async fn mesh_info(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, NO_FLAGS)?;
+    let name = mesh_name(&p)?;
+    let m = mesh_of(&name)?;
+    let s = crate::meshtools::analyze(&m);
+    let (lo, hi) = crate::meshedit::bounds(&m).ok_or("empty mesh")?;
+    say(format!(
+        "{name}: {} triangles, {} vertices, {} shell(s)\nbounds (the file's own coordinates): x {}..{}, y {}..{}, z {}..{}; size {}\nvolume {} mm³, area {} mm²\nopen edges {}, non-manifold {}, winding {} (all 0 is a closed, printable surface; repair-mesh fixes them)",
+        s.triangles, s.vertices, s.shells,
+        n(lo[0]), n(hi[0]), n(lo[1]), n(hi[1]), n(lo[2]), n(hi[2]), p3(s.size),
+        n(s.volume), n(s.area), s.open_edges, s.non_manifold_edges, s.winding_edges
+    ))
+}
+
+async fn mesh_probe(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, MESH_PROBE_FLAGS)?;
+    let [name, at] = p.pos.as_slice() else {
+        return Err("give the file name and one point: mesh-probe NAME X,Y,Z [--dir X,Y,Z]".into());
+    };
+    let from = parse::point(at)?;
+    let dir = p.value("dir").map(parse::point).transpose()?;
+    if dir.is_some_and(|d| d == [0.0; 3]) {
+        return Err("--dir must not be 0,0,0".into());
+    }
+    let m = mesh_of(name)?;
+    match crate::meshedit::probe(&m, from, dir) {
+        Some(s) if dir.is_some() => say(format!(
+            "surface at ({}), {} mm along the ray; outward normal ({})",
+            p3(s.point), n(s.dist), p3(s.normal)
+        )),
+        Some(s) => say(format!(
+            "nearest surface vertex ({}), {} mm from the point; outward normal ({})",
+            p3(s.point), n(s.dist), p3(s.normal)
+        )),
+        None => say("the ray hits nothing; give a point outside or inside the mesh and a --dir that points at it"),
+    }
+}
+
+async fn mesh_sculpt(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    use crate::meshedit::{self as me, Mode};
+    let p = options(args, MESH_SCULPT_FLAGS)?;
+    let [name, mode] = p.pos.as_slice() else {
+        return Err("give the file name and a mode: mesh-sculpt NAME draw|inflate|smooth|flatten --at X,Y,Z --radius R".into());
+    };
+    let mode = Mode::parse(mode)?;
+    let (at, radius) = mesh_region(&p, true)?;
+    let mut m = mesh_of(name)?;
+    let amount = match (p.number("amount")?, mode) {
+        (Some(a), _) => a,
+        (None, Mode::Draw | Mode::Inflate) => {
+            return Err("give --amount D: how far to push in mm (negative goes into the surface)".into());
+        }
+        (None, Mode::Smooth) => 0.5,
+        (None, Mode::Flatten) => 0.8,
+    };
+    let dir = p.value("dir").map(parse::point).transpose()?;
+    let passes = p.number("passes")?.map_or(3, |v| v.clamp(1.0, 50.0) as usize);
+    let centres = me::mirrored(&m, at.unwrap_or([0.0; 3]), mesh_mirror(&p)?);
+    let added = mesh_prepare(&mut m, &p, &centres, radius)?;
+    let moved = me::brush(&mut m, mode, &centres, radius, amount, dir, passes);
+    if moved.vertices == 0 {
+        return Err(nothing_moved(radius));
+    }
+    let word = match mode {
+        Mode::Draw => "drew",
+        Mode::Inflate => "inflated",
+        Mode::Smooth => "smoothed",
+        Mode::Flatten => "flattened",
+    };
+    let where_ = if radius.is_infinite() { "the whole mesh".to_string() } else { format!("within {} mm of ({})", n(radius), p3(at.unwrap_or_default())) };
+    let split = if added > 0 { format!(", after adding {added} triangles there for detail") } else { String::new() };
+    mesh_commit(c, name, &m, format!("{word} {where_}: {} vertices moved, at most {} mm{split}", moved.vertices, n(moved.max))).await
+}
+
+async fn mesh_move(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    use crate::meshedit as me;
+    let p = options(args, MESH_MOVE_FLAGS)?;
+    let name = mesh_name(&p)?;
+    let (at, radius) = mesh_region(&p, false)?;
+    let by = parse::point(p.value("by").ok_or("give --by DX,DY,DZ: how far to pull the patch, in mm")?)?;
+    let mut m = mesh_of(&name)?;
+    let centres = me::mirrored(&m, at.unwrap_or_default(), mesh_mirror(&p)?);
+    let added = mesh_prepare(&mut m, &p, &centres, radius)?;
+    let moved = me::grab(&mut m, &centres, radius, by);
+    if moved.vertices == 0 {
+        return Err(nothing_moved(radius));
+    }
+    let split = if added > 0 { format!(", after adding {added} triangles there" ) } else { String::new() };
+    mesh_commit(c, &name, &m, format!("pulled the patch around ({}) by ({}): {} vertices moved, at most {} mm{split}", p3(at.unwrap_or_default()), p3(by), moved.vertices, n(moved.max))).await
+}
+
+async fn mesh_scale(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    use crate::meshedit as me;
+    let p = options(args, MESH_SCALE_FLAGS)?;
+    let name = mesh_name(&p)?;
+    let (at, radius) = mesh_region(&p, true)?;
+    let factor = p.number("factor")?.ok_or("give --factor F: 1.1 grows by 10 %, 0.9 shrinks by 10 %")?;
+    if !(0.05..=20.0).contains(&factor) {
+        return Err("--factor must be between 0.05 and 20".into());
+    }
+    let axes = p.value("axis").map_or(Ok([true; 3]), me::parse_axes)?;
+    if axes == [false; 3] {
+        return Err("--axis needs at least one of x, y, z".into());
+    }
+    let mut m = mesh_of(&name)?;
+    // the whole mesh scales about the given point, or about its middle
+    let mid = me::bounds(&m).map_or([0.0; 3], |(lo, hi)| [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, (lo[2] + hi[2]) / 2.0]);
+    let centre = at.unwrap_or(mid);
+    let centres = me::mirrored(&m, centre, mesh_mirror(&p)?);
+    let added = mesh_prepare(&mut m, &p, &centres, radius)?;
+    let moved = me::scale(&mut m, &centres, radius, factor, axes);
+    if moved.vertices == 0 {
+        return Err(nothing_moved(radius));
+    }
+    let where_ = if radius.is_infinite() { format!("the whole mesh about ({})", p3(centre)) } else { format!("the patch within {} mm of ({})", n(radius), p3(centre)) };
+    let split = if added > 0 { format!(", after adding {added} triangles there") } else { String::new() };
+    mesh_commit(c, &name, &m, format!("scaled {where_} by {}: {} vertices moved, at most {} mm{split}", n(factor), moved.vertices, n(moved.max))).await
+}
+
+async fn mesh_refine(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    use crate::meshedit as me;
+    let p = options(args, MESH_REFINE_FLAGS)?;
+    let name = mesh_name(&p)?;
+    let (at, radius) = mesh_region(&p, false)?;
+    let edge = p.number("edge")?.ok_or("give --edge L: split triangle edges longer than this many mm")?;
+    if edge <= 0.0 {
+        return Err("--edge must be above 0".into());
+    }
+    let mut m = mesh_of(&name)?;
+    let reg = me::Region { center: at.unwrap_or_default(), radius };
+    let added = me::refine(&mut m, &reg, edge, me::MAX_TRIANGLES);
+    if added == 0 {
+        return Err(format!("no edge longer than {} mm in that region (or the triangle limit was reached); nothing was changed", n(edge)));
+    }
+    mesh_commit(c, &name, &m, format!("added {added} triangles within {} mm of ({}); the shape is unchanged", n(radius), p3(at.unwrap_or_default()))).await
+}
+
+async fn mesh_undo(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, NO_FLAGS)?;
+    let name = mesh_name(&p)?;
+    let info = crate::assets::undo(&name).ok_or("nothing to undo for that file (only mesh-* edits of this session can be undone)")?;
+    let tail = match c.slow("assets.changed", json!({})).await {
+        Ok(r) => render_summary(&r),
+        Err(m) => format!("(could not read the render result: {m})"),
+    };
+    say(format!("ok: {name} is back to its previous version ({} triangles)\n{tail}", info.triangles))
 }
 
 async fn import_mesh(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
@@ -685,6 +934,31 @@ async fn edit_report(
 }
 
 pub(super) const NO_FLAGS: &[Flag] = &[];
+pub(super) const MESH_PROBE_FLAGS: &[Flag] = &[opt("dir")];
+pub(super) const MESH_SCULPT_FLAGS: &[Flag] = &[
+    opt("at"),
+    opt("radius"),
+    switch("all"),
+    opt("amount"),
+    opt("dir"),
+    opt("passes"),
+    opt("mirror"),
+    opt("edge"),
+    switch("no-refine"),
+];
+pub(super) const MESH_MOVE_FLAGS: &[Flag] =
+    &[opt("at"), opt("radius"), opt("by"), opt("mirror"), opt("edge"), switch("no-refine")];
+pub(super) const MESH_SCALE_FLAGS: &[Flag] = &[
+    opt("at"),
+    opt("radius"),
+    switch("all"),
+    opt("factor"),
+    opt("axis"),
+    opt("mirror"),
+    opt("edge"),
+    switch("no-refine"),
+];
+pub(super) const MESH_REFINE_FLAGS: &[Flag] = &[opt("at"), opt("radius"), opt("edge")];
 pub(super) const KB_SEARCH_FLAGS: &[Flag] = &[
     opt("top"),
     opt("dir"),
@@ -1667,6 +1941,9 @@ mod tests {
             "settings.patch" => Ok(
                 json!({ "changed": ["printing.tilt"], "settings": { "printing": { "tilt": 25 } } }),
             ),
+            "assets.changed" => Ok(
+                json!({ "status": "ok", "triangles": 500, "size": [10.0, 10.0, 5.0], "ms": 9, "diagnostics": [], "echoes": [] }),
+            ),
             "app.chime" => Ok(json!({ "played": true })),
             "project.info" => Ok(json!({
                 "open": true, "name": "ring", "path": "/tmp/ring.fc", "unsavedChanges": true, "sourceLines": 3, "preview": "ok",
@@ -2073,6 +2350,52 @@ mod tests {
         assert!(out.contains("wall thickness straight in: 1.6 mm"), "{out}");
         a.err("measure").await;
         a.err("measure 1,2,3").await;
+    }
+
+
+    #[tokio::test]
+    async fn mesh_commands_edit_the_stored_file_and_can_be_undone() {
+        let _turn = crate::assets::TEST_TURN.lock().unwrap_or_else(|p| p.into_inner());
+        let mut plate = openrscad_geom::Mesh::new();
+        for j in 0..=10u32 {
+            for i in 0..=10u32 {
+                plate.verts.push([i as f64, j as f64, 0.0]);
+            }
+        }
+        for j in 0..10u32 {
+            for i in 0..10u32 {
+                let at = |i: u32, j: u32| j * 11 + i;
+                plate.tris.push([at(i, j), at(i + 1, j), at(i + 1, j + 1)]);
+                plate.tris.push([at(i, j), at(i + 1, j + 1), at(i, j + 1)]);
+            }
+        }
+        crate::assets::replace_all([("plate.stl".to_string(), plate.to_binary_stl())]);
+        let a = app("");
+        let zmax = || {
+            let m = crate::meshedit::load(&crate::assets::get("plate.stl").unwrap());
+            m.verts.iter().map(|v| v[2]).fold(f64::MIN, f64::max)
+        };
+        let out = a.ok("mesh-info plate.stl").await;
+        assert!(out.contains("200 triangles") && out.contains("x 0..10"), "{out}");
+        let out = a.ok("mesh-probe plate.stl 5,5,4 --dir 0,0,-1").await;
+        assert!(out.contains("(5, 5, 0)") && out.contains("normal (0, 0, 1)"), "{out}");
+        let out = a.ok("mesh-sculpt plate.stl draw --at 5,5,0 --radius 2 --amount 0.5").await;
+        assert!(out.contains("drew") && out.contains("render: ok"), "{out}");
+        assert!((zmax() - 0.5).abs() < 1e-3, "{}", zmax());
+        a.last("assets.changed");
+        a.err("mesh-sculpt plate.stl draw --at 50,50,0 --radius 2 --amount 0.5").await;
+        a.err("mesh-sculpt plate.stl draw --at 5,5,0 --radius 2").await;
+        a.err("mesh-sculpt plate.stl carve --at 5,5,0 --radius 2 --amount 1").await;
+        a.err("mesh-sculpt nope.stl smooth --all").await;
+        a.ok("mesh-move plate.stl --at 5,5,0 --radius 3 --by 0,0,1 --mirror x").await;
+        a.ok("mesh-scale plate.stl --all --factor 2 --axis xy").await;
+        a.ok("mesh-undo plate.stl").await;
+        a.ok("mesh-undo plate.stl").await;
+        a.ok("mesh-undo plate.stl").await;
+        assert_eq!(crate::assets::get("plate.stl").unwrap().len(), plate.to_binary_stl().len());
+        assert!(zmax().abs() < 1e-6);
+        a.err("mesh-undo plate.stl").await;
+        crate::assets::replace_all([]);
     }
 
     #[tokio::test]

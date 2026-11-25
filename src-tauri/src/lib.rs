@@ -4,6 +4,7 @@ mod bvh;
 mod checks;
 mod hollow;
 mod insight;
+mod meshedit;
 mod meshtools;
 mod project;
 mod render;

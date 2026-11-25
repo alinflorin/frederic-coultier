@@ -47,6 +47,8 @@ export interface AgentApi {
   openFile(path: string): Promise<void>;
   /** Saves to `path` (Save As) and makes it the project's file. Resolves to the path written. */
   saveTo(path: string): Promise<string>;
+  /** An imported mesh was changed behind the app's back (by a command): re-render and mark the project changed. */
+  assetsChanged(): void;
 }
 
 type Args = Record<string, any>;
@@ -153,6 +155,16 @@ function supportSummary(p: FcProject) {
 type Handler = (api: AgentApi, a: Args) => Promise<unknown> | unknown;
 
 const OPS: Record<string, Handler> = {
+  "assets.changed": async (api) => {
+    open(api);
+    const before = api.render();
+    api.assetsChanged();
+    // the render result is a new object once the re-render (which starts after a short delay) is in
+    const t0 = performance.now();
+    while (api.render() === before && performance.now() - t0 < 20000) await sleep(40);
+    return waitRender(api, 20000);
+  },
+
   "app.chime": () => ({ played: chimeOn() && (playChime(), true) }),
 
   "project.info": (api) => {

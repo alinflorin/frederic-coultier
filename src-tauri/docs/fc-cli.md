@@ -128,6 +128,30 @@ Draft the model, look at it, correct it, repeat.
 - **Casting checks.** With `material.process=casting`, `check --deep` also reports closed cavities (trapped air or investment: open them, or leave a drain) and heavy solid sections over 3.5 mm (shrinkage porosity: hollow or thin them).
 - **Export.** The Export dialog has an *Elegoo Mars 5* preset that sets the format (binary STL), keeps the geometry exact, bakes in the supports and adds the sprue for casting masters, and lists what to check before printing. Prepare the project for it (tilt, `supports auto`, `sprue`), then tell the user to pick the preset, or run `export` yourself.
 
+### 3.4b Reshaping an imported STL: OpenSCAD or `mesh-*`?
+
+When the user brings their own STL (`import-mesh`) there are two ways to change it. Pick by what the change is:
+
+| The change is | Use |
+|---|---|
+| a clear geometric shape removed or added: a hole, a flat cut, a boss, a ring, a stone seat | OpenSCAD around `import()` (`difference`, `union`). Put the sizes and positions in top-level variables so the user gets sliders |
+| the whole piece moved, turned or resized | `translate`, `rotate`, `scale` around `import()` |
+| the organic surface reshaped: a bump or dent, smoothing, a thicker or thinner wall, a pulled prong, a flattened seat | `mesh-*` commands, which edit the imported file |
+| something that must be symmetric | `mesh-*` with `--mirror` |
+
+Two rules of order and cost:
+
+- `mesh-*` changes the file and OpenSCAD combines the file with other shapes, so **shape the surface first with `mesh-*`, then cut and add with OpenSCAD**. Cuts made earlier at fixed positions may no longer fit.
+- An OpenSCAD value can be changed later with a slider; a `mesh-*` stroke cannot, only `mesh-undo` (8 steps, lost when the project closes). If the user may want to tune the value, prefer OpenSCAD. If a shape could be made either way (a groove, a rib), prefer OpenSCAD when it is a clean shape and `mesh-*` when it should follow the surface.
+
+How to work with `mesh-*`:
+
+1. `mesh-info` for the bounds, then `shot` to see the piece. Coordinates of `mesh-*` are the file's own, not the model's when the source moves or scales the `import()`.
+2. `mesh-probe` to turn "the left shoulder" into a surface point and its normal before every stroke.
+3. Small strokes, then `shot`, then the next. If a stroke looks wrong, `mesh-undo` and try again with a smaller amount or radius.
+4. Symmetric pieces: add `--mirror x` (or the right axis) instead of repeating the stroke.
+5. When done, `check` the piece as usual; heavy sculpting can leave thin walls.
+
 ### 3.5 Supports (only when explicitly asked)
 
 **Never add supports on your own initiative.** Do not switch them on, do not run `supports auto` and do not suggest it as a step of the workflow, unless the user explicitly asks for the piece to be printed with supports (the slicer can add them as well, see section 4). Without supports, `export` writes the plain model.

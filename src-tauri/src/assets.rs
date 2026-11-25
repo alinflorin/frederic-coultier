@@ -25,9 +25,27 @@ fn lock() -> std::sync::MutexGuard<'static, Store> {
     store().lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// The store is process-wide, so tests that use it take turns.
+#[cfg(test)]
+pub static TEST_TURN: Mutex<()> = Mutex::new(());
+
+/// Earlier versions of a file, newest last, for `mesh-undo`. Only edits made from the command line
+/// are recorded (the Sculpt window has its own undo), and they are not saved with the project.
+const UNDO_DEPTH: usize = 8;
+
+fn history() -> &'static Mutex<BTreeMap<String, Vec<Arc<Vec<u8>>>>> {
+    static H: OnceLock<Mutex<BTreeMap<String, Vec<Arc<Vec<u8>>>>>> = OnceLock::new();
+    H.get_or_init(Default::default)
+}
+
+fn hist() -> std::sync::MutexGuard<'static, BTreeMap<String, Vec<Arc<Vec<u8>>>>> {
+    history().lock().unwrap_or_else(|p| p.into_inner())
+}
+
 /// Replaces everything (a project was opened, or a new one started).
 pub fn replace_all(files: impl IntoIterator<Item = (String, Vec<u8>)>) {
     *lock() = files.into_iter().map(|(n, b)| (n, Arc::new(b))).collect();
+    hist().clear();
 }
 
 pub fn all() -> BTreeMap<String, Arc<Vec<u8>>> {
@@ -42,7 +60,29 @@ pub fn get(name: &str) -> Option<Arc<Vec<u8>>> {
 }
 
 pub fn remove(name: &str) -> bool {
+    hist().remove(name);
     lock().remove(name).is_some()
+}
+
+/// Like `replace_stl`, but keeps the old bytes so `undo` can bring them back.
+pub fn edit_stl(name: &str, bytes: Vec<u8>) -> Option<AssetInfo> {
+    let old = get(name)?;
+    let info = replace_stl(name, bytes)?;
+    let mut h = hist();
+    let list = h.entry(name.to_owned()).or_default();
+    list.push(old);
+    if list.len() > UNDO_DEPTH {
+        list.remove(0);
+    }
+    Some(info)
+}
+
+/// Puts back the version before the last `edit_stl`. None when there is nothing to undo.
+pub fn undo(name: &str) -> Option<AssetInfo> {
+    let prev = hist().get_mut(name)?.pop()?;
+    let probe = info(name, &prev);
+    *lock().get_mut(name)? = prev;
+    Some(probe)
 }
 
 /// Changes whenever the stored files change, so cached renders of a model that imports them go stale.
@@ -171,8 +211,7 @@ pub fn add_stl(file_name: &str, bytes: Vec<u8>) -> Result<AssetInfo, String> {
 mod tests {
     use super::*;
 
-    /// The store is process-wide, so tests that use it take turns.
-    static TURN: Mutex<()> = Mutex::new(());
+    use super::TEST_TURN as TURN;
 
     fn tetra() -> Vec<u8> {
         let tris = [
