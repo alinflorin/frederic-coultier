@@ -33,6 +33,9 @@ export function settingsSchema(t: TFunction) {
         spacing: range(t, 1, 10),
         raftRadius: range(t, 0, 10),
         raftThickness: range(t, 0, 10),
+        braceSpacing: range(t, 0, 40),
+        braceRadius: range(t, 0.1, 1),
+        towerSpan: range(t, 0, 30),
         lift: range(t, 1, 10),
       }).superRefine((s, ctx) => {
         if (typeof s.raftThickness === "number" && typeof s.lift === "number" && s.raftThickness > Math.max(0, s.lift - 0.1)) {

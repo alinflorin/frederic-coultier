@@ -264,6 +264,9 @@ export interface PrintParams {
   base: number;
   raft: number;
   raftRadius: number;
+  braceGap: number;
+  braceRadius: number;
+  towerSpan: number;
 }
 
 export interface PrintSpec {
@@ -272,7 +275,7 @@ export interface PrintSpec {
 }
 
 export function printParams(tilt: number, s: SupportSettings): PrintParams {
-  return { tilt, lift: s.lift, tip: s.tipRadius, base: s.baseRadius, raft: s.raftThickness, raftRadius: s.raftRadius };
+  return { tilt, lift: s.lift, tip: s.tipRadius, base: s.baseRadius, raft: s.raftThickness, raftRadius: s.raftRadius, braceGap: s.braceSpacing, braceRadius: s.braceRadius, towerSpan: s.towerSpan };
 }
 
 export interface TiltRow {

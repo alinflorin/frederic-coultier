@@ -26,6 +26,28 @@ pub struct PrintParams {
     /// Raft thickness, 0 = no raft. Must be thinner than `lift`.
     pub raft: f64,
     pub raft_radius: f64,
+    /// Vertical distance between the levels of cross-bracing that tie the pillars into one scaffold, mm.
+    /// 0 = free-standing pillars.
+    #[serde(default = "default_brace_gap")]
+    pub brace_gap: f64,
+    /// Radius of the bracing struts, mm.
+    #[serde(default = "default_brace_radius")]
+    pub brace_radius: f64,
+    /// Contacts closer than this to each other share one pillar (a "tower") through slanted
+    /// branches, mm. 0 = every contact gets its own pillar.
+    #[serde(default = "default_tower_span")]
+    pub tower_span: f64,
+}
+
+fn default_tower_span() -> f64 {
+    8.0
+}
+
+fn default_brace_gap() -> f64 {
+    8.0
+}
+fn default_brace_radius() -> f64 {
+    0.35
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -258,6 +280,68 @@ impl XyGrid {
     }
 }
 
+/// The model in the print frame, to ask "is there anything below this point?" (a closed mesh has
+/// surface below every point inside it, so this also answers "is this point inside the model?").
+struct Occluder<'a> {
+    mesh: &'a Mesh,
+    v: &'a [V3],
+    tri_box: Vec<[f64; 6]>,
+    grid: XyGrid,
+}
+
+impl<'a> Occluder<'a> {
+    fn new(mesh: &'a Mesh, v: &'a [V3]) -> Self {
+        let tri_box: Vec<[f64; 6]> = mesh
+            .tris
+            .iter()
+            .map(|t| {
+                let p = t.map(|i| v[i as usize]);
+                let mut b = [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN];
+                for q in p {
+                    for k in 0..3 {
+                        b[k] = b[k].min(q[k]);
+                        b[k + 3] = b[k + 3].max(q[k]);
+                    }
+                }
+                b
+            })
+            .collect();
+        let grid = XyGrid::new(v, &mesh.tris, &tri_box);
+        Occluder { mesh, v, tri_box, grid }
+    }
+
+    /// Does the model have a surface more than `tol` below `p`?
+    fn blocked(&self, p: V3, tol: f64) -> bool {
+        let grid = &self.grid;
+        let Some(list) = grid.cells.get(&(grid.ix(p[0]) * grid.ny + grid.iy(p[1]))) else {
+            return false;
+        };
+        for &t in list {
+            let b = &self.tri_box[t as usize];
+            if p[0] < b[0] || p[0] > b[3] || p[1] < b[1] || p[1] > b[4] || b[2] > p[2] - tol {
+                continue;
+            }
+            let [a0, a1, a2] = self.mesh.tris[t as usize].map(|i| self.v[i as usize]);
+            let (v0x, v0y, v1x, v1y) = (a1[0] - a0[0], a1[1] - a0[1], a2[0] - a0[0], a2[1] - a0[1]);
+            let (v2x, v2y) = (p[0] - a0[0], p[1] - a0[1]);
+            let den = v0x * v1y - v1x * v0y;
+            if den.abs() < 1e-12 {
+                continue;
+            }
+            let u = (v2x * v1y - v1x * v2y) / den;
+            let w = (v0x * v2y - v2x * v0y) / den;
+            if u < -1e-9 || w < -1e-9 || u + w > 1.0 + 1e-9 {
+                continue;
+            }
+            let zh = a0[2] + u * (a1[2] - a0[2]) + w * (a2[2] - a0[2]);
+            if zh < p[2] - tol {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 /// Places as few supports as possible under overhanging faces.
 ///
 /// `manual` supports are kept and count towards coverage. The result lists the
@@ -276,52 +360,8 @@ pub fn auto_supports(
         .collect();
     let tol = 0.3;
 
-    let tri_box: Vec<[f64; 6]> = mesh
-        .tris
-        .iter()
-        .map(|t| {
-            let p = t.map(|i| v[i as usize]);
-            let mut b = [f64::MAX, f64::MAX, f64::MAX, f64::MIN, f64::MIN, f64::MIN];
-            for q in p {
-                for k in 0..3 {
-                    b[k] = b[k].min(q[k]);
-                    b[k + 3] = b[k + 3].max(q[k]);
-                }
-            }
-            b
-        })
-        .collect();
-    let grid = XyGrid::new(&v, &mesh.tris, &tri_box);
-
-    // would a pillar straight down from p cross the model?
-    let blocked = |p: V3| -> bool {
-        let Some(list) = grid.cells.get(&(grid.ix(p[0]) * grid.ny + grid.iy(p[1]))) else {
-            return false;
-        };
-        for &t in list {
-            let b = &tri_box[t as usize];
-            if p[0] < b[0] || p[0] > b[3] || p[1] < b[1] || p[1] > b[4] || b[2] > p[2] - tol {
-                continue;
-            }
-            let [a0, a1, a2] = mesh.tris[t as usize].map(|i| v[i as usize]);
-            let (v0x, v0y, v1x, v1y) = (a1[0] - a0[0], a1[1] - a0[1], a2[0] - a0[0], a2[1] - a0[1]);
-            let (v2x, v2y) = (p[0] - a0[0], p[1] - a0[1]);
-            let den = v0x * v1y - v1x * v0y;
-            if den.abs() < 1e-12 {
-                continue;
-            }
-            let u = (v2x * v1y - v1x * v2y) / den;
-            let w = (v0x * v2y - v2x * v0y) / den;
-            if u < -1e-9 || w < -1e-9 || u + w > 1.0 + 1e-9 {
-                continue;
-            }
-            let zh = a0[2] + u * (a1[2] - a0[2]) + w * (a2[2] - a0[2]);
-            if zh < p[2] - tol {
-                return true;
-            }
-        }
-        false
-    };
+    let occ = Occluder::new(mesh, &v);
+    let blocked = |p: V3| occ.blocked(p, tol);
 
     // area-weighted centre of the surface: faces looking at it are "inner" faces
     let (mut centre, mut asum) = ([0.0; 3], 0.0);
@@ -504,8 +544,240 @@ fn pillar(x: f64, y: f64, z0: f64, r0: f64, z1: f64, r1: f64) -> (Vec<V3>, Vec<[
     (v, t)
 }
 
-/// Pillars and raft only, in the print frame.
-pub fn support_parts(supports: &[Support], p: &PrintParams, zoff: f64) -> Vec<Mesh> {
+/// Length of the conical tip at the top of a pillar, mm.
+const TIP_LEN: f64 = 1.6;
+/// Struts are hexagonal prisms: plenty round for a few tenths of a millimetre.
+const STRUT_SIDES: usize = 6;
+/// Upper bound on bracing struts; the level spacing is widened to stay below it.
+const MAX_STRUTS: usize = 40_000;
+
+/// Closed prism along the axis a-b.
+fn strut(a: V3, b: V3, r: f64) -> Option<Mesh> {
+    cone(a, r, b, r)
+}
+
+/// Closed truncated cone from `a` (radius `ra`) to `b` (radius `rb`).
+fn cone(a: V3, ra: f64, b: V3, rb: f64) -> Option<Mesh> {
+    let d = sub(b, a);
+    let l = len(d);
+    if l < 1e-6 {
+        return None;
+    }
+    let w = [d[0] / l, d[1] / l, d[2] / l];
+    let h = if w[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+    let u0 = cross(w, h);
+    let ul = len(u0);
+    let u = [u0[0] / ul, u0[1] / ul, u0[2] / ul];
+    let vv = cross(w, u);
+    let n = STRUT_SIDES;
+    let ring = |c: V3, r: f64| -> Vec<V3> {
+        (0..n)
+            .map(|i| {
+                let t = 2.0 * PI * i as f64 / n as f64;
+                let (s, co) = t.sin_cos();
+                [0, 1, 2].map(|k| c[k] + r * (co * u[k] + s * vv[k]))
+            })
+            .collect()
+    };
+    let mut verts = ring(a, ra);
+    verts.extend(ring(b, rb));
+    let n = n as u32;
+    let mut tris = Vec::new();
+    for i in 1..n - 1 {
+        tris.push([0, i + 1, i]);
+        tris.push([n, n + i, n + i + 1]);
+    }
+    for i in 0..n {
+        let j = (i + 1) % n;
+        tris.push([i, j, n + j]);
+        tris.push([i, n + j, n + i]);
+    }
+    Some(Mesh { verts, tris })
+}
+
+/// Which pillars are tied together: the relative-neighbourhood graph of their plan positions
+/// (planar, contains the minimum spanning tree, gives a square grid on a regular layout),
+/// limited to `reach` mm.
+fn links(xy: &[[f64; 2]], reach: f64) -> Vec<(usize, usize)> {
+    let cell = reach.max(0.1);
+    let key = |p: [f64; 2]| ((p[0] / cell).floor() as i64, (p[1] / cell).floor() as i64);
+    let mut hash: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, &p) in xy.iter().enumerate() {
+        hash.entry(key(p)).or_default().push(i);
+    }
+    let d2 = |a: usize, b: usize| (xy[a][0] - xy[b][0]).powi(2) + (xy[a][1] - xy[b][1]).powi(2);
+    let mut out = Vec::new();
+    for (i, &pi) in xy.iter().enumerate() {
+        let (kx, ky) = key(pi);
+        let mut near: Vec<usize> = Vec::new();
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(l) = hash.get(&(kx + dx, ky + dy)) {
+                    near.extend(l.iter().copied().filter(|&j| j != i));
+                }
+            }
+        }
+        for &j in &near {
+            let dij = d2(i, j);
+            if j < i || dij > reach * reach {
+                continue;
+            }
+            // dropped when a third pillar is closer to both than they are to each other
+            if !near.iter().any(|&k| k != j && d2(i, k) < dij - 1e-9 && d2(j, k) < dij - 1e-9) {
+                out.push((i, j));
+            }
+        }
+    }
+    out
+}
+
+/// Cross-bracing between neighbouring pillars: at every level a horizontal strut and, between
+/// two levels, an X of diagonals. Together with the pillars this is a ladder-like scaffold, so a
+/// tall pillar is no longer a free-standing needle. `pts` are the contact points (print frame) with
+/// their tip radius, `z0` is where the pillars start. Struts that would run through the model are dropped.
+fn scaffold(occ: &Occluder, pts: &[(V3, f64)], p: &PrintParams, z0: f64) -> Vec<(V3, V3)> {
+    if p.brace_gap <= 0.0 || p.brace_radius <= 0.0 || pts.len() < 2 {
+        return Vec::new();
+    }
+    let xy: Vec<[f64; 2]> = pts.iter().map(|(q, _)| [q[0], q[1]]).collect();
+    // reach: a bit under twice the usual distance to the nearest pillar, so a regular layout links
+    // to its grid neighbours (and the diagonal ones are dropped by the graph), a stray one to none
+    let mut nn: Vec<f64> = (0..xy.len())
+        .map(|i| {
+            (0..xy.len())
+                .filter(|&j| j != i)
+                .map(|j| ((xy[i][0] - xy[j][0]).powi(2) + (xy[i][1] - xy[j][1]).powi(2)).sqrt())
+                .fold(f64::MAX, f64::min)
+        })
+        .collect();
+    nn.sort_by(|a, b| a.total_cmp(b));
+    let reach = (1.9 * nn[nn.len() / 2]).min(30.0);
+    let edges = links(&xy, reach);
+
+    let bottom = z0 + 1.0;
+    let top_of = |i: usize, j: usize| pts[i].0[2].min(pts[j].0[2]) - TIP_LEN - 0.3;
+    let count = |gap: f64| -> usize {
+        edges
+            .iter()
+            .map(|&(i, j)| {
+                let h = top_of(i, j) - bottom;
+                if h < 1.0 { 0 } else { let l = (h / gap) as usize + 2; 3 * l - 2 }
+            })
+            .sum()
+    };
+    let mut gap = p.brace_gap;
+    while count(gap) > MAX_STRUTS && gap < 1000.0 {
+        gap *= 1.5;
+    }
+
+    let r = p.brace_radius;
+    let free = |a: V3, b: V3| -> bool {
+        [0.15, 0.5, 0.85].iter().all(|&t| {
+            let m = [0, 1, 2].map(|k| a[k] + t * (b[k] - a[k]));
+            !occ.blocked(m, r + 0.1)
+        })
+    };
+    let mut out = Vec::new();
+    for &(i, j) in &edges {
+        let top = top_of(i, j);
+        if top - bottom < 1.0 {
+            continue;
+        }
+        let mut zs = vec![bottom];
+        let mut z = bottom + gap;
+        while z < top - 0.4 * gap {
+            zs.push(z);
+            z += gap;
+        }
+        zs.push(top);
+        let at = |k: usize, z: f64| [xy[k][0], xy[k][1], z];
+        for (n, &z) in zs.iter().enumerate() {
+            let (a, b) = (at(i, z), at(j, z));
+            if free(a, b) {
+                out.push((a, b));
+            }
+            if n > 0 {
+                let zp = zs[n - 1];
+                for (p0, p1) in [(at(i, zp), at(j, z)), (at(j, zp), at(i, z))] {
+                    if free(p0, p1) {
+                        out.push((p0, p1));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What `plan_towers` decided.
+struct Towers {
+    /// Does contact i get a pillar of its own?
+    stands: Vec<bool>,
+    /// How many other contacts hang on pillar i.
+    load: Vec<usize>,
+    /// Slanted branches: (contact, contact tip radius, point on the host pillar).
+    branches: Vec<(V3, f64, V3)>,
+}
+
+/// Merges contacts that are close in plan into towers: one of them (the most central) keeps its
+/// pillar, the others drop theirs and reach it with a short slanted branch, at least ~30 degrees
+/// below horizontal so it prints without help. A contact stays on its own pillar when the branch
+/// would be too flat, run into the model, or end below the raft. Manual supports never merge.
+fn plan_towers(occ: &Occluder, pts: &[(V3, f64)], manual: &[bool], p: &PrintParams, z0: f64) -> Towers {
+    let n = pts.len();
+    let mut t = Towers { stands: vec![true; n], load: vec![0; n], branches: Vec::new() };
+    if p.tower_span <= 0.0 {
+        return t;
+    }
+    let cell = p.tower_span;
+    let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (i, (q, _)) in pts.iter().enumerate().filter(|(i, _)| !manual[*i]) {
+        cells.entry(((q[0] / cell).floor() as i64, (q[1] / cell).floor() as i64)).or_default().push(i);
+    }
+    let dist = |a: usize, b: usize| (pts[a].0[0] - pts[b].0[0]).hypot(pts[a].0[1] - pts[b].0[1]);
+    let r = p.brace_radius;
+    let mut keys: Vec<_> = cells.keys().copied().collect();
+    keys.sort_unstable();
+    for k in keys {
+        let members = &cells[&k];
+        if members.len() < 2 {
+            continue;
+        }
+        let host = *members
+            .iter()
+            .min_by(|&&a, &&b| {
+                let s = |x: usize| members.iter().map(|&m| dist(x, m)).sum::<f64>();
+                s(a).total_cmp(&s(b))
+            })
+            .unwrap();
+        // the host's shaft ends where its tip cone starts; branches meet it below that
+        let top = pts[host].0[2] - TIP_LEN - 0.3;
+        for &m in members.iter().filter(|&&m| m != host) {
+            let (qm, tm) = pts[m];
+            let d = dist(m, host);
+            let zb = (qm[2] - d - 0.5).min(top);
+            if zb < z0 + 1.5 || qm[2] - zb < 0.6 * d {
+                continue;
+            }
+            let a = [qm[0], qm[1], qm[2] + 0.3 * tm];
+            let b = [pts[host].0[0], pts[host].0[1], zb];
+            let clear = [0.2, 0.4, 0.6, 0.8].iter().all(|&s| {
+                let q = [0, 1, 2].map(|c| a[c] + s * (b[c] - a[c]));
+                !occ.blocked(q, r + 0.1)
+            });
+            if clear {
+                t.stands[m] = false;
+                t.load[host] += 1;
+                t.branches.push((a, tm, b));
+            }
+        }
+    }
+    t
+}
+
+/// Pillars, cross-bracing and raft, in the print frame. `model` (the untilted model) lets the
+/// bracing keep clear of the piece; without it the pillars stand free.
+pub fn support_parts(model: Option<&Mesh>, supports: &[Support], p: &PrintParams, zoff: f64) -> Vec<Mesh> {
     let mut parts: Vec<Mesh> = Vec::new();
     let pts: Vec<(V3, f64)> = supports
         .iter()
@@ -514,14 +786,49 @@ pub fn support_parts(supports: &[Support], p: &PrintParams, zoff: f64) -> Vec<Me
             ([q[0], q[1], q[2] + zoff], s.tip.unwrap_or(p.tip))
         })
         .collect();
+    let manual: Vec<bool> = supports.iter().map(|s| s.source == "manual").collect();
 
     let raft_top = p.raft.min(p.lift - 0.05).max(0.0);
     let z0 = if raft_top > 0.0 { raft_top - 0.1 } else { 0.0 };
-    for (q, tip) in &pts {
+
+    let verts: Vec<V3> = model
+        .map(|m| tilt_mesh(m, p.tilt).into_iter().map(|q| [q[0], q[1], q[2] + zoff]).collect())
+        .unwrap_or_default();
+    let occ = model.map(|m| Occluder::new(m, &verts));
+    let towers = match &occ {
+        Some(occ) => plan_towers(occ, &pts, &manual, p, z0),
+        None => Towers { stands: vec![true; pts.len()], load: vec![0; pts.len()], branches: Vec::new() },
+    };
+
+    for (i, (q, tip)) in pts.iter().enumerate().filter(|(i, _)| towers.stands[*i]) {
+        // a tower carries its branches: thicker the more hang on it
+        let shaft = (p.base * (1.0 + 0.12 * towers.load[i] as f64)).min(p.base * 1.8);
         let z1 = q[2] + 0.3 * tip; // the tip sinks slightly into the surface
-        if z1 - z0 > 0.2 {
-            let (v, t) = pillar(q[0], q[1], z0, p.base, z1, *tip);
+        let h = z1 - z0;
+        if h <= 0.2 {
+            continue;
+        }
+        if h <= 2.0 * TIP_LEN {
+            let (v, t) = pillar(q[0], q[1], z0, shaft, z1, *tip);
             parts.push(Mesh { verts: v, tris: t });
+        } else {
+            // constant-width shaft under a short cone: the shaft is what the bracing stiffens
+            let zc = z1 - TIP_LEN;
+            let (v, t) = pillar(q[0], q[1], z0, shaft, zc + 0.05, shaft);
+            parts.push(Mesh { verts: v, tris: t });
+            let (v, t) = pillar(q[0], q[1], zc, shaft, z1, *tip);
+            parts.push(Mesh { verts: v, tris: t });
+        }
+    }
+    for &(a, tip, b) in &towers.branches {
+        parts.extend(cone(a, tip, b, p.brace_radius.max(tip)));
+    }
+
+    // the raft and the cross-bracing only concern the pillars that stand on the plate
+    let pts: Vec<(V3, f64)> = pts.into_iter().enumerate().filter(|(i, _)| towers.stands[*i]).map(|(_, x)| x).collect();
+    if let Some(occ) = occ.as_ref().filter(|_| p.brace_gap > 0.0) {
+        for (a, b) in scaffold(occ, &pts, p, z0) {
+            parts.extend(strut(a, b, p.brace_radius));
         }
     }
 
@@ -559,9 +866,9 @@ pub fn support_parts(supports: &[Support], p: &PrintParams, zoff: f64) -> Vec<Me
 }
 
 /// Pillars and raft as one mesh (overlapping shells, for display).
-pub fn support_mesh(supports: &[Support], p: &PrintParams, zoff: f64) -> Mesh {
+pub fn support_mesh(model: Option<&Mesh>, supports: &[Support], p: &PrintParams, zoff: f64) -> Mesh {
     let mut m = Mesh::new();
-    for part in support_parts(supports, p, zoff) {
+    for part in support_parts(model, supports, p, zoff) {
         append(&mut m, part.verts, part.tris);
     }
     m
@@ -582,7 +889,7 @@ pub fn tilted_model(mesh: &Mesh, p: &PrintParams, zoff: f64) -> Mesh {
 pub fn bake(mesh: &Mesh, supports: &[Support], p: &PrintParams) -> Option<Mesh> {
     let (zoff, _) = frame(mesh, p)?;
     let mut parts = vec![tilted_model(mesh, p, zoff)];
-    parts.extend(support_parts(supports, p, zoff));
+    parts.extend(support_parts(Some(mesh), supports, p, zoff));
     Some(crate::hollow::fuse(parts))
 }
 
@@ -608,6 +915,9 @@ mod tests {
             base: 0.8,
             raft: 1.0,
             raft_radius: 3.0,
+            brace_gap: 5.0,
+            brace_radius: 0.35,
+            tower_span: 0.0,
         }
     }
     const AUTO: AutoParams = AutoParams {
@@ -662,6 +972,115 @@ mod tests {
         assert!(baked.tris.len() > m.tris.len());
         let (lo, _) = baked.bbox().unwrap();
         assert!(lo[2].abs() < 1e-9, "raft rests on z=0, got {}", lo[2]);
+    }
+
+    /// A wide plate 20 mm up on a thin pole: tall pillars, with the pole in the middle of the way.
+    fn tall_plate() -> Mesh {
+        let mut m = Mesh::new();
+        let (v, t) = prism(&circle(0.0, 0.0, 9.0, 32), 20.0, 21.0);
+        append(&mut m, v, t);
+        let (v, t) = prism(&circle(0.0, 0.0, 1.0, 12), 0.0, 20.0);
+        append(&mut m, v, t);
+        m
+    }
+
+    #[test]
+    fn strut_is_a_closed_positive_prism() {
+        let s = strut([0.0, 0.0, 0.0], [3.0, 4.0, 5.0], 0.4).unwrap();
+        assert!(s.signed_volume() > 0.0);
+        let want = PI * 0.4 * 0.4 * 50f64.sqrt();
+        assert!((s.volume() - want).abs() < 0.25 * want, "{} vs {want}", s.volume());
+    }
+
+    #[test]
+    fn pillars_are_tied_into_a_scaffold_that_avoids_the_model() {
+        let m = tall_plate();
+        let p = params(0.0);
+        let auto = AutoParams { spacing: 3.0, ..AUTO };
+        let sup = auto_supports(&m, &p, &auto, &[], 1).unwrap().supports;
+        assert!(sup.len() > 6, "{}", sup.len());
+        let (zoff, _) = frame(&m, &p).unwrap();
+        let v = tilt_mesh(&m, 0.0).into_iter().map(|q| [q[0], q[1], q[2] + zoff]).collect::<Vec<_>>();
+        let occ = Occluder::new(&m, &v);
+        let pts: Vec<(V3, f64)> = sup.iter().map(|s| ([s.x, s.y, s.z + zoff], 0.2)).collect();
+        let struts = scaffold(&occ, &pts, &p, 0.9);
+        assert!(struts.len() > sup.len(), "{} struts for {} pillars", struts.len(), sup.len());
+        // every strut stays between the plate and the contacts, and out of the pole and the plate
+        for (a, b) in &struts {
+            for t in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                let q: V3 = [0, 1, 2].map(|k| a[k] + t * (b[k] - a[k]));
+                assert!(q[2] >= 0.9 && q[2] < 20.0 + zoff, "{q:?}");
+                assert!(!(q[0].hypot(q[1]) < 1.0 && q[2] < 20.0 + zoff - 0.5) || q[2] > 20.0 + zoff, "{q:?} in the pole");
+            }
+        }
+        // a pair of neighbours gets horizontal and crossing diagonal struts
+        assert!(struts.iter().any(|(a, b)| (a[2] - b[2]).abs() < 1e-9));
+        assert!(struts.iter().any(|(a, b)| (a[2] - b[2]).abs() > 1.0));
+    }
+
+    /// Writes the scaffold of a slab tilted 45 degrees (like the SatelLite screenshot) to $SCAFFOLD_STL.
+    #[test]
+    fn dump_tilted_slab() {
+        let Ok(path) = std::env::var("SCAFFOLD_STL") else { return };
+        let mut m = Mesh::new();
+        let poly = [[-30.0, -20.0], [30.0, -20.0], [30.0, 20.0], [-30.0, 20.0]];
+        let (v, t) = prism(&poly, 0.0, 4.0);
+        append(&mut m, v, t);
+        let mut p = params(45.0);
+        p.tower_span = 8.0;
+        p.brace_gap = 8.0;
+        let auto = AutoParams { spacing: 2.5, angle: 60.0, ..AUTO };
+        let sup = auto_supports(&m, &p, &auto, &[], 1).unwrap();
+        let (zoff, _) = frame(&m, &p).unwrap();
+        let t0 = std::time::Instant::now();
+        let mesh = support_mesh(Some(&m), &sup.supports, &p, zoff);
+        eprintln!("{} supports, {} tris in {:?}", sup.supports.len(), mesh.tris.len(), t0.elapsed());
+        let mut all = tilted_model(&m, &p, zoff);
+        append(&mut all, mesh.verts, mesh.tris);
+        std::fs::write(path, all.to_binary_stl()).unwrap();
+    }
+
+    #[test]
+    fn close_contacts_share_a_tower_through_slanted_branches() {
+        let m = tall_plate();
+        let mut p = params(0.0);
+        let auto = AutoParams { spacing: 2.5, ..AUTO };
+        let sup = auto_supports(&m, &p, &auto, &[], 1).unwrap().supports;
+        let (zoff, _) = frame(&m, &p).unwrap();
+        let own = support_parts(Some(&m), &sup, &p, zoff).len();
+        p.tower_span = 8.0;
+        let v: Vec<V3> = tilt_mesh(&m, 0.0).into_iter().map(|q| [q[0], q[1], q[2] + zoff]).collect();
+        let occ = Occluder::new(&m, &v);
+        let pts: Vec<(V3, f64)> = sup.iter().map(|s| ([s.x, s.y, s.z + zoff], 0.2)).collect();
+        let t = plan_towers(&occ, &pts, &vec![false; pts.len()], &p, 0.9);
+        let standing = t.stands.iter().filter(|&&s| s).count();
+        assert!(standing < pts.len() / 2, "{standing} of {}", pts.len());
+        assert_eq!(t.branches.len(), pts.len() - standing);
+        assert_eq!(t.load.iter().sum::<usize>(), t.branches.len());
+        for (a, _, b) in &t.branches {
+            let drop = a[2] - b[2];
+            let d = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
+            assert!(drop >= 0.6 * d - 1e-9 && b[2] >= 0.9 + 1.5 - 1e-9, "{a:?} -> {b:?}");
+        }
+        let towered = support_parts(Some(&m), &sup, &p, zoff).len();
+        assert!(towered < own, "{towered} parts vs {own}");
+        // manual supports never merge
+        let man: Vec<Support> = sup.iter().map(|s| Support { source: "manual".into(), ..s.clone() }).collect();
+        let t = plan_towers(&occ, &pts, &vec![true; man.len()], &p, 0.9);
+        assert!(t.branches.is_empty() && t.stands.iter().all(|&s| s));
+    }
+
+    #[test]
+    fn bracing_can_be_switched_off() {
+        let m = tall_plate();
+        let mut p = params(0.0);
+        let auto = AutoParams { spacing: 3.0, ..AUTO };
+        let sup = auto_supports(&m, &p, &auto, &[], 1).unwrap().supports;
+        let (zoff, _) = frame(&m, &p).unwrap();
+        let braced = support_parts(Some(&m), &sup, &p, zoff).len();
+        p.brace_gap = 0.0;
+        let free = support_parts(Some(&m), &sup, &p, zoff).len();
+        assert!(braced > free, "{braced} vs {free}");
     }
 
     #[test]

@@ -398,12 +398,14 @@ async fn print_layout(
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let key = layout_key(&files, &print, &sprue);
-        let encode_supports = |zoff: f64| {
-            if supports.is_empty() { Vec::new() } else { render::encode_flat(&supports::support_mesh(&supports, &print, zoff)) }
+        // the bracing keeps clear of the piece, so it needs the model (cached: no re-render)
+        let encode_supports = |model: Option<&openrscad_geom::Mesh>, zoff: f64| {
+            if supports.is_empty() { Vec::new() } else { render::encode_flat(&supports::support_mesh(model, &supports, &print, zoff)) }
         };
         let (info, model, sup, sprue_mesh) = match have.filter(|h| h.key == key) {
             Some(h) => {
-                let sup = encode_supports(h.zoff);
+                let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
+                let sup = encode_supports(Some(&mesh), h.zoff);
                 (serde_json::json!({ "key": key, "supportsLen": sup.len() }), Vec::new(), sup, Vec::new())
             }
             None => {
@@ -417,7 +419,7 @@ async fn print_layout(
                 let sprue_mesh = stub
                     .map(|m| render::encode_flat(&supports::tilted_model(&m, &print, zoff)))
                     .unwrap_or_default();
-                let sup = encode_supports(zoff);
+                let sup = encode_supports(Some(&mesh), zoff);
                 let info = serde_json::json!({
                     "size": frame.size, "fits": frame.fits, "key": key, "modelLen": model.len(), "supportsLen": sup.len(),
                     "zoff": zoff, "sprueAt": sprue_at,

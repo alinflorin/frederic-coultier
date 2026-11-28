@@ -183,6 +183,9 @@ export function SettingsDialog({
             <NumField control={control} name="printing.supports.spacing" label={t("settings.spacing")} step={0.5} unit="mm" />
             <NumField control={control} name="printing.supports.raftRadius" label={t("settings.raft")} step={0.5} unit="mm" />
             <NumField control={control} name="printing.supports.raftThickness" label={t("settings.raftThickness")} hint={t("settings.raftThicknessHint")} unit="mm" />
+            <NumField control={control} name="printing.supports.braceSpacing" label={t("settings.braceSpacing")} hint={t("settings.braceSpacingHint")} step={1} unit="mm" />
+            <NumField control={control} name="printing.supports.braceRadius" label={t("settings.braceRadius")} step={0.05} unit="mm" />
+            <NumField control={control} name="printing.supports.towerSpan" label={t("settings.towerSpan")} hint={t("settings.towerSpanHint")} step={1} unit="mm" />
             <NumField control={control} name="printing.supports.lift" label={t("settings.lift")} hint={t("settings.liftHint")} step={0.5} unit="mm" />
             <Group gap={6} mt={8} wrap="wrap">
               <Text c="dimmed" flex={1}>{t("settings.supportCount", { count: list.length, auto: nAuto, manual: nManual })}</Text>

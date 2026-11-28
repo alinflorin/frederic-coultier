@@ -43,6 +43,9 @@ export interface ProjectSettings {
       spacing: number;
       raftRadius: number;
       raftThickness: number; // mm, 0 = no raft
+      braceSpacing: number; // mm between levels of cross-bracing, 0 = free-standing pillars
+      braceRadius: number; // mm
+      towerSpan: number; // mm: contacts closer than this share one pillar, 0 = one pillar per contact
       lift: number; // mm between the piece and the plate
     };
     hollow: { enabled: boolean; wall: number; drain: number };

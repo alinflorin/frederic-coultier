@@ -285,6 +285,9 @@ mod tests {
             base: 0.8,
             raft: 1.0,
             raft_radius: 3.0,
+            brace_gap: 8.0,
+            brace_radius: 0.35,
+            tower_span: 8.0,
         };
         let auto = supports::AutoParams {
             angle: 45.0,
