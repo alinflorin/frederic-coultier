@@ -77,7 +77,7 @@ export function SettingsDialog({
     setReportError(null);
     try {
       setReport(
-        await meshReport(project.source, s.optimization.simplify ? { keepPercent: s.optimization.keepPercent, maxVolumeChange: s.optimization.maxVolumeChange } : undefined,
+        await meshReport(project.files, s.optimization.simplify ? { keepPercent: s.optimization.keepPercent, maxVolumeChange: s.optimization.maxVolumeChange } : undefined,
           tab === "checks" ? { minWall: s.printing.minWall, minGap: 0.3, casting: s.material.process === "casting" } : undefined,
           tab === "checks" ? extraChecks({ ...project, settings: s }) : undefined,
         ),
@@ -103,12 +103,12 @@ export function SettingsDialog({
   };
   const runTilt = () =>
     guard("tilt", async () => {
-      setRows((await suggestTilt(project.source, sup.overhangAngle, sup.lift)).slice(0, 5));
+      setRows((await suggestTilt(project.files, sup.overhangAngle, sup.lift)).slice(0, 5));
     });
   const runAuto = () =>
     guard("auto", async () => {
       const manual = list.filter((x) => x.source === "manual");
-      const r = await autoSupports(project.source, printParams(s.printing.tilt, sup), sup, manual, project.supports.nextId);
+      const r = await autoSupports(project.files, printParams(s.printing.tilt, sup), sup, manual, project.supports.nextId);
       onSupports({ list: r.supports, nextId: r.nextId });
       setNote(t("settings.autoDone", { added: r.stats.added, blocked: r.stats.blocked }));
     });

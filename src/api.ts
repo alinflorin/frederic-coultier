@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { ExportFormat, FcProject, Support } from "./types";
+import type { ExportFormat, FcProject, SourceFile, Support } from "./types";
 import { MESH_HEADER, type MeshBuf } from "./components/viewer/geometry";
 import { safeName, type WireProject } from "./project";
 
@@ -30,6 +30,8 @@ export interface Diagnostic {
   message: string;
   line?: number | null;
   column?: number | null;
+  /** The project file the message is about. */
+  file?: string;
 }
 
 export interface RenderResult {
@@ -45,6 +47,7 @@ export class RenderError extends Error {
     message: string,
     readonly line?: number | null,
     readonly column?: number | null,
+    readonly file?: string,
   ) {
     super(message);
   }
@@ -52,17 +55,17 @@ export class RenderError extends Error {
 
 function toRenderError(e: unknown): RenderError {
   if (e && typeof e === "object" && "message" in e) {
-    const o = e as { message: unknown; line?: number | null; column?: number | null };
-    return new RenderError(String(o.message), o.line, o.column);
+    const o = e as { message: unknown; line?: number | null; column?: number | null; file?: string };
+    return new RenderError(String(o.message), o.line, o.column, o.file);
   }
   return new RenderError(String(e));
 }
 
 /** Reply layout: u32 LE JSON length | JSON (padded to 4 bytes) | indexed mesh. */
-export async function renderScad(source: string): Promise<RenderResult> {
+export async function renderProject(files: SourceFile[]): Promise<RenderResult> {
   let buf: ArrayBuffer;
   try {
-    buf = await invoke<ArrayBuffer>("render_scad", { source });
+    buf = await invoke<ArrayBuffer>("render_project", { files });
   } catch (e) {
     throw toRenderError(inTauri() ? e : "Rendering needs the desktop app.");
   }
@@ -111,9 +114,9 @@ export interface ExportOptions {
   hollow?: { wall: number; drain: number; tilt: number };
 }
 
-export const exportModel = (source: string, path: string, format: ExportFormat, o: ExportOptions = {}) =>
+export const exportModel = (files: SourceFile[], path: string, format: ExportFormat, o: ExportOptions = {}) =>
   invoke<void>("export_model", {
-    source,
+    files,
     path,
     format,
     print: o.print ?? null,
@@ -185,11 +188,11 @@ export function extraChecks(p: FcProject): ExtraChecks {
 }
 
 export const meshReport = (
-  source: string,
+  files: SourceFile[],
   simplify?: { keepPercent: number; maxVolumeChange: number },
   checks?: { minWall: number; minGap: number; casting?: boolean },
   extra?: ExtraChecks,
-) => invoke<MeshReport>("mesh_report", { source, simplify: simplify ?? null, checks: checks ?? null, extra: extra ? { ...extra, sprue: extra.sprue ?? null } : null });
+) => invoke<MeshReport>("mesh_report", { files, simplify: simplify ?? null, checks: checks ?? null, extra: extra ? { ...extra, sprue: extra.sprue ?? null } : null });
 
 /** Where the mesh is broken, in model coordinates, to draw over it. */
 export interface Health {
@@ -209,13 +212,15 @@ export interface SpotProbe {
   incline: number;
 }
 
-export const probePoint = (source: string, point: [number, number, number], tilt: number) =>
-  invoke<SpotProbe>("probe_point", { source, point, tilt });
+export const probePoint = (files: SourceFile[], point: [number, number, number], tilt: number) =>
+  invoke<SpotProbe>("probe_point", { files, point, tilt });
 
-export const meshHealth = (source: string) => invoke<Health>("mesh_health", { source });
+export const meshHealth = (files: SourceFile[]) => invoke<Health>("mesh_health", { files });
 
 /** A statement of the source that has a spot on its surface. */
 export interface SourceHit {
+  /** The project file the statement is in. */
+  file: string;
   /** Range in the source, in editor (UTF-16) units. */
   from: number;
   to: number;
@@ -228,8 +233,8 @@ export interface SourceHit {
   leaf: boolean;
 }
 
-export const locateSource = (source: string, point: [number, number, number], tol?: number) =>
-  invoke<{ hits: SourceHit[]; truncated: boolean }>("locate_source", { source, point, tol: tol ?? null });
+export const locateSource = (files: SourceFile[], point: [number, number, number], tol?: number) =>
+  invoke<{ hits: SourceHit[]; truncated: boolean }>("locate_source", { files, point, tol: tol ?? null });
 
 // --- supports ---
 
@@ -261,8 +266,8 @@ export interface TiltRow {
   fits: boolean;
 }
 
-export const suggestTilt = (source: string, angle: number, lift: number) =>
-  invoke<TiltRow[]>("suggest_tilt", { source, min: -60, max: 60, step: 5, angle, lift });
+export const suggestTilt = (files: SourceFile[], angle: number, lift: number) =>
+  invoke<TiltRow[]>("suggest_tilt", { files, min: -60, max: 60, step: 5, angle, lift });
 
 export interface AutoResult {
   supports: Support[];
@@ -271,14 +276,14 @@ export interface AutoResult {
 }
 
 export const autoSupports = (
-  source: string,
+  files: SourceFile[],
   print: PrintParams,
   s: SupportSettings,
   manual: Support[],
   nextId: number,
 ) =>
   invoke<AutoResult>("auto_supports", {
-    source,
+    files,
     print,
     auto: { angle: s.overhangAngle, spacing: s.spacing, step: 1, bias: 3 },
     manual,
@@ -310,14 +315,14 @@ export interface PrintLayout {
  * lets the viewer keep the model it already built.
  */
 export async function printLayout(
-  source: string,
+  files: SourceFile[],
   print: PrintParams,
   supports: Support[],
   sprue?: SprueOpts,
   prev?: PrintLayout | null,
 ): Promise<PrintLayout> {
   const have = prev ? { key: prev.key, zoff: prev.zoff } : null;
-  const buf = await invoke<ArrayBuffer>("print_layout", { source, print, supports, sprue: sprue ?? null, have });
+  const buf = await invoke<ArrayBuffer>("print_layout", { files, print, supports, sprue: sprue ?? null, have });
   const n = new DataView(buf).getUint32(0, true);
   const info = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as {
     key: string;

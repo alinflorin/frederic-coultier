@@ -64,7 +64,17 @@
   },
   "source": {
     "title": "Source",
-    "copy": "Copy source"
+    "copy": "Copy source",
+    "add": "New file",
+    "remove": "Remove file",
+    "removeAsk": "Click again to remove",
+    "noEngine": "No engine compiles this file: it is not part of the model",
+    "problem": {
+      "empty": "Give a name",
+      "invalid": "Not a valid file name",
+      "exists": "A file with this name exists"
+    },
+    "files": "source"
   },
   "chat": {
     "title": "Chat",

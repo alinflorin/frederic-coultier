@@ -7,7 +7,7 @@ import {
   meshReport,
   printLayout,
   probePoint,
-  renderScad,
+  renderProject,
   printParams,
   suggestTilt,
   type PrintLayout,
@@ -19,6 +19,7 @@ import { DENSITY } from "../materials";
 import type { ExportFormat, FcProject, Support } from "../types";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { restoreSnapshot, withSnapshot } from "../history";
+import { engineOf, filesKey, lineCount, mainFile, nameProblem, sameFiles, withText } from "../files";
 import { applyPatch, describeSettings } from "./settingsPatch";
 import { chimeOn, playChime } from "../chime";
 
@@ -99,7 +100,7 @@ function renderReply(r: RenderState, status: string) {
     ms: r.ms ?? null,
     triangles,
     size,
-    error: r.status === "error" && r.error ? { message: r.error.message, line: r.error.line ?? null, column: r.error.column ?? null } : null,
+    error: r.status === "error" && r.error ? { message: r.error.message, line: r.error.line ?? null, column: r.error.column ?? null, file: r.error.file ?? null } : null,
     diagnostics: r.diagnostics,
     echoes: r.echoes,
   };
@@ -111,9 +112,9 @@ async function waitRender(api: AgentApi, timeoutMs: number) {
   for (;;) {
     const p = open(api);
     const r = api.render();
-    const current = r.source === p.source && (r.status === "ok" || r.status === "error");
+    const current = sameFiles(r.files, p.files) && (r.status === "ok" || r.status === "error");
     if (current) return renderReply(r, r.status);
-    if (performance.now() - t0 >= timeoutMs) return renderReply(r, timeoutMs > 0 ? "timeout" : r.source === p.source ? r.status : "stale");
+    if (performance.now() - t0 >= timeoutMs) return renderReply(r, timeoutMs > 0 ? "timeout" : sameFiles(r.files, p.files) ? r.status : "stale");
     await sleep(40);
   }
 }
@@ -141,13 +142,24 @@ function layoutInputs(p: FcProject) {
 
 async function freshLayout(p: FcProject): Promise<PrintLayout> {
   const { params, supports, sprue } = layoutInputs(p);
-  return printLayout(p.source, params, supports, sprue);
+  return printLayout(p.files, params, supports, sprue);
 }
 
 function supportSummary(p: FcProject) {
   const list = p.supports.list;
   const auto = list.filter((s) => s.source === "auto").length;
   return { total: list.length, auto, manual: list.length - auto };
+}
+
+/** The file an operation is about: the one named, else the first that makes geometry. */
+function pickFile(p: FcProject, name: unknown, required = false): string {
+  if (name === undefined || name === null || name === "") {
+    if (required) throw new Error("give the file name; see `src ls`");
+    return mainFile(p.files) ?? p.files[0].name;
+  }
+  const n = String(name);
+  if (!p.files.some((f) => f.name === n)) throw new Error(`no file named ${n}; the files are: ${p.files.map((f) => f.name).join(", ")}`);
+  return n;
 }
 
 // --- operations ---
@@ -177,8 +189,9 @@ const OPS: Record<string, Handler> = {
       name: api.docName(),
       path: api.path(),
       unsavedChanges: api.dirty(),
-      sourceLines: p.source === "" ? 0 : p.source.replace(/\n$/, "").split("\n").length,
-      preview: r.source === p.source ? r.status : r.status === "idle" ? "idle" : "rendering",
+      sourceLines: p.files.reduce((n, f) => n + lineCount(f.text), 0),
+      files: p.files.map((f) => ({ name: f.name, lines: lineCount(f.text), engine: engineOf(f.name)?.label ?? null })),
+      preview: sameFiles(r.files, p.files) ? r.status : r.status === "idle" ? "idle" : "rendering",
       material: p.settings.material,
       supports: { enabled: pr.supports.enabled, ...supportSummary(p), tilt: pr.tilt },
       sprue: { enabled: pr.sprue, diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt },
@@ -231,14 +244,54 @@ const OPS: Record<string, Handler> = {
     return { restored: snap.label || snap.id, undo: next.history[next.history.length - 1].id };
   },
 
-  "source.get": (api) => ({ source: open(api).source, rev: api.rev() }),
+  "source.get": (api, a) => {
+    const p = open(api);
+    const name = pickFile(p, a.file);
+    return { file: name, source: p.files.find((f) => f.name === name)!.text, rev: api.rev() };
+  },
 
   "source.set": (api, a) => {
     const p = open(api);
     if (typeof a.source !== "string") throw new Error("source must be text");
     if (a.expectRev !== undefined && a.expectRev !== api.rev()) throw new Error("conflict: the source changed since it was read");
-    if (a.source !== p.source) api.edit((q) => ({ ...q, source: a.source }));
+    const name = pickFile(p, a.file);
+    if (a.source !== p.files.find((f) => f.name === name)!.text) api.edit((q) => ({ ...q, files: withText(q.files, name, a.source) }));
     return { rev: api.rev() };
+  },
+
+  "files.list": (api) => {
+    const p = open(api);
+    return p.files.map((f) => ({ name: f.name, lines: lineCount(f.text), engine: engineOf(f.name)?.label ?? null }));
+  },
+
+  "files.add": (api, a) => {
+    const p = open(api);
+    const name = String(a.name ?? "").trim();
+    const problem = nameProblem(p.files, name);
+    if (problem === "exists") throw new Error(`a file named ${name} exists already`);
+    if (problem) throw new Error(`${JSON.stringify(name)} is not a usable file name`);
+    const text = typeof a.text === "string" ? a.text : (engineOf(name)?.starter ?? "");
+    api.edit((q) => ({ ...q, files: [...q.files, { name, text }] }));
+    return { name, engine: engineOf(name)?.label ?? null, rev: api.rev() };
+  },
+
+  "files.remove": (api, a) => {
+    const p = open(api);
+    const name = pickFile(p, a.name, true);
+    if (p.files.length < 2) throw new Error("a project needs at least one file");
+    api.edit((q) => ({ ...q, files: q.files.filter((f) => f.name !== name) }));
+    return { removed: name, rev: api.rev() };
+  },
+
+  "files.rename": (api, a) => {
+    const p = open(api);
+    const from = pickFile(p, a.from, true);
+    const to = String(a.to ?? "").trim();
+    const problem = nameProblem(p.files, to, from);
+    if (problem === "exists") throw new Error(`a file named ${to} exists already`);
+    if (problem) throw new Error(`${JSON.stringify(to)} is not a usable file name`);
+    api.edit((q) => ({ ...q, files: q.files.map((f) => (f.name === from ? { ...f, name: to } : f)) }));
+    return { from, to, rev: api.rev() };
   },
 
   "render.wait": (api, a) => waitRender(api, Math.max(0, Math.min(Number(a.timeoutMs) || 0, 120000))),
@@ -262,7 +315,7 @@ const OPS: Record<string, Handler> = {
     const p = open(api);
     const s = p.settings;
     const report = await meshReport(
-      p.source,
+      p.files,
       a.simplifyPreview ? { keepPercent: s.optimization.keepPercent, maxVolumeChange: s.optimization.maxVolumeChange } : undefined,
       a.deepChecks ? { minWall: s.printing.minWall, minGap: 0.3, casting: s.material.process === "casting" } : undefined,
       extraChecks(p),
@@ -279,7 +332,7 @@ const OPS: Record<string, Handler> = {
     const p = open(api);
     if (!Array.isArray(a.point) || a.point.length !== 3) throw new Error("point must be [x, y, z]");
     const point = a.point.map((v: unknown, i: number) => num(v, ["x", "y", "z"][i])) as [number, number, number];
-    const r = await locateSource(p.source, point, a.tol === undefined ? undefined : num(a.tol, "tol"));
+    const r = await locateSource(p.files, point, a.tol === undefined ? undefined : num(a.tol, "tol"));
     return r;
   },
 
@@ -288,13 +341,13 @@ const OPS: Record<string, Handler> = {
     if (!Array.isArray(a.point) || a.point.length !== 3) throw new Error("point must be [x, y, z]");
     const point = a.point.map((v: unknown, i: number) => num(v, ["x", "y", "z"][i])) as [number, number, number];
     const pr = p.settings.printing;
-    return probePoint(p.source, point, pr.supports.enabled ? pr.tilt : 0);
+    return probePoint(p.files, point, pr.supports.enabled ? pr.tilt : 0);
   },
 
   "analysis.tilt": async (api) => {
     const p = open(api);
     const sup = p.settings.printing.supports;
-    const rows = await suggestTilt(p.source, sup.overhangAngle, sup.lift);
+    const rows = await suggestTilt(p.files, sup.overhangAngle, sup.lift);
     return { current: p.settings.printing.tilt, best: rows[0] ?? null, rows };
   },
 
@@ -324,7 +377,7 @@ const OPS: Record<string, Handler> = {
     if (a.overhang_angle !== undefined) sup.overhangAngle = num(a.overhang_angle, "overhang_angle");
     if (a.spacing !== undefined) sup.spacing = num(a.spacing, "spacing");
     const manual = p.supports.list.filter((s) => s.source === "manual");
-    const r = await autoSupports(p.source, printParams(pr.tilt, sup), sup, manual, p.supports.nextId);
+    const r = await autoSupports(p.files, printParams(pr.tilt, sup), sup, manual, p.supports.nextId);
     api.edit((q) => ({ ...q, supports: { list: r.supports, nextId: r.nextId } }));
     await settle(api);
     return { ...r.stats, kept: manual.length, total: r.supports.length };
@@ -395,7 +448,7 @@ const OPS: Record<string, Handler> = {
     const pr = p.settings.printing;
     const o = p.settings.optimization;
     const withSupports = (a.supports ?? pr.supports.enabled) && pr.supports.enabled && p.supports.list.length > 0;
-    await exportModel(p.source, a.path, a.format as ExportFormat, {
+    await exportModel(p.files, a.path, a.format as ExportFormat, {
       print: withSupports ? { params: printParams(pr.tilt, pr.supports), supports: p.supports.list } : undefined,
       simplify: (a.simplify ?? o.simplify) ? { keepPercent: o.keepPercent, maxVolumeChange: o.maxVolumeChange } : undefined,
       hollow: (a.hollow ?? pr.hollow.enabled) ? { wall: pr.hollow.wall, drain: pr.hollow.drain, tilt: pr.tilt } : undefined,
@@ -464,7 +517,7 @@ const OPS: Record<string, Handler> = {
         const tilt = ((showingPrint || !pr.supports.enabled ? 0 : pr.tilt) * Math.PI) / 180;
         opts.overhang = { up: showingPrint ? [0, 0, 1] : [0, Math.sin(tilt), Math.cos(tilt)], angle: pr.supports.overhangAngle };
       }
-      if (a.health) opts.health = await meshHealth(r.source ?? p.source);
+      if (a.health) opts.health = await meshHealth(r.files ?? p.files);
       let report: Awaited<ReturnType<typeof findingsFor>> | null = null;
       if (a.findings || a.annotate) {
         report = await findingsFor(p);
@@ -475,10 +528,10 @@ const OPS: Record<string, Handler> = {
       if (a.diff) {
         const snap =
           a.diff === true
-            ? [...p.history].reverse().find((h) => h.source !== p.source)
+            ? [...p.history].reverse().find((h) => filesKey(h.files) !== filesKey(p.files))
             : p.history.find((h) => h.id === a.diff);
         if (!snap) throw new Error(a.diff === true ? "No earlier version differs from the current source; see history." : `no snapshot ${String(a.diff)}; see history`);
-        const old = await renderScad(snap.source).catch(() => null);
+        const old = await renderProject(snap.files).catch(() => null);
         if (!old?.mesh) throw new Error("That version does not render (or is empty), so there is nothing to compare with.");
         opts.alt = old.mesh;
         opts.background = opts.background ?? "white"; // a transparent background cannot show a difference
@@ -551,7 +604,7 @@ export async function turnaround(viewer: Viewer, base: CaptureOptions) {
 /** The findings of a deep check, as numbers the agent can use, and the pins that mark them on the piece. */
 async function findingsFor(p: FcProject) {
   const s = p.settings;
-  const r = await meshReport(p.source, undefined, { minWall: s.printing.minWall, minGap: 0.3, casting: s.material.process === "casting" }, extraChecks(p));
+  const r = await meshReport(p.files, undefined, { minWall: s.printing.minWall, minGap: 0.3, casting: s.material.process === "casting" }, extraChecks(p));
   const shown = r.findings.filter((f) => f.level !== "pass" || f.data);
   let n = 0;
   const pins: Pin[] = [];

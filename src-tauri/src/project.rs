@@ -5,7 +5,8 @@
 //! | entry           | content                                              |
 //! |-----------------|------------------------------------------------------|
 //! | `manifest.json` | `{ format, version, app }`, checked on open          |
-//! | `model.scad`    | the OpenSCAD source                                  |
+//! | `src/NAME`      | one source file of the model, in tab order (v2)      |
+//! | `model.scad`    | the OpenSCAD source of a v1 project (read only)      |
 //! | `settings.json` | project settings (material, render, printing, ...)   |
 //! | `chat.json`     | the design conversation                              |
 //! | `supports.json` | print supports                                       |
@@ -23,10 +24,11 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use zip::write::SimpleFileOptions;
+use crate::engine::SourceFile;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 pub const FORMAT: &str = "frederic-coultier-project";
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 const EXTENSION: &str = "fc";
 /// Upper bound for a single entry, so a hostile file can't exhaust memory. 256 MB matches what the
 /// mesh import accepts; a long chat with pictures can also reach tens of megabytes.
@@ -48,6 +50,8 @@ pub enum ProjectError {
     TooNew(u32),
     #[error("project file is missing {0}")]
     Missing(&'static str),
+    #[error("the file name {0:?} is not valid")]
+    BadName(String),
     #[error("project entry {0} is too large")]
     TooLarge(&'static str),
 }
@@ -61,7 +65,8 @@ struct Manifest {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Project {
-    pub source: String,
+    /// The source files, in tab order. Which engine compiles each is told by its extension (see `engine`).
+    pub files: Vec<SourceFile>,
     pub settings: Value,
     pub chat: Value,
     pub supports: Value,
@@ -115,7 +120,27 @@ pub fn read_project(path: &Path) -> Result<Project, ProjectError> {
         return Err(ProjectError::TooNew(manifest.version));
     }
 
-    let source = read_entry(&mut zip, "model.scad")?.ok_or(ProjectError::Missing("model.scad"))?;
+    let mut files = Vec::new();
+    let src_names: Vec<String> = zip
+        .file_names()
+        .filter_map(|n| n.ok())
+        .filter_map(|n| n.strip_prefix("src/").map(str::to_owned))
+        .filter(|n| !n.is_empty() && !n.contains(['/', '\\']))
+        .collect();
+    for name in src_names {
+        let entry = zip.by_name(&format!("src/{name}"))?;
+        let mut buf = Vec::new();
+        entry.take(MAX_ENTRY_BYTES + 1).read_to_end(&mut buf)?;
+        if buf.len() as u64 > MAX_ENTRY_BYTES {
+            return Err(ProjectError::TooLarge("src"));
+        }
+        files.push(SourceFile { name, text: String::from_utf8_lossy(&buf).into_owned() });
+    }
+    if files.is_empty() {
+        // a v1 project: one OpenSCAD source
+        let source = read_entry(&mut zip, "model.scad")?.ok_or(ProjectError::Missing("src/"))?;
+        files.push(SourceFile { name: "model.scad".into(), text: String::from_utf8_lossy(&source).into_owned() });
+    }
     let mut assets = std::collections::BTreeMap::new();
     let names: Vec<String> = zip
         .file_names()
@@ -134,7 +159,7 @@ pub fn read_project(path: &Path) -> Result<Project, ProjectError> {
     }
     Ok(Project {
         assets,
-        source: String::from_utf8_lossy(&source).into_owned(),
+        files,
         settings: read_json(&mut zip, "settings.json", json!({}))?,
         chat: read_json(&mut zip, "chat.json", json!([]))?,
         supports: read_json(&mut zip, "supports.json", json!({}))?,
@@ -166,9 +191,8 @@ pub fn write_project(path: &Path, project: &Project) -> Result<PathBuf, ProjectE
             version: VERSION,
             app: env!("CARGO_PKG_VERSION").into(),
         };
-        let entries: [(&str, Vec<u8>); 6] = [
+        let entries: [(&str, Vec<u8>); 5] = [
             ("manifest.json", serde_json::to_vec_pretty(&manifest)?),
-            ("model.scad", project.source.clone().into_bytes()),
             (
                 "settings.json",
                 serde_json::to_vec_pretty(&project.settings)?,
@@ -183,6 +207,13 @@ pub fn write_project(path: &Path, project: &Project) -> Result<PathBuf, ProjectE
         for (name, bytes) in entries {
             zip.start_file(name, opts)?;
             zip.write_all(&bytes)?;
+        }
+        for f in &project.files {
+            if f.name.is_empty() || f.name.contains(['/', '\\']) {
+                return Err(ProjectError::BadName(f.name.clone()));
+            }
+            zip.start_file(format!("src/{}", f.name), opts)?;
+            zip.write_all(f.text.as_bytes())?;
         }
         for (name, bytes) in &project.assets {
             zip.start_file(format!("assets/{name}"), opts)?;
@@ -205,7 +236,10 @@ mod tests {
 
     fn sample() -> Project {
         Project {
-            source: "cube(1);\n// ünïcode ✓\n".into(),
+            files: vec![
+                SourceFile { name: "ring.scad".into(), text: "cube(1);\n// ünïcode ✓\n".into() },
+                SourceFile { name: "stone.manifold.js".into(), text: "return Manifold.cube(1);".into() },
+            ],
             settings: json!({ "general": { "name": "Ring" } }),
             chat: json!([{ "id": "1", "role": "user", "text": "hi" }]),
             supports: json!({ "auto": 3 }),
@@ -229,9 +263,9 @@ mod tests {
         let path = dir.path().join("a.fc");
         write_project(&path, &sample()).unwrap();
         let mut p = sample();
-        p.source = "sphere(2);".into();
+        p.files[0].text = "sphere(2);".into();
         write_project(&path, &p).unwrap();
-        assert_eq!(read_project(&path).unwrap().source, "sphere(2);");
+        assert_eq!(read_project(&path).unwrap().files[0].text, "sphere(2);");
     }
 
     #[test]
@@ -279,7 +313,7 @@ mod tests {
         zip.write_all(b"cube(1);").unwrap();
         zip.finish().unwrap();
         let p = read_project(&path).unwrap();
-        assert_eq!(p.source, "cube(1);");
+        assert_eq!(p.files, vec![SourceFile { name: "model.scad".into(), text: "cube(1);".into() }]);
         assert_eq!(p.chat, json!([]));
         assert_eq!(p.settings, json!({}));
         assert_eq!(p.history, json!([]));

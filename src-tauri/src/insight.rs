@@ -565,6 +565,9 @@ pub fn sprue_findings(m: &Mesh, spec: &SprueSpec) -> Vec<Finding> {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SourceHit {
+    /// The project file the statement is in (filled in by the caller).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub file: String,
     /// Range in the source, in UTF-16 units (what the editor counts in).
     pub from: usize,
     pub to: usize,
@@ -706,6 +709,7 @@ impl Locator<'_> {
             .unwrap_or("")
             .trim();
         SourceHit {
+            file: String::new(),
             from: u16_at(n.span.start),
             to: u16_at(end),
             line,

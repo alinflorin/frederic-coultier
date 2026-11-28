@@ -2,6 +2,7 @@ mod agent;
 mod assets;
 mod bvh;
 mod checks;
+mod engine;
 mod hollow;
 mod insight;
 mod meshedit;
@@ -18,6 +19,7 @@ use serde::Serialize;
 use tauri::State;
 use tauri::ipc::Response;
 
+use engine::SourceFile;
 use meshtools::{Finding, MeshStats, SimplifyReport, SimplifySpec, SprueSpec};
 use project::Project;
 use render::{RenderCache, RenderFailure};
@@ -130,24 +132,20 @@ struct RenderInfo {
     empty: bool,
 }
 
-/// Renders OpenSCAD source. The reply is binary, to avoid pushing megabytes of
+/// Renders the files of the project (each by its engine) into one model. The reply is binary, to avoid pushing megabytes of
 /// mesh through JSON: `u32 LE JSON length | RenderInfo JSON (padded to 4 bytes) | indexed mesh`
 /// (see `shade`).
 #[tauri::command]
-async fn render_scad(
-    source: String,
+async fn render_project(
+    files: Vec<SourceFile>,
     cache: State<'_, RenderCache>,
 ) -> Result<Response, RenderFailure> {
     let cache = cache.inner().clone();
     let rendered = tauri::async_runtime::spawn_blocking(move || {
-        render::render_on_big_stack(source, &cache)
+        render::render_files(files, &cache)
     })
     .await
-    .map_err(|e| RenderFailure {
-        message: e.to_string(),
-        line: None,
-        column: None,
-    })??;
+    .map_err(|e| RenderFailure::new(e.to_string()))??;
 
     let empty = rendered.mesh.is_empty();
     let mut info = serde_json::to_vec(&RenderInfo {
@@ -156,11 +154,7 @@ async fn render_scad(
         ms: rendered.ms,
         empty,
     })
-    .map_err(|e| RenderFailure {
-        message: e.to_string(),
-        line: None,
-        column: None,
-    })?;
+    .map_err(|e| RenderFailure::new(e.to_string()))?;
     pad4(&mut info);
 
     let mesh = if empty { Vec::new() } else { render::encode_model(&rendered.mesh) };
@@ -190,7 +184,7 @@ struct MeshReport {
 /// Measurements, print checks and (optionally) a dry run of the simplification.
 #[tauri::command]
 async fn mesh_report(
-    source: String,
+    files: Vec<SourceFile>,
     simplify: Option<SimplifySpec>,
     checks: Option<checks::CheckOptions>,
     extra: Option<insight::Extra>,
@@ -198,7 +192,7 @@ async fn mesh_report(
 ) -> Result<MeshReport, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mesh = render::mesh_for(&source, &cache).map_err(failure_text)?;
+        let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
         let stats = meshtools::analyze(&mesh);
         let mut findings = meshtools::validate(&stats);
         let watertight = stats.triangles > 0
@@ -229,12 +223,12 @@ async fn mesh_report(
 /// Where the model is broken (open borders, flipped or shared edges, empty triangles), to draw over it.
 #[tauri::command]
 async fn mesh_health(
-    source: String,
+    files: Vec<SourceFile>,
     cache: State<'_, RenderCache>,
 ) -> Result<insight::Health, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mesh = render::mesh_for(&source, &cache).map_err(failure_text)?;
+        let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
         Ok(insight::health(&mesh))
     })
     .await
@@ -244,14 +238,14 @@ async fn mesh_health(
 /// Wall thickness and slope at the surface point nearest to `point` (model coordinates).
 #[tauri::command]
 async fn probe_point(
-    source: String,
+    files: Vec<SourceFile>,
     point: [f64; 3],
     tilt: f64,
     cache: State<'_, RenderCache>,
 ) -> Result<insight::SpotProbe, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mesh = render::mesh_for(&source, &cache).map_err(failure_text)?;
+        let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
         insight::probe(&mesh, point, tilt).ok_or_else(|| "The model is empty.".to_string())
     })
     .await
@@ -266,11 +260,21 @@ struct SourceLookup {
     truncated: bool,
 }
 
-/// Which statements of the source make the surface at `point` (model coordinates).
+/// Which statements of the OpenSCAD files make the surface at `point` (model coordinates).
 #[tauri::command]
-async fn locate_source(source: String, point: [f64; 3], tol: Option<f64>) -> Result<SourceLookup, String> {
+async fn locate_source(files: Vec<SourceFile>, point: [f64; 3], tol: Option<f64>) -> Result<SourceLookup, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (hits, truncated) = insight::locate(&source, point, tol.unwrap_or(0.05))?;
+        let mut hits = Vec::new();
+        let mut truncated = false;
+        // only OpenSCAD files have statements to point at
+        for f in files.iter().filter(|f| engine::engine_for(&f.name).is_some_and(|e| e.id() == "scad")) {
+            let (found, cut) = insight::locate(&f.text, point, tol.unwrap_or(0.05))?;
+            truncated |= cut;
+            hits.extend(found.into_iter().map(|mut h| {
+                h.file = f.name.clone();
+                h
+            }));
+        }
         Ok(SourceLookup { hits, truncated })
     })
     .await
@@ -292,7 +296,7 @@ fn failure_text(e: RenderFailure) -> String {
 /// Ranks print orientations (tilt about X), best first.
 #[tauri::command]
 async fn suggest_tilt(
-    source: String,
+    files: Vec<SourceFile>,
     min: f64,
     max: f64,
     step: f64,
@@ -302,7 +306,7 @@ async fn suggest_tilt(
 ) -> Result<Vec<TiltRow>, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mesh = render::mesh_for(&source, &cache).map_err(failure_text)?;
+        let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
         if mesh.is_empty() {
             return Err("The model is empty.".to_string());
         }
@@ -322,7 +326,7 @@ async fn suggest_tilt(
 /// (Re)generates the automatic supports; `manual` ones are kept.
 #[tauri::command]
 async fn auto_supports(
-    source: String,
+    files: Vec<SourceFile>,
     print: PrintParams,
     auto: AutoParams,
     manual: Vec<Support>,
@@ -331,7 +335,7 @@ async fn auto_supports(
 ) -> Result<AutoResult, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mesh = render::mesh_for(&source, &cache).map_err(failure_text)?;
+        let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
         supports::auto_supports(&mesh, &print, &auto, &manual, next_id)
             .ok_or_else(|| "The model is empty.".to_string())
     })
@@ -349,10 +353,13 @@ struct HaveLayout {
 }
 
 /// Identifies everything the tilted model and sprue depend on (not the supports).
-fn layout_key(source: &str, print: &PrintParams, sprue: &Option<SprueSpec>) -> String {
+fn layout_key(files: &[SourceFile], print: &PrintParams, sprue: &Option<SprueSpec>) -> String {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    source.hash(&mut h);
+    for f in files {
+        f.name.hash(&mut h);
+        f.text.hash(&mut h);
+    }
     assets::fingerprint().hash(&mut h);
     format!("{print:?}{sprue:?}").hash(&mut h);
     format!("{:x}", h.finish())
@@ -364,7 +371,7 @@ fn layout_key(source: &str, print: &PrintParams, sprue: &Option<SprueSpec>) -> S
 /// `{key, supportsLen}` and the model and sprue sections are left out.
 #[tauri::command]
 async fn print_layout(
-    source: String,
+    files: Vec<SourceFile>,
     print: PrintParams,
     supports: Vec<Support>,
     sprue: Option<SprueSpec>,
@@ -373,7 +380,7 @@ async fn print_layout(
 ) -> Result<Response, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let key = layout_key(&source, &print, &sprue);
+        let key = layout_key(&files, &print, &sprue);
         let encode_supports = |zoff: f64| {
             if supports.is_empty() { Vec::new() } else { render::encode_flat(&supports::support_mesh(&supports, &print, zoff)) }
         };
@@ -383,7 +390,7 @@ async fn print_layout(
                 (serde_json::json!({ "key": key, "supportsLen": sup.len() }), Vec::new(), sup, Vec::new())
             }
             None => {
-                let mesh = render::mesh_for(&source, &cache).map_err(failure_text)?;
+                let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
                 // show the casting sprue too: stub added as a separate shell, enough for a preview
                 let planned = sprue.and_then(|s| meshtools::plan_sprue_at(&mesh, &s));
                 let sprue_at = planned.as_ref().map(|p| p.2);
@@ -420,7 +427,7 @@ async fn print_layout(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // Tauri command: one parameter per frontend argument
 async fn export_model(
-    source: String,
+    files: Vec<SourceFile>,
     path: PathBuf,
     format: String,
     print: Option<PrintSpec>,
@@ -431,7 +438,7 @@ async fn export_model(
 ) -> Result<(), String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut mesh = render::mesh_for(&source, &cache).map_err(|e| e.message)?;
+        let mut mesh = render::mesh_for(&files, &cache).map_err(|e| e.message)?;
         if mesh.is_empty() {
             return Err("There is nothing to export: the model is empty.".to_string());
         }
@@ -543,7 +550,7 @@ pub fn run() {
             agent::connect::mcp_connect,
             open_project,
             save_project,
-            render_scad,
+            render_project,
             export_model,
             suggest_tilt,
             auto_supports,

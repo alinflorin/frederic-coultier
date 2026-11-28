@@ -61,7 +61,7 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
     if stdin.is_some()
         && !matches!(
             name.as_str(),
-            "src edit" | "src insert" | "src replace" | "src write"
+            "src edit" | "src insert" | "src replace" | "src write" | "src new"
         )
     {
         return Err(format!(
@@ -97,6 +97,10 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "src replace" => src_replace(c, args, stdin).await,
         "src delete" => src_delete(c, args).await,
         "src write" => src_write(c, args, stdin).await,
+        "src ls" => src_ls(c, args).await,
+        "src new" => src_new(c, args, stdin).await,
+        "src rm" => src_rm(c, args).await,
+        "src mv" => src_mv(c, args).await,
         "render" => render(c, args).await,
         "shot" => shot(c, args).await,
         "get" => get(c, args).await,
@@ -258,11 +262,20 @@ async fn status(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
                 .map(|p| format!("  {p}"))
                 .unwrap_or_else(|| "  (never saved)".into())
         ),
-        format!(
-            "source: {} lines, preview {}",
-            v["sourceLines"],
-            v["preview"].as_str().unwrap_or("?")
-        ),
+        match v["files"].as_array().filter(|f| f.len() > 1) {
+            Some(f) => format!(
+                "source: {} lines in {} files ({}), preview {}",
+                v["sourceLines"],
+                f.len(),
+                f.iter().filter_map(|x| x["name"].as_str()).collect::<Vec<_>>().join(", "),
+                v["preview"].as_str().unwrap_or("?")
+            ),
+            None => format!(
+                "source: {} lines, preview {}",
+                v["sourceLines"],
+                v["preview"].as_str().unwrap_or("?")
+            ),
+        },
         format!(
             "material: {} ({})",
             v["material"]["metal"].as_str().unwrap_or("?"),
@@ -834,8 +847,9 @@ async fn restore(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
 
 // ---- source ----
 
-async fn source(c: &Ctx<'_>) -> Result<String, String> {
-    let cur = c.op("source.get", json!({})).await?;
+/// The text of a project file: the one named, or the first that makes geometry.
+async fn source(c: &Ctx<'_>, file: Option<&str>) -> Result<String, String> {
+    let cur = c.op("source.get", json!({ "file": file })).await?;
     cur["source"]
         .as_str()
         .map(str::to_owned)
@@ -843,7 +857,7 @@ async fn source(c: &Ctx<'_>) -> Result<String, String> {
 }
 
 async fn src_cat(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
-    let p = options(args, NO_FLAGS)?;
+    let p = options(args, SRC_CAT_FLAGS)?;
     let (offset, limit) = match p.pos.as_slice() {
         [] => (None, None),
         [r] => {
@@ -852,7 +866,7 @@ async fn src_cat(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
         }
         _ => return Err("one range at most".into()),
     };
-    say(text::read(&source(c).await?, offset, limit)?)
+    say(text::read(&source(c, p.value("file")).await?, offset, limit)?)
 }
 
 // ---- knowledge base ----
@@ -947,25 +961,26 @@ async fn src_grep(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
             .map_or(0, |n| n.max(0.0) as usize)
             .min(20),
     };
-    say(text::search(&source(c).await?, pattern, o)?)
+    say(text::search(&source(c, p.value("file")).await?, pattern, o)?)
 }
 
 /// Reads the source, applies `change`, writes it back; retries when the user typed in between.
 async fn edit_source(
     c: &Ctx<'_>,
+    file: Option<&str>,
     retry: bool,
     wait_render: bool,
     change: impl Fn(&str) -> Result<text::Edited, String>,
     snippet: bool,
 ) -> Result<Out, String> {
     for attempt in 0..3 {
-        let cur = c.op("source.get", json!({})).await?;
+        let cur = c.op("source.get", json!({ "file": file })).await?;
         let src = cur["source"]
             .as_str()
             .ok_or("unexpected reply from the app")?;
         let rev = cur["rev"].as_u64().ok_or("unexpected reply from the app")?;
         let e = change(src)?;
-        let set = json!({ "source": e.source, "expectRev": rev });
+        let set = json!({ "file": file, "source": e.source, "expectRev": rev });
         match c.op("source.set", set).await {
             Ok(_) => return edit_report(c, &e, wait_render, snippet).await,
             Err(m) if m.starts_with("conflict") && attempt < 2 && retry => continue,
@@ -1053,7 +1068,11 @@ pub(super) const KB_SEARCH_FLAGS: &[Flag] = &[
     opt("ext"),
 ];
 pub(super) const WAIT: &[Flag] = &[switch("no-wait")];
-pub(super) const EDIT_FLAGS: &[Flag] = &[switch("no-wait"), switch("all")];
+/// `--file NAME`: which project file a `src` command is about (default: the first that makes geometry).
+const FILE: Flag = short(opt("file"), 'f');
+pub(super) const SRC_CAT_FLAGS: &[Flag] = &[FILE];
+pub(super) const SRC_WAIT: &[Flag] = &[switch("no-wait"), FILE];
+pub(super) const EDIT_FLAGS: &[Flag] = &[switch("no-wait"), switch("all"), FILE];
 pub(super) const NEW_FLAGS: &[Flag] = &[switch("sample"), switch("discard")];
 pub(super) const OPEN_FLAGS: &[Flag] = &[switch("discard")];
 pub(super) const SAVE_FLAGS: &[Flag] = &[switch("overwrite")];
@@ -1061,6 +1080,7 @@ pub(super) const GREP_FLAGS: &[Flag] = &[
     short(switch("regex"), 'E'),
     short(switch("ignore-case"), 'i'),
     short(opt("context"), 'C'),
+    FILE,
 ];
 pub(super) const CHECK_FLAGS: &[Flag] = &[switch("deep"), switch("simplify")];
 pub(super) const SUPPORTS_AUTO_FLAGS: &[Flag] = &[opt("angle"), opt("spacing")];
@@ -1111,6 +1131,7 @@ async fn src_edit(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<O
             let single = blocks.len() == 1;
             edit_source(
                 c,
+                p.value("file"),
                 true,
                 wait,
                 |s| text::edit_blocks(s, &blocks, all),
@@ -1119,7 +1140,7 @@ async fn src_edit(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<O
             .await
         }
         (None, [old, new]) => {
-            edit_source(c, true, wait, |s| text::edit(s, old, new, all), true).await
+            edit_source(c, p.value("file"), true, wait, |s| text::edit(s, old, new, all), true).await
         }
         (Some(_), _) => Err("with a here-document, give no OLD/NEW arguments".into()),
         _ => Err(
@@ -1129,7 +1150,7 @@ async fn src_edit(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<O
 }
 
 async fn src_insert(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<Out, String> {
-    let p = options(args, WAIT)?;
+    let p = options(args, SRC_WAIT)?;
     let line: usize = p
         .pos
         .first()
@@ -1138,6 +1159,7 @@ async fn src_insert(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result
     let t = text_arg(&p, 1, stdin)?;
     edit_source(
         c,
+        p.value("file"),
         false,
         !p.has("no-wait"),
         |s| text::insert(s, line, &t),
@@ -1147,11 +1169,12 @@ async fn src_insert(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result
 }
 
 async fn src_replace(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<Out, String> {
-    let p = options(args, WAIT)?;
+    let p = options(args, SRC_WAIT)?;
     let (a, b) = parse::range(p.pos.first().ok_or("give the line range to replace")?)?;
     let t = text_arg(&p, 1, stdin)?;
     edit_source(
         c,
+        p.value("file"),
         false,
         !p.has("no-wait"),
         |s| text::replace_lines(s, a, b.unwrap_or_else(|| text::line_count(s)), &t),
@@ -1161,10 +1184,11 @@ async fn src_replace(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Resul
 }
 
 async fn src_delete(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
-    let p = options(args, WAIT)?;
+    let p = options(args, SRC_WAIT)?;
     let (a, b) = parse::range(p.pos.first().ok_or("give the line range to delete")?)?;
     edit_source(
         c,
+        p.value("file"),
         false,
         !p.has("no-wait"),
         |s| text::replace_lines(s, a, b.unwrap_or_else(|| text::line_count(s)), ""),
@@ -1174,13 +1198,14 @@ async fn src_delete(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
 }
 
 async fn src_write(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<Out, String> {
-    let p = options(args, WAIT)?;
+    let p = options(args, SRC_WAIT)?;
     let mut t = text_arg(&p, 0, stdin)?;
     if !t.is_empty() && !t.ends_with('\n') {
         t.push('\n');
     }
     edit_source(
         c,
+        p.value("file"),
         false,
         !p.has("no-wait"),
         |s| {
@@ -1194,6 +1219,59 @@ async fn src_write(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<
         false,
     )
     .await
+}
+
+// ---- project files ----
+
+async fn src_ls(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    expect_no_args(args)?;
+    let v = c.op("files.list", json!({})).await?;
+    let rows = v.as_array().ok_or("unexpected reply from the app")?;
+    let mut out = vec!["lines  engine                    file".to_string()];
+    for r in rows {
+        out.push(format!(
+            "{:>5}  {:<24}  {}",
+            r["lines"].as_u64().unwrap_or(0),
+            r["engine"].as_str().unwrap_or("(none: not compiled)"),
+            r["name"].as_str().unwrap_or("?")
+        ));
+    }
+    out.push("all files that have an engine are compiled and joined (union) into the one model".into());
+    say(out.join("\n"))
+}
+
+async fn src_new(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<Out, String> {
+    let p = options(args, NO_FLAGS)?;
+    let name = p.pos.first().ok_or("give the name of the new file, e.g. stone.manifold.js")?;
+    let text = if p.pos.len() > 1 || stdin.is_some() {
+        Some(text_arg(&p, 1, stdin)?)
+    } else {
+        None
+    };
+    let v = c.op("files.add", json!({ "name": name, "text": text })).await?;
+    say(format!(
+        "ok: created {} ({})",
+        v["name"].as_str().unwrap_or(name),
+        v["engine"].as_str().unwrap_or("no engine: not compiled")
+    ))
+}
+
+async fn src_rm(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, NO_FLAGS)?;
+    let [name] = p.pos.as_slice() else {
+        return Err("give the name of the file to remove".into());
+    };
+    c.op("files.remove", json!({ "name": name })).await?;
+    say(format!("ok: removed {name}"))
+}
+
+async fn src_mv(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, NO_FLAGS)?;
+    let [from, to] = p.pos.as_slice() else {
+        return Err("give the old and the new name".into());
+    };
+    c.op("files.rename", json!({ "from": from, "to": to })).await?;
+    say(format!("ok: renamed {from} to {to}"))
 }
 
 // ---- render and pictures ----

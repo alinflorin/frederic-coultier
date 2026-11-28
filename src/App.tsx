@@ -24,11 +24,13 @@ import {
   pickProjectToSave,
   printLayout,
   printParams,
-  renderScad,
+  renderProject,
   saveProject,
 } from "./api";
 import { emptyProject, sampleProject } from "./defaults";
 import { appendSource } from "./importScad";
+import { filesKey, mainFile, uniqueName, withScad, withText } from "./files";
+import type { SourceEngine } from "./files";
 import { ImportDialog } from "./components/ImportDialog";
 import { SculptDialog } from "./components/SculptDialog";
 import { removeSnapshot, renameSnapshot, restoreSnapshot, withSnapshot } from "./history";
@@ -140,7 +142,9 @@ function App() {
   const [layout, setLayout] = useState<PrintLayout | null>(null);
   const [printView, setPrintView] = useState(true);
   /** The statement that makes the spot clicked with the "find in source" tool. */
-  const [sourceHit, setSourceHit] = useState<{ from: number; to: number } | null>(null);
+  const [sourceHit, setSourceHit] = useState<{ file: string; from: number; to: number } | null>(null);
+  /** The file shown in the editor. */
+  const [activeFile, setActiveFile] = useState("");
   const [triangles, setTriangles] = useState<number | null>(null);
   const [recents, setRecents] = useState(getRecents);
 
@@ -157,7 +161,7 @@ function App() {
   const revRef = useRef(0);
   const commit = useCallback((next: FcProject | null) => {
     const prev = projectRef.current;
-    if (!next || !prev || prev.source !== next.source) revRef.current++;
+    if (!next || !prev || prev.files !== next.files && filesKey(prev.files) !== filesKey(next.files)) revRef.current++;
     projectRef.current = next;
     setProject(next);
   }, []);
@@ -226,17 +230,17 @@ function App() {
   };
 
   // --- rendering: re-render shortly after the source stops changing ---
-  const source = project?.source;
+  const files = project?.files;
   const request = useRef(0);
   useEffect(() => {
-    if (source === undefined) return;
+    if (files === undefined) return;
     const id = ++request.current;
     setRender((r) => ({ ...r, status: "rendering" }));
     const timer = setTimeout(async () => {
       try {
-        const res = await renderScad(source);
+        const res = await renderProject(files);
         if (id !== request.current) return;
-        setRender({ status: "ok", mesh: res.mesh, ms: res.ms, diagnostics: res.diagnostics, echoes: res.echoes, source });
+        setRender({ status: "ok", mesh: res.mesh, ms: res.ms, diagnostics: res.diagnostics, echoes: res.echoes, files });
       } catch (e) {
         if (id !== request.current) return;
         // keep showing the last good model while the source is broken
@@ -244,12 +248,12 @@ function App() {
           ...r,
           status: "error",
           error: e instanceof RenderError ? e : new RenderError(errorText(e)),
-          source,
+          files,
         }));
       }
     }, RENDER_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [source, projectId, assetRev]);
+  }, [files, projectId, assetRev]);
 
   // --- print layout: tilted piece with supports, refreshed when anything it depends on changes ---
   const supOpts = project?.settings.printing.supports;
@@ -263,7 +267,7 @@ function App() {
   const layoutRef = useRef<PrintLayout | null>(null);
   layoutRef.current = layout;
   useEffect(() => {
-    if (!supOpts || !(supOpts.enabled || sprueOn) || !source || render.status !== "ok" || !render.mesh) {
+    if (!supOpts || !(supOpts.enabled || sprueOn) || !files || render.status !== "ok" || !render.mesh) {
       setLayout(null);
       layoutPending.current = false;
       return;
@@ -272,7 +276,7 @@ function App() {
     let live = true;
     // without supports the piece stays as modelled; the layout then only adds the sprue
     const params = supOpts.enabled ? printParams(tilt, supOpts) : { ...printParams(0, supOpts), lift: 0, raft: 0 };
-    printLayout(source, params, supOpts.enabled ? (supList ?? []) : [], sprueOn ? { diameter: sprueD, length: sprueL, at: sprueAt } : undefined, layoutRef.current)
+    printLayout(files, params, supOpts.enabled ? (supList ?? []) : [], sprueOn ? { diameter: sprueD, length: sprueL, at: sprueAt } : undefined, layoutRef.current)
       .then((l) => {
         if (!live) return;
         setLayout(l);
@@ -372,7 +376,7 @@ function App() {
   };
   const insertImport = (scad: string) => {
     const name = imported?.name ?? "";
-    edit((p) => ({ ...p, source: appendSource(p.source, scad) }));
+    edit((p) => ({ ...p, files: withScad(p.files, (s) => appendSource(s, scad)) }));
     setImported(null);
     notify(t("import.added", { name }));
   };
@@ -396,7 +400,7 @@ function App() {
       if (!target) return;
       const pr = project.settings.printing;
       const o = project.settings.optimization;
-      await exportModel(project.source, target, format, {
+      await exportModel(project.files, target, format, {
         print:
           pick.supports && pr.supports.enabled && project.supports.list.length > 0
             ? { params: printParams(pr.tilt, pr.supports), supports: project.supports.list }
@@ -646,16 +650,36 @@ function App() {
     const at: [number, number, number] = [pt[0], pt[1] * c + z0 * s, -pt[1] * s + z0 * c];
     edit((p) => ({ ...p, settings: { ...p.settings, printing: { ...p.settings.printing, sprueAt: at } } }));
   };
+  /** The file in the editor: the one picked if it still exists, else the first that makes geometry. */
+  const shownFile = project ? (project.files.some((f) => f.name === activeFile) ? activeFile : (mainFile(project.files) ?? "")) : "";
+  const addFile = (engine: SourceEngine) => {
+    if (!project) return;
+    const name = uniqueName(project.files, `part${engine.ext}`);
+    edit((p) => ({ ...p, files: [...p.files, { name, text: engine.starter }] }));
+    setActiveFile(name);
+  };
+  const renameFile = (from: string, to: string) => {
+    edit((p) => ({ ...p, files: p.files.map((f) => (f.name === from ? { ...f, name: to } : f)) }));
+    if (shownFile === from) setActiveFile(to);
+  };
+  const removeFile = (name: string) => {
+    edit((p) => (p.files.length > 1 ? { ...p, files: p.files.filter((f) => f.name !== name) } : p));
+  };
   const patchSupports = (supports: SupportsData) => edit((p) => ({ ...p, supports }));
 
   const panes = project && {
     source: (
       <SourcePane
         key={`source-${projectId}`}
-        source={project.source}
-        errorLine={render.status === "error" ? render.error?.line : null}
-        highlight={sourceHit}
-        onChange={(src) => edit((p) => (p.source === src ? p : { ...p, source: src }))}
+        files={project.files}
+        active={shownFile}
+        errorLine={render.status === "error" && (!render.error?.file || render.error.file === shownFile) ? render.error?.line : null}
+        highlight={sourceHit && sourceHit.file === shownFile ? sourceHit : null}
+        onSelect={setActiveFile}
+        onChange={(name, text) => edit((p) => ({ ...p, files: withText(p.files, name, text) }))}
+        onAdd={addFile}
+        onRename={renameFile}
+        onRemove={removeFile}
       />
     ),
     chat: (
@@ -707,7 +731,10 @@ function App() {
         onPickSprue={pickSprue}
         onStats={(s) => setTriangles(s ? s.tris : null)}
         onViewer={(v) => (viewerRef.current = v)}
-        onLocate={(h) => setSourceHit(h ? { from: h.from, to: h.to } : null)}
+        onLocate={(h) => {
+          setSourceHit(h ? { file: h.file, from: h.from, to: h.to } : null);
+          if (h) setActiveFile(h.file);
+        }}
         onAnnotated={
           chatEnabled
             ? (picture) => {
@@ -826,7 +853,7 @@ function App() {
           onLoad={
             project
               ? (code) => {
-                  edit((p) => (p.source === code ? p : { ...p, source: code }));
+                  edit((p) => ({ ...p, files: withScad(p.files, () => code) }));
                   setDialog(null);
                   notify(t("kb.loaded"));
                 }

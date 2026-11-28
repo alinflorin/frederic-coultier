@@ -37,7 +37,25 @@ axum = "0.8"
 tokio = { version = "1", features = ["net", "process", "sync", "time"] }
 tokio-util = "0.7"
 include_dir = "0.7.4"
+rquickjs = "0.15"
+# the same version openrscad-geom links, so there is a single copy of the C++ library
+manifold-csg = "0.3"
+# OpenCASCADE 8.0.1, downloaded precompiled for every target the app ships on (no OCCT build)
+cadrum = { version = "0.9", default-features = false }
+# pure-Rust B-rep (Apache-2.0): the `.truck.js` engine
+monstertruck-modeling = { version = "0.4", features = ["fillet"] }
+monstertruck-solid = "0.4"
+monstertruck-meshing = "0.4"
+# brepkit (AGPL-3.0-only): the `.brepkit.js` engine, on by default (feature `brepkit`). Shipping it makes the app
+# subject to the AGPL unless you hold brepkit's commercial licence; build with `--no-default-features` to leave it out.
+brepkit-operations = { version = "4.11", optional = true }
+brepkit-topology = { version = "4.11", optional = true }
+brepkit-math = { version = "4.11", optional = true }
 
+
+[features]
+default = ["brepkit"]
+brepkit = ["dep:brepkit-operations", "dep:brepkit-topology", "dep:brepkit-math"]
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

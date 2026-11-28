@@ -64,7 +64,17 @@
   },
   "source": {
     "title": "Sursă",
-    "copy": "Copiază sursa"
+    "copy": "Copiază sursa",
+    "add": "Fișier nou",
+    "remove": "Șterge fișierul",
+    "removeAsk": "Apasă din nou pentru a șterge",
+    "noEngine": "Niciun engine nu compilează acest fișier: nu face parte din model",
+    "problem": {
+      "empty": "Dă un nume",
+      "invalid": "Nume de fișier invalid",
+      "exists": "Există deja un fișier cu acest nume"
+    },
+    "files": "sursă"
   },
   "chat": {
     "title": "Chat",

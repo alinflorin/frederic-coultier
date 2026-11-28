@@ -147,6 +147,12 @@ export interface SupportsData {
   nextId: number;
 }
 
+/** One source file of a project. */
+export interface SourceFile {
+  name: string;
+  text: string;
+}
+
 export type SnapshotKind = "manual" | "save" | "agent" | "restore";
 
 /** One saved state of the design: what is needed to put it back. */
@@ -157,7 +163,7 @@ export interface Snapshot {
   label: string;
   /** Milliseconds since 1970. */
   time: number;
-  source: string;
+  files: SourceFile[];
   settings: ProjectSettings;
   supports: SupportsData;
 }
@@ -165,7 +171,8 @@ export interface Snapshot {
 export interface FcProject {
   formatVersion: 1;
   settings: ProjectSettings;
-  source: string; // model.scad
+  /** The source files in tab order; the extension of each tells which engine compiles it. */
+  files: SourceFile[];
   supports: SupportsData;
   /** Saved whole in the file, attachments and tool results included. */
   chats: ChatBook;

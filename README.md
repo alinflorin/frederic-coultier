@@ -1,4 +1,24 @@
 # frederic-coultier
+## Engines and source files
+
+A project is a set of source files. The ending of a file name picks the engine that compiles it, and all the compiled
+files are joined (union) into the one model that is previewed, checked and exported.
+
+| ending          | engine | language and kernel |
+|-----------------|--------|---------------------|
+| `.scad`         | openrscad | OpenSCAD |
+| `.manifold.js`  | Manifold (native, C++) | JavaScript (QuickJS) with the `manifold-3d` API |
+| `.occt.js`      | OpenCASCADE 8.0.1 (via `cadrum`, precompiled for every target) | JavaScript: `Shape` and `Wire`; fillet, chamfer, shell, loft, sweep |
+| `.truck.js`     | monstertruck (pure Rust, Apache-2.0) | JavaScript: `Solid` and `Profile` |
+| `.brepkit.js`   | brepkit (pure Rust, **AGPL-3.0**) | JavaScript: `Solid` and `Profile` |
+
+A script is a function body that `return`s a solid or an array of solids; `console.log` appears as echo output and an error
+names its file and line. `.fc` files store each file as `src/NAME` (format version 2; version 1 files still open).
+The code is in `src-tauri/src/engine/`, each engine with its own JS prelude (`*_prelude.js`) that defines its API.
+
+**License note:** `brepkit` is AGPL-3.0-only and is included by default (cargo feature `brepkit`). A build that includes it is
+subject to the AGPL unless you hold brepkit's commercial license; `--no-default-features` leaves it out.
+
 ## Agent access (MCP)
 
 While the app runs it serves an MCP endpoint on loopback, so an agent (or the MCP inspector) can

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { bundleText } from "../files";
 import type { Limit as ChatLimit, Attached, ChatBook, ChatLog, ChatMessage, FcProject, Step } from "../types";
 import { inTauri } from "../api";
 import { getPref, setPref } from "../prefs";
@@ -210,13 +211,13 @@ export function useAgentChat({
     const known = c.session?.engine === engine;
     const prompt = known ? text : opening(text, c.summary, c.messages, p.settings.general.notes);
     add({ role: "user", text, files: files.length ? files : undefined });
-    const before = p.source;
+    const before = bundleText(p.files);
     const started = Date.now();
     const convo = bookRef.current.active;
     try {
       const r = await turn(prompt, "answer", files);
       if (!r.cancelled && chimeOn() && Date.now() - started >= chimeSecs() * 1000 && !chimedSince(started)) playChime();
-      const change = lineChange(before, projectRef.current!.source);
+      const change = lineChange(before, bundleText(projectRef.current!.files));
       const changed = change.added + change.removed > 0;
       const said = r.cancelled ? `${r.text}${r.text ? "\n\n" : ""}…` : r.text;
       if (said || r.steps.length) {

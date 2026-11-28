@@ -2,11 +2,11 @@ import { portableBook, readBook } from "./chat/book";
 import { DEFAULT_SETTINGS } from "./defaults";
 import { readHistory } from "./history";
 import { getPref, setPref } from "./prefs";
-import type { FcProject, Support, SupportsData } from "./types";
+import type { FcProject, SourceFile, Support, SupportsData } from "./types";
 
 /** What the Rust side reads from and writes to a .fc file. */
 export interface WireProject {
-  source: string;
+  files: SourceFile[];
   settings: unknown;
   chat: unknown;
   supports: unknown;
@@ -42,7 +42,7 @@ function readSupports(raw: unknown): SupportsData {
 export function fromWire(w: WireProject): FcProject {
   return {
     formatVersion: 1,
-    source: w.source,
+    files: w.files,
     settings: mergeDeep(DEFAULT_SETTINGS, w.settings),
     supports: readSupports(w.supports),
     chats: readBook(w.chat),
@@ -51,7 +51,7 @@ export function fromWire(w: WireProject): FcProject {
 }
 
 export function toWire(p: FcProject): WireProject {
-  return { source: p.source, settings: p.settings, chat: { version: 1, ...portableBook(p.chats) }, supports: p.supports, history: p.history };
+  return { files: p.files, settings: p.settings, chat: { version: 1, ...portableBook(p.chats) }, supports: p.supports, history: p.history };
 }
 
 export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;

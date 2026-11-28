@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActionIcon, Anchor, Box, Button, Divider, Group, Menu, Slider, Stack } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
-import type { Attached, FcProject, ShadingMode } from "../types";
+import type { SourceFile, Attached, FcProject, ShadingMode } from "../types";
 import { DENSITY, ROUGHNESS } from "../materials";
 import { Viewer, type Pin, type Probe, type Section, type ViewerStats } from "./viewer/Viewer";
 import type { Measurement, P3 } from "./viewer/measure";
@@ -23,8 +23,8 @@ export interface RenderState {
   error?: RenderError;
   diagnostics: Diagnostic[];
   echoes: string[];
-  /** The source this result belongs to, so a caller can tell a fresh result from a stale one. */
-  source?: string;
+  /** The files this result belongs to, so a caller can tell a fresh result from a stale one. */
+  files?: SourceFile[];
 }
 
 export function PreviewPane({
@@ -104,7 +104,7 @@ export function PreviewPane({
   const buildUp: P3 = showLayout ? [0, 0, 1] : [0, Math.sin(tiltRad), Math.cos(tiltRad)];
   const upKey = buildUp.join(",");
   const checkKey = JSON.stringify([extraChecks(project), pr.minWall, project.settings.material.process]);
-  const renderedSource = render.source ?? project.source;
+  const renderedSource = render.files ?? project.files;
   useEffect(() => {
     if (!host.current) return;
     let v: Viewer;

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { bundleText } from "../files";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Box, Button, Group, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
@@ -42,7 +43,7 @@ export function HistoryDialog({
   // window.prompt is not available in the desktop webview, so renaming happens inline
   const [renaming, setRenaming] = useState<string | null>(null);
   const snap = list.find((s) => s.id === selected) ?? null;
-  const diff = useMemo(() => (snap ? lineDiff(snap.source, project.source) : []), [snap, project.source]);
+  const diff = useMemo(() => (snap ? lineDiff(bundleText(snap.files), bundleText(project.files)) : []), [snap, project.files]);
   const stats = diffStats(diff);
   const same = snap ? sameDesign(snap, project) : false;
   const when = (ms: number) => new Date(ms).toLocaleString();

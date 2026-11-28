@@ -39,8 +39,7 @@ export function emptyProject(name: string): FcProject {
   return {
     formatVersion: 1,
     settings: { ...DEFAULT_SETTINGS, general: { ...DEFAULT_SETTINGS.general, name } },
-    source:
-      "// New project\n// include <BOSL2/std.scad>\n// include <BOSL2/nurbs.scad>\n\n$fn = 128;\n",
+    files: [{ name: "model.scad", text: "// New project\n// include <BOSL2/std.scad>\n// include <BOSL2/nurbs.scad>\n\n$fn = 128;\n" }],
     supports: { list: [], nextId: 1 },
     chats: freshBook(),
     history: [],
@@ -55,6 +54,6 @@ export function sampleProject(): FcProject {
       ...DEFAULT_SETTINGS,
       general: { name: "Solitaire ring", notes: "EU 54, 5 mm centre stone." },
     },
-    source: sampleScad,
+    files: [{ name: "model.scad", text: sampleScad }],
   };
 }

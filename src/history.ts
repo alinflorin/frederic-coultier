@@ -1,4 +1,5 @@
-import type { FcProject, Snapshot, SnapshotKind } from "./types";
+import { filesKey } from "./files";
+import type { FcProject, SourceFile, Snapshot, SnapshotKind } from "./types";
 
 /** Automatic snapshots kept per project; named (manual) ones are never dropped. */
 const MAX_AUTO = 40;
@@ -8,25 +9,34 @@ const AGENT_BURST_MS = 2 * 60_000;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const KINDS: SnapshotKind[] = ["manual", "save", "agent", "restore"];
 
+/** The files of a snapshot; one made before projects had several files holds just `source`. */
+function readFiles(s: any): SourceFile[] {
+  if (Array.isArray(s.files)) {
+    return s.files.filter((f: any) => isObject(f) && typeof f.name === "string" && typeof f.text === "string").map((f: any) => ({ name: f.name, text: f.text }));
+  }
+  return [{ name: "model.scad", text: s.source }];
+}
+
 /** Reads the history of a file; anything malformed is skipped. */
 export function readHistory(raw: unknown): Snapshot[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter(
-      (s): s is Snapshot =>
+      (s) =>
         isObject(s) &&
         typeof s.id === "string" &&
-        typeof s.source === "string" &&
+        (typeof s.source === "string" || Array.isArray(s.files)) &&
         typeof s.time === "number" &&
         isObject(s.settings) &&
         isObject(s.supports),
     )
+    .map((s: any): Snapshot => ({ ...s, files: readFiles(s) }))
     .map((s) => ({ ...s, label: typeof s.label === "string" ? s.label : "", kind: KINDS.includes(s.kind) ? s.kind : "manual" }));
 }
 
 /** Do the two states hold the same design (source, settings and supports)? */
-export function sameDesign(a: Pick<FcProject, "source" | "settings" | "supports">, b: Pick<FcProject, "source" | "settings" | "supports">) {
-  return a.source === b.source && JSON.stringify(a.settings) === JSON.stringify(b.settings) && JSON.stringify(a.supports) === JSON.stringify(b.supports);
+export function sameDesign(a: Pick<FcProject, "files" | "settings" | "supports">, b: Pick<FcProject, "files" | "settings" | "supports">) {
+  return filesKey(a.files) === filesKey(b.files) && JSON.stringify(a.settings) === JSON.stringify(b.settings) && JSON.stringify(a.supports) === JSON.stringify(b.supports);
 }
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -44,7 +54,7 @@ export function withSnapshot(p: FcProject, kind: SnapshotKind, label = "", now =
     kind,
     label,
     time: now,
-    source: p.source,
+    files: p.files,
     settings: structuredClone(p.settings),
     supports: structuredClone(p.supports),
   };
@@ -64,7 +74,7 @@ export function restoreSnapshot(p: FcProject, id: string): FcProject | null {
   const saved = withSnapshot(p, "restore", snap.label || snap.id);
   return {
     ...saved,
-    source: snap.source,
+    files: snap.files,
     settings: structuredClone(snap.settings),
     supports: structuredClone(snap.supports),
   };

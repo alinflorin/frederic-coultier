@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Box, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Box, Group, Menu, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import { EditorState, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { javascript } from "@codemirror/lang-javascript";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { basicSetup } from "codemirror";
 import { openscadLanguage } from "./openscad";
 import { Icon } from "./Icon";
 import { ParamsPanel } from "./ParamsPanel";
+import { ENGINES, engineOf, languageOf, nameProblem, type SourceEngine } from "../files";
+import type { SourceFile } from "../types";
 
 const setErrorLine = StateEffect.define<number | null>();
 
@@ -66,24 +69,47 @@ const theme = EditorView.theme({
   ".cm-tooltip": { background: "var(--float-bg)", border: "1px solid var(--border)", color: "var(--text)" },
 });
 
+const languageFor = (name: string): Extension => {
+  const l = languageOf(name);
+  return l === "scad" ? openscadLanguage : l === "js" ? javascript() : [];
+};
+
 export function SourcePane({
-  source,
+  files,
+  active,
   errorLine,
   highlight,
+  onSelect,
   onChange,
+  onAdd,
+  onRename,
+  onRemove,
 }: {
-  source: string;
+  files: SourceFile[];
+  /** The name of the file being edited. */
+  active: string;
   errorLine?: number | null;
-  /** A range to mark and scroll to (editor offsets), or null for none. */
+  /** A range of the active file to mark and scroll to (editor offsets), or null for none. */
   highlight?: { from: number; to: number } | null;
-  onChange: (source: string) => void;
+  onSelect: (name: string) => void;
+  onChange: (name: string, text: string) => void;
+  onAdd: (engine: SourceEngine) => void;
+  onRename: (from: string, to: string) => void;
+  onRemove: (name: string) => void;
 }) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const language = useRef(new Compartment());
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const [copied, setCopied] = useState(false);
+  const [renaming, setRenaming] = useState<{ name: string; value: string } | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const file = files.find((f) => f.name === active);
+  const source = file?.text ?? "";
 
   useEffect(() => {
     const v = new EditorView({
@@ -93,13 +119,13 @@ export function SourcePane({
         extensions: [
           basicSetup,
           keymap.of([indentWithTab]),
-          openscadLanguage,
+          language.current.of(languageFor(active)),
           EditorView.lineWrapping,
           errorLineField,
           hitField,
           theme,
           EditorView.updateListener.of((u) => {
-            if (u.docChanged) onChangeRef.current(u.state.doc.toString());
+            if (u.docChanged) onChangeRef.current(activeRef.current, u.state.doc.toString());
           }),
         ],
       }),
@@ -113,17 +139,22 @@ export function SourcePane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Source changed from outside the editor (e.g. the AI edited it): replace the document.
+  // Another file was picked: its language and its text replace the document.
+  useEffect(() => {
+    view.current?.dispatch({ effects: language.current.reconfigure(languageFor(active)) });
+  }, [active]);
+
+  // Source changed from outside the editor (e.g. the AI edited it, or another file was picked): replace the document.
   useEffect(() => {
     const v = view.current;
     if (v && v.state.doc.toString() !== source) {
       v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: source } });
     }
-  }, [source]);
+  }, [source, active]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: setErrorLine.of(errorLine ?? null) });
-  }, [errorLine, source]);
+  }, [errorLine, source, active]);
 
   useEffect(() => {
     const v = view.current;
@@ -143,18 +174,98 @@ export function SourcePane({
     });
   }
 
+  const finishRename = () => {
+    if (!renaming) return;
+    const to = renaming.value.trim();
+    if (to && to !== renaming.name && !nameProblem(files, to, renaming.name)) onRename(renaming.name, to);
+    setRenaming(null);
+  };
+  const problem = renaming ? nameProblem(files, renaming.value, renaming.name) : null;
+  const params = file && engineOf(file.name)?.id === "scad";
+
   return (
     <Stack className="pane" component="section" gap={0} aria-label={t("source.title")}>
-      <Group component="header" className="pane-head" wrap="nowrap">
+      <Group component="header" className="pane-head" wrap="nowrap" gap={4} style={{ overflowX: "auto" }}>
         <Box c="var(--accent)" style={{ display: "flex" }}><Icon name="code" size={15} /></Box>
-        <Text fw={600} fz={12.5} ff="monospace">model.scad</Text>
+        {files.map((f) => {
+          const on = f.name === active;
+          const e = engineOf(f.name);
+          return renaming?.name === f.name ? (
+            <TextInput
+              key={f.name}
+              size="xs"
+              autoFocus
+              value={renaming.value}
+              error={problem ? t(`source.problem.${problem}`) : undefined}
+              onChange={(ev) => setRenaming({ name: f.name, value: ev.currentTarget.value })}
+              onBlur={finishRename}
+              onKeyDown={(ev) => {
+                if (ev.key === "Enter") finishRename();
+                if (ev.key === "Escape") setRenaming(null);
+              }}
+              styles={{ input: { fontFamily: "monospace", fontSize: 12.5, height: 24, minHeight: 24 } }}
+            />
+          ) : (
+            <Group
+              key={f.name}
+              gap={2}
+              wrap="nowrap"
+              px={7}
+              py={2}
+              bg={on ? "var(--surface-2)" : undefined}
+              bd={on ? "1px solid var(--border)" : "1px solid transparent"}
+              style={{ borderRadius: 7, flex: "none", cursor: "pointer" }}
+              onClick={() => onSelect(f.name)}
+              onDoubleClick={() => setRenaming({ name: f.name, value: f.name })}
+              title={e ? e.label : t("source.noEngine")}
+            >
+              <Text fw={on ? 600 : 400} fz={12.5} ff="monospace" c={e ? undefined : "dimmed"}>{f.name}</Text>
+              {files.length > 1 && on && (
+                <Tooltip label={removing === f.name ? t("source.removeAsk") : t("source.remove")}>
+                  <ActionIcon
+                    variant="subtle"
+                    color={removing === f.name ? "red" : "gray"}
+                    size="xs"
+                    aria-label={t("source.remove")}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      if (removing === f.name) {
+                        setRemoving(null);
+                        onRemove(f.name);
+                      } else setRemoving(f.name);
+                    }}
+                    onBlur={() => setRemoving(null)}
+                  >
+                    <Icon name="close" size={12} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+            </Group>
+          );
+        })}
+        <Menu position="bottom-start" withinPortal>
+          <Menu.Target>
+            <Tooltip label={t("source.add")}>
+              <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t("source.add")} style={{ flex: "none" }}>
+                <Icon name="plus" size={14} />
+              </ActionIcon>
+            </Tooltip>
+          </Menu.Target>
+          <Menu.Dropdown>
+            {ENGINES.map((e) => (
+              <Menu.Item key={e.id} onClick={() => onAdd(e)}>
+                {e.label} <Text span c="dimmed" ff="monospace" fz={11}>{e.ext}</Text>
+              </Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
         <Tooltip label={t("source.copy")}>
-          <ActionIcon variant="subtle" color="gray" ml="auto" onClick={copy} aria-label={t("source.copy")}>
+          <ActionIcon variant="subtle" color="gray" ml="auto" onClick={copy} aria-label={t("source.copy")} style={{ flex: "none" }}>
             <Icon name={copied ? "check" : "copy"} size={15} />
           </ActionIcon>
         </Tooltip>
       </Group>
-      <ParamsPanel source={source} onChange={onChange} />
+      {params && <ParamsPanel source={source} onChange={(text) => onChange(active, text)} />}
       <Box ref={host} style={{ flex: 1, minHeight: 160, overflow: "hidden" }} />
     </Stack>
   );

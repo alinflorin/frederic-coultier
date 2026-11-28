@@ -5,10 +5,9 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use openrscad_eval::{eval_program_with_budget, register_system_fonts};
-use crate::scadlib::LibResolver;
+use crate::engine::{self, SourceFile};
 use crate::shade;
-use openrscad_geom::{GeomCache, Mesh, render_cached_warns};
+use openrscad_geom::{Kernel as KernelTrait, Mesh};
 use serde::Serialize;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -16,9 +15,6 @@ pub use openrscad_geom::ManifoldKernel as Kernel;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub use openrscad_geom::RustManifoldKernel as Kernel;
 
-/// Evaluation fuel. Stops runaway scripts (an unbounded `for`, deep
-/// recursion) instead of hanging the app; generous for real jewelry models.
-const EVAL_BUDGET: u64 = 200_000_000;
 /// Recursive libraries nest the evaluator deeply, hence a big stack.
 const STACK_BYTES: usize = 256 * 1024 * 1024;
 
@@ -28,6 +24,9 @@ pub struct Diagnostic {
     pub message: String,
     pub line: Option<usize>,
     pub column: Option<usize>,
+    /// The project file the message is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
 }
 
 /// A render that produced no geometry because of an error in the source.
@@ -36,6 +35,15 @@ pub struct RenderFailure {
     pub message: String,
     pub line: Option<usize>,
     pub column: Option<usize>,
+    /// The project file that failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+impl RenderFailure {
+    pub fn new(message: String) -> Self {
+        Self { message, line: None, column: None, file: None }
+    }
 }
 
 pub struct Rendered {
@@ -52,9 +60,12 @@ pub struct RenderCache(Arc<Mutex<CachedMesh>>);
 /// The source hash and the mesh it produced.
 type CachedMesh = Option<(u64, Arc<Mesh>)>;
 
-fn hash(source: &str) -> u64 {
+fn hash(files: &[SourceFile]) -> u64 {
     let mut h = DefaultHasher::new();
-    source.hash(&mut h);
+    for f in files {
+        f.name.hash(&mut h);
+        f.text.hash(&mut h);
+    }
     crate::assets::fingerprint().hash(&mut h);
     h.finish()
 }
@@ -75,7 +86,7 @@ pub(crate) fn line_col(source: &str, offset: usize) -> (usize, usize) {
     (line, col)
 }
 
-fn failure(source: &str, message: String, span: Option<std::ops::Range<usize>>) -> RenderFailure {
+pub(crate) fn failure(source: &str, message: String, span: Option<std::ops::Range<usize>>) -> RenderFailure {
     let (line, column) = match span {
         Some(r) => {
             let (l, c) = line_col(source, r.start);
@@ -83,102 +94,95 @@ fn failure(source: &str, message: String, span: Option<std::ops::Range<usize>>) 
         }
         None => (None, None),
     };
-    RenderFailure {
-        message,
-        line,
-        column,
-    }
+    RenderFailure { message, line, column, file: None }
 }
 
-fn render_now(source: &str) -> Result<Rendered, RenderFailure> {
+fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
     let started = Instant::now();
-    if source.contains("text(") {
-        register_system_fonts();
-    }
-
-    let program =
-        openrscad_syntax::parse(source).map_err(|e| failure(source, e.message, Some(e.span)))?;
-    // No file system access: include/use only reach the libraries bundled with the app.
-    let out = eval_program_with_budget(&program, &LibResolver, ".", EVAL_BUDGET)
-        .map_err(|e| failure(source, e.message, e.span))?;
-
-    let mut diagnostics: Vec<Diagnostic> = out
-        .warnings
-        .iter()
-        .map(|w| {
-            let (line, column) = match &w.span {
-                Some(r) => {
-                    let (l, c) = line_col(source, r.start);
-                    (Some(l), Some(c))
+    let mut meshes = Vec::new();
+    let mut echoes = Vec::new();
+    let mut diagnostics = Vec::new();
+    for f in files {
+        let Some(engine) = engine::engine_for(&f.name) else { continue };
+        if f.text.trim().is_empty() {
+            continue;
+        }
+        match engine.render(&f.text) {
+            Ok(out) => {
+                if !out.mesh.is_empty() {
+                    meshes.push(out.mesh);
                 }
-                None => (None, None),
-            };
-            Diagnostic {
-                severity: "warning",
-                message: w.message.clone(),
-                line,
-                column,
+                echoes.extend(out.echoes);
+                diagnostics.extend(out.diagnostics.into_iter().map(|mut d| {
+                    d.file = Some(f.name.clone());
+                    d
+                }));
             }
-        })
-        .collect();
-
-    let mut cache = GeomCache::new();
-    let (mesh, geom_warnings) = render_cached_warns(&out.node, &Kernel::new(), &mut cache)
-        .map_err(|e| RenderFailure {
-            message: e.to_string(),
-            line: None,
-            column: None,
-        })?;
-    diagnostics.extend(geom_warnings.into_iter().map(|message| Diagnostic {
-        severity: "warning",
-        message,
-        line: None,
-        column: None,
-    }));
-
+            Err(mut e) => {
+                e.file = Some(f.name.clone());
+                return Err(e);
+            }
+        }
+    }
+    let mesh = match meshes.len() {
+        0 => Mesh::new(),
+        1 => meshes.pop().unwrap_or_default(),
+        _ => Kernel::new()
+            .union(meshes)
+            .map_err(|e| RenderFailure::new(format!("could not join the files into one model: {e}")))?,
+    };
     Ok(Rendered {
         mesh: Arc::new(mesh),
-        echoes: out.echoes,
+        echoes,
         diagnostics,
         ms: started.elapsed().as_millis() as u64,
     })
 }
 
-/// Runs the render on a thread with a large stack; a panic in the engine
-/// becomes an error instead of taking the app down. Nothing is cached.
-pub fn render_plain(source: String) -> Result<Rendered, RenderFailure> {
+/// Renders every file that has an engine (see `engine`) on a thread with a large stack and unions the
+/// results into one mesh; a panic in an engine becomes an error instead of taking the app down.
+/// Nothing is cached.
+pub fn render_plain_files(files: Vec<SourceFile>) -> Result<Rendered, RenderFailure> {
     let handle = std::thread::Builder::new()
         .stack_size(STACK_BYTES)
-        .spawn(move || render_now(&source))
-        .map_err(|e| RenderFailure {
-            message: e.to_string(),
-            line: None,
-            column: None,
-        })?;
-    handle.join().unwrap_or_else(|_| {
-        Err(RenderFailure {
-            message: "the renderer crashed on this model".into(),
-            line: None,
-            column: None,
-        })
-    })
+        .spawn(move || render_files_now(&files))
+        .map_err(|e| RenderFailure::new(e.to_string()))?;
+    handle
+        .join()
+        .unwrap_or_else(|_| Err(RenderFailure::new("the renderer crashed on this model".into())))
 }
 
-/// [`render_plain`], remembering the mesh so an export right after doesn't evaluate twice.
-pub fn render_on_big_stack(source: String, cache: &RenderCache) -> Result<Rendered, RenderFailure> {
-    let key = hash(&source);
-    let rendered = render_plain(source)?;
+/// [`render_plain_files`], remembering the mesh so an export right after doesn't evaluate twice.
+pub fn render_files(files: Vec<SourceFile>, cache: &RenderCache) -> Result<Rendered, RenderFailure> {
+    let key = hash(&files);
+    let rendered = render_plain_files(files)?;
     *cache.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((key, rendered.mesh.clone()));
     Ok(rendered)
 }
 
-/// The mesh for `source`, from the cache if it is the model last rendered.
-pub fn mesh_for(source: &str, cache: &RenderCache) -> Result<Arc<Mesh>, RenderFailure> {
+/// The mesh for `files`, from the cache if it is the model last rendered.
+pub fn mesh_for(files: &[SourceFile], cache: &RenderCache) -> Result<Arc<Mesh>, RenderFailure> {
     if let Some((key, mesh)) = cache.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref()
-        && *key == hash(source) {
+        && *key == hash(files) {
             return Ok(mesh.clone());
         }
-    render_on_big_stack(source.to_owned(), cache).map(|r| r.mesh)
+    render_files(files.to_vec(), cache).map(|r| r.mesh)
+}
+
+/// One OpenSCAD source as a project of its own (tests, and the places that only know a single model).
+#[cfg(test)]
+pub fn scad_file(source: &str) -> Vec<SourceFile> {
+    vec![SourceFile { name: "model.scad".into(), text: source.into() }]
+}
+
+#[cfg(test)]
+pub fn render_plain(source: String) -> Result<Rendered, RenderFailure> {
+    render_plain_files(scad_file(&source))
+}
+
+#[cfg(test)]
+pub fn render_on_big_stack(source: String, cache: &RenderCache) -> Result<Rendered, RenderFailure> {
+    render_files(scad_file(&source), cache)
 }
 
 /// Preview payload of a model: smooth normals and feature edges precomputed (see `shade`).
@@ -367,6 +371,39 @@ mod tests {
         }
         assert!(encode("nope", &r.mesh, "t").is_none());
         assert!((r.mesh.volume() - 8.0).abs() < 1e-6);
+    }
+
+    fn file(name: &str, text: &str) -> SourceFile {
+        SourceFile { name: name.into(), text: text.into() }
+    }
+
+    #[test]
+    fn files_of_different_engines_are_joined() {
+        let r = render_plain_files(vec![
+            file("a.scad", "cube(2);"),
+            file("b.manifold.js", "return Manifold.cube([2, 2, 2]).translate([10, 0, 0]);"),
+            file("notes.txt", "ignored"),
+            file("empty.scad", "  \n"),
+        ])
+        .unwrap();
+        assert!((r.mesh.volume() - 16.0).abs() < 1e-6, "{}", r.mesh.volume());
+        let (lo, hi) = r.mesh.bbox().unwrap();
+        assert!(lo[0].abs() < 1e-9 && (hi[0] - 12.0).abs() < 1e-9, "{lo:?} {hi:?}");
+    }
+
+    #[test]
+    fn a_failing_file_is_named() {
+        let e = render_plain_files(vec![file("ok.scad", "cube(1);"), file("bad.manifold.js", "\n\nreturn nope();")])
+            .err()
+            .unwrap();
+        assert_eq!(e.file.as_deref(), Some("bad.manifold.js"));
+        assert_eq!(e.line, Some(3), "{e:?}");
+    }
+
+    #[test]
+    fn no_renderable_file_is_an_empty_model() {
+        assert!(render_plain_files(vec![file("notes.md", "x")]).unwrap().mesh.is_empty());
+        assert!(render_plain_files(vec![]).unwrap().mesh.is_empty());
     }
 
     #[test]
