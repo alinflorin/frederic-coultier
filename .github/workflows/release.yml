@@ -82,8 +82,10 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # manifold-csg-sys runs cmake itself and cmake would build for the runner (arm64)
           CMAKE_OSX_ARCHITECTURES: ${{ contains(matrix.args, 'x86_64') && 'x86_64' || '' }}
-          CFLAGS: ${{ contains(matrix.args, 'x86_64') && '-arch x86_64' || '' }}
-          CXXFLAGS: ${{ contains(matrix.args, 'x86_64') && '-arch x86_64' || '' }}
+          # target-specific, so build scripts that compile for the arm64 runner itself (aws-lc-sys) are not
+          # handed "-arch x86_64" and fail on their arm assembly
+          CFLAGS_x86_64_apple_darwin: ${{ contains(matrix.args, 'x86_64') && '-arch x86_64' || '' }}
+          CXXFLAGS_x86_64_apple_darwin: ${{ contains(matrix.args, 'x86_64') && '-arch x86_64' || '' }}
         with:
           tagName: ${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
           releaseName: "Frederic Coultier ${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}"
