@@ -4,6 +4,10 @@
 //   band_width = 2.4;   // width of the band [1:0.1:6]
 //   prongs     = 4;     // [3:8]
 //   pave       = true;
+//
+// JavaScript files (.manifold.js, .occt.js, ...) work the same with `const`/`let`/`var` in front:
+//
+//   const band_width = 2.4;   // [1:0.1:6]
 
 export interface Param {
   name: string;
@@ -23,7 +27,7 @@ export interface Param {
   hinted: boolean;
 }
 
-const ASSIGN = /^(\s*)([A-Za-z_]\w*)(\s*=\s*)(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|true|false)(\s*;)(.*)$/;
+const ASSIGN = /^(\s*(?:(?:const|let|var)\s+)?)([A-Za-z_]\w*)(\s*=\s*)(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|true|false)(\s*;)(.*)$/;
 const RANGE = /\[\s*(-?[\d.]+)\s*:\s*(?:(-?[\d.]+)\s*:\s*)?(-?[\d.]+)\s*\]/;
 
 const decimalsOf = (text: string) => {
@@ -46,9 +50,9 @@ function code(line: string, state: { block: boolean }): string {
       i++;
       continue;
     }
-    if (c === '"') {
+    if (c === '"' || c === "'" || c === "`") {
       i++;
-      while (i < line.length && line[i] !== '"') i += line[i] === "\\" ? 2 : 1;
+      while (i < line.length && line[i] !== c) i += line[i] === "\\" ? 2 : 1;
       continue;
     }
     out += c;

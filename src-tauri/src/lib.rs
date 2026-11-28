@@ -126,10 +126,20 @@ fn save_project(path: PathBuf, mut project: Project) -> Result<String, String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RenderInfo {
+    /// Bytes of the model mesh that follows the JSON.
+    model_len: usize,
+    /// The meshes of the separate parts, after the model, when the project has several.
+    parts: Vec<PartInfo>,
     echoes: Vec<String>,
     diagnostics: Vec<render::Diagnostic>,
     ms: u64,
     empty: bool,
+}
+
+#[derive(Serialize)]
+struct PartInfo {
+    file: String,
+    len: usize,
 }
 
 /// Renders the files of the project (each by its engine) into one model. The reply is binary, to avoid pushing megabytes of
@@ -148,7 +158,12 @@ async fn render_project(
     .map_err(|e| RenderFailure::new(e.to_string()))??;
 
     let empty = rendered.mesh.is_empty();
+    let mesh = if empty { Vec::new() } else { render::encode_model(&rendered.mesh) };
+    let part_meshes: Vec<(String, Vec<u8>)> =
+        rendered.parts.iter().map(|(n, m)| (n.clone(), render::encode_model(m))).collect();
     let mut info = serde_json::to_vec(&RenderInfo {
+        model_len: mesh.len(),
+        parts: part_meshes.iter().map(|(n, b)| PartInfo { file: n.clone(), len: b.len() }).collect(),
         echoes: rendered.echoes,
         diagnostics: rendered.diagnostics,
         ms: rendered.ms,
@@ -157,11 +172,13 @@ async fn render_project(
     .map_err(|e| RenderFailure::new(e.to_string()))?;
     pad4(&mut info);
 
-    let mesh = if empty { Vec::new() } else { render::encode_model(&rendered.mesh) };
     let mut out = Vec::with_capacity(4 + info.len() + mesh.len());
     out.extend_from_slice(&(info.len() as u32).to_le_bytes());
     out.extend_from_slice(&info);
     out.extend_from_slice(&mesh);
+    for (_, b) in &part_meshes {
+        out.extend_from_slice(b);
+    }
     Ok(Response::new(out))
 }
 

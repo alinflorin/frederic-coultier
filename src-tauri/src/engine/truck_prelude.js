@@ -37,6 +37,10 @@
       const [w, d, h] = __vec3(size, 'Solid.box size');
       return center ? new Solid(t_box(-w / 2, -d / 2, -h / 2, w / 2, d / 2, h / 2)) : new Solid(t_box(0, 0, 0, w, d, h));
     }
+    /** An extruded string (depth along Z, the baseline on y = 0). font: 'Liberation Sans', 'Liberation Serif:style=Bold', ... or an installed family. */
+    static text(string, depth, { size = 10, font = '', halign = 'left', valign = 'baseline', spacing = 1, segments = 16 } = {}) {
+      return new Solid(t_text(String(string), String(font), String(halign), String(valign), [__num(size, 'text size'), __num(spacing, 'text spacing'), segments | 0, __num(depth, 'Solid.text depth')]));
+    }
     static extrude(profile, vector) { return new Solid(t_extrude(pid(profile, 'Solid.extrude'), ...p3(vector, 'Solid.extrude vector'))); }
     static revolve(profile, origin = [0, 0, 0], axis = [0, 0, 1], degrees = 360) {
       return new Solid(t_revolve(pid(profile, 'Solid.revolve'), [...p3(origin, 'origin'), ...p3(axis, 'axis')], __num(degrees, 'degrees')));

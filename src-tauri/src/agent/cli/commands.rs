@@ -765,7 +765,7 @@ async fn import_mesh(_c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     });
     let fixed = a.repair.as_ref().map_or(String::new(), |r| format!("\n{}", repair_line(r)));
     say(format!(
-        "ok: imported as {n} ({t} triangles){bounds}{fixed}\nuse it in the source with: import(\"{n}\");\nto remove a section, subtract a shape: difference() {{ import(\"{n}\"); translate([x, y, z]) cube([w, d, h]); }}",
+        "ok: imported as {n} ({t} triangles){bounds}{fixed}\nuse it in the source with: import(\"{n}\"); in a .scad file, or importStl(\"{n}\") in a .manifold.js file\nto remove a section, subtract a shape: difference() {{ import(\"{n}\"); translate([x, y, z]) cube([w, d, h]); }}",
         n = a.name,
         t = a.triangles
     ))

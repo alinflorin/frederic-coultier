@@ -29,6 +29,10 @@
         m_cylinder(__num(height, 'Manifold.cylinder height'), __num(radiusLow, 'Manifold.cylinder radiusLow'), __num(radiusHigh, 'Manifold.cylinder radiusHigh'), circularSegments | 0, !!center),
       );
     }
+    /** An extruded string: height along Z. */
+    static text(string, height, options = {}) {
+      return Manifold.extrude(CrossSection.text(string, options), __num(height, 'Manifold.text height'));
+    }
     static tetrahedron() {
       return new Manifold(m_tetrahedron());
     }
@@ -130,6 +134,10 @@
       return new CrossSection(undefined, undefined, c_circle(__num(radius, 'CrossSection.circle radius'), circularSegments | 0));
     }
     static ofPolygons(polygons, fillRule = 'Positive') { return new CrossSection(polygons, fillRule); }
+    /** The outline of a string (the glyphs of text() in OpenSCAD). font: 'Liberation Sans', 'Liberation Serif:style=Bold', ... or an installed family. */
+    static text(string, { size = 10, font = '', halign = 'left', valign = 'baseline', spacing = 1, segments = 16 } = {}) {
+      return new CrossSection(undefined, undefined, c_text(String(string), String(font), String(halign), String(valign), [__num(size, 'text size'), __num(spacing, 'text spacing'), segments | 0]));
+    }
     static union(a, b) { return CrossSection._batch(0, list(a, b)); }
     static difference(a, b) { return CrossSection._batch(1, list(a, b)); }
     static intersection(a, b) { return CrossSection._batch(2, list(a, b)); }

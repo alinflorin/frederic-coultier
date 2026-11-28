@@ -164,6 +164,7 @@ export function SettingsDialog({
           ]} />
           <Section>{t("settings.renderTitle")}</Section>
           <ColorField control={control} name="render.metalColor" label={t("settings.metalColor")} />
+          <CheckField control={control} name="render.partColors" label={t("settings.partColors")} />
           <SelectField control={control} name="render.finish" label={t("settings.finish")} data={FINISHES.map((f) => ({ value: f, label: t(`finish.${f}`) }))} />
           <NumField control={control} name="render.previewQuality" label={t("settings.previewQuality")} hint={t("settings.previewQualityHint")} step={4} unit="$fn" />
         </Tabs.Panel>

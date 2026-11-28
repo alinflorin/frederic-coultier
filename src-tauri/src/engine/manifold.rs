@@ -373,6 +373,15 @@ fn install<'js>(ctx: &Ctx<'js>, root: &Rc<RefCell<Arena>>) -> rquickjs::Result<(
             Ok(parts.into_iter().map(|p| a.add_section(p)).collect())
         });
     }
+    {
+        let arena = root.clone();
+        // the outlines of a string as one cross-section; `nums` = [size, spacing, segments]
+        native!(ctx, "c_text", move |c: Ctx<'js>, text: String, font: String, halign: String, valign: String, nums: Vec<f64>| -> rquickjs::Result<i32> {
+            let o = super::text::TextOptions { size: nums[0], font, halign, valign, spacing: nums[1], segments: nums[2] as u32 };
+            let polys = super::text::contours(&text, &o).map_err(|e| throw(&c, e))?;
+            Ok(arena.borrow_mut().add_section(CrossSection::from_polygons_with_fill_rule(&polys, manifold_csg::FillRule::EvenOdd)))
+        });
+    }
     section_map!("c_translate", |s, x: f64, y: f64| s.translate(x, y));
     section_map!("c_rotate", |s, deg: f64| s.rotate(deg));
     section_map!("c_scale", |s, x: f64, y: f64| s.scale(x, y));
@@ -474,6 +483,13 @@ mod tests {
         let o = run("console.log('hi', 1); return [Manifold.cube(1), Manifold.cube(1).translate([5, 0, 0])];").unwrap();
         assert_eq!(o.echoes, vec!["hi 1".to_string()]);
         assert!((o.mesh.volume() - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn text_becomes_geometry() {
+        let o = run("return Manifold.text('Hi', 2, { size: 10 });").unwrap();
+        let (lo, hi) = o.mesh.bbox().unwrap();
+        assert!(hi[2] - lo[2] > 1.99 && hi[0] - lo[0] > 5.0 && o.mesh.volume() > 10.0, "{lo:?} {hi:?} {}", o.mesh.volume());
     }
 
     #[test]

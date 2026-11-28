@@ -290,6 +290,26 @@ fn install<'js>(ctx: &Ctx<'js>, root: &Rc<RefCell<Arena>>) -> rquickjs::Result<(
         Solid::loft(wires, ruled).map(|s| vec![s]).map_err(|e| format!("loft: {e}"))
     });
 
+    // --- text: every letter an extruded face, kept as its own solid
+    make!("o_text", |c, a, text: String, font: String, halign: String, valign: String, nums: Vec<f64>| {
+        let _ = &a;
+        let o = super::text::TextOptions { size: nums[0], font, halign, valign, spacing: nums[1], segments: nums[2] as u32 };
+        let depth = nums[3];
+        if !(depth.is_finite() && depth > 0.0) {
+            return Err("text: the depth must be positive".to_string());
+        }
+        let ring = |p: &[[f64; 2]]| Edge::polygon(&p.iter().map(|q| v3(q[0], q[1], 0.0)).collect::<Vec<_>>()).map_err(|e| e.to_string());
+        let mut solids = Vec::new();
+        for (outer, holes) in super::text::pieces(super::text::contours(&text, &o)?) {
+            let mut profile = ring(&outer)?;
+            for h in &holes {
+                profile.extend(ring(h)?);
+            }
+            solids.push(Solid::extrude(profile.iter(), v3(0.0, 0.0, depth)).map_err(|e| format!("text: {e}"))?);
+        }
+        Ok(solids)
+    });
+
     // --- booleans
     make!("o_boolean", |c, a, op: i32, x: i32, y: i32| boolean(op, a.shape(x)?, a.shape(y)?));
     make!("o_union_all", |c, a, ids: Vec<i32>| {
@@ -498,6 +518,52 @@ mod tests {
         let t = run("return Shape.revolve(Wire.circle(1, [0, 1, 0]).translate([5, 0, 0]), [0, 0, 0], [0, 0, 1], 360);").unwrap();
         let expect = 2.0 * std::f64::consts::PI.powi(2) * 5.0;
         assert!((t.mesh.volume() - expect).abs() < 0.5, "{} vs {expect}", t.mesh.volume());
+    }
+
+    #[test]
+    fn text_is_extruded_with_holes() {
+        let o = run("return Shape.text('O', 3, { size: 10 });").unwrap();
+        let (lo, hi) = o.mesh.bbox().unwrap();
+        assert!((hi[2] - lo[2] - 3.0).abs() < 1e-6, "{lo:?} {hi:?}");
+        // a ring, not a disc: the volume is well under that of the outline's box times the depth
+        assert!(o.mesh.volume() < 0.6 * (hi[0] - lo[0]) * (hi[1] - lo[1]) * 3.0, "{}", o.mesh.volume());
+    }
+
+    #[test]
+    fn replicad_style_sketch_and_finders() {
+        // a 20 x 10 plate, 4 high, with its vertical edges rounded
+        let o = run(
+            "const plate = drawRectangle(20, 10).sketchOnPlane('XY').extrude(4);
+             return plate.fillet(1.5, (e) => e.inDirection('Z'));",
+        )
+        .unwrap();
+        let expect = 20.0 * 10.0 * 4.0 - 4.0 * (1.0 - std::f64::consts::FRAC_PI_4) * 1.5 * 1.5 * 4.0;
+        assert!((o.mesh.volume() - expect).abs() < 0.6, "{} vs {expect}", o.mesh.volume());
+    }
+
+    #[test]
+    fn replicad_style_draw_and_revolve() {
+        // a washer: the L-shaped half profile in the XZ plane turned about Z
+        let o = run(
+            "const profile = draw([5, 0]).hLine(3).vLine(2).hLine(-3).close();
+             return profile.sketchOnPlane('XZ').revolve([0, 1]);",
+        )
+        .unwrap();
+        let expect = std::f64::consts::PI * (8.0 * 8.0 - 5.0 * 5.0) * 2.0;
+        assert!((o.mesh.volume() - expect).abs() < 0.8, "{} vs {expect}", o.mesh.volume());
+    }
+
+    #[test]
+    fn replicad_style_primitives_and_shell() {
+        let o = run(
+            "const cyl = makeCylinder(3, 10, [0, 0, 0], [1, 0, 0]);
+             return cyl.cut(makeSphere(1).translate(5, 0, 0)).translateZ(2).rotate(0);",
+        )
+        .unwrap();
+        let (lo, hi) = o.mesh.bbox().unwrap();
+        assert!((hi[0] - lo[0] - 10.0).abs() < 1e-6 && (lo[2] - -1.0).abs() < 1e-6, "{lo:?} {hi:?}");
+        let h = run("return makeBaseBox(10, 10, 10).shell({ thickness: 1, filter: (f) => f.inPlane('XY', 10) });").unwrap();
+        assert!((h.mesh.volume() - (1000.0 - 8.0 * 8.0 * 9.0)).abs() < 1.0, "{}", h.mesh.volume());
     }
 
     #[test]

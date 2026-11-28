@@ -9,7 +9,8 @@ import { basicSetup } from "codemirror";
 import { openscadLanguage } from "./openscad";
 import { Icon } from "./Icon";
 import { ParamsPanel } from "./ParamsPanel";
-import { ENGINES, engineOf, languageOf, nameProblem, type SourceEngine } from "../files";
+import { ENGINES, canUseAssets, partColor, engineOf, languageOf, mentionsAsset, nameProblem, withAssetLine, type SourceEngine } from "../files";
+import { listAssets, type AssetInfo } from "../api";
 import type { SourceFile } from "../types";
 
 const setErrorLine = StateEffect.define<number | null>();
@@ -84,6 +85,9 @@ export function SourcePane({
   onAdd,
   onRename,
   onRemove,
+  assetRev,
+  metalColor,
+  partColors,
 }: {
   files: SourceFile[];
   /** The name of the file being edited. */
@@ -96,6 +100,11 @@ export function SourcePane({
   onAdd: (engine: SourceEngine) => void;
   onRename: (from: string, to: string) => void;
   onRemove: (name: string) => void;
+  /** Changes whenever the imported meshes do, so the list is read again. */
+  assetRev: number;
+  /** Colour of the first part, and whether the parts are drawn in their own colours (else the tabs get no dot). */
+  metalColor: string;
+  partColors: boolean;
 }) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
@@ -108,6 +117,14 @@ export function SourcePane({
   const [copied, setCopied] = useState(false);
   const [renaming, setRenaming] = useState<{ name: string; value: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [assets, setAssets] = useState<AssetInfo[]>([]);
+  useEffect(() => {
+    let live = true;
+    listAssets().then((a) => live && setAssets(a)).catch(() => live && setAssets([]));
+    return () => {
+      live = false;
+    };
+  }, [assetRev]);
   const file = files.find((f) => f.name === active);
   const source = file?.text ?? "";
 
@@ -181,7 +198,7 @@ export function SourcePane({
     setRenaming(null);
   };
   const problem = renaming ? nameProblem(files, renaming.value, renaming.name) : null;
-  const params = file && engineOf(file.name)?.id === "scad";
+  const params = file && languageOf(file.name) !== "text";
 
   return (
     <Stack className="pane" component="section" gap={0} aria-label={t("source.title")}>
@@ -219,6 +236,9 @@ export function SourcePane({
               onDoubleClick={() => setRenaming({ name: f.name, value: f.name })}
               title={e ? e.label : t("source.noEngine")}
             >
+              {partColors && files.length > 1 && partColor(files, f.name, metalColor) && (
+                <Box w={8} h={8} style={{ borderRadius: "50%", background: partColor(files, f.name, metalColor)!, flex: "none" }} />
+              )}
               <Text fw={on ? 600 : 400} fz={12.5} ff="monospace" c={e ? undefined : "dimmed"}>{f.name}</Text>
               {files.length > 1 && on && (
                 <Tooltip label={removing === f.name ? t("source.removeAsk") : t("source.remove")}>
@@ -259,6 +279,33 @@ export function SourcePane({
             ))}
           </Menu.Dropdown>
         </Menu>
+        {assets.length > 0 && (
+          <Menu position="bottom-end" withinPortal closeOnItemClick={false}>
+            <Menu.Target>
+              <Tooltip label={t("source.assets")}>
+                <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t("source.assets")} style={{ flex: "none" }}>
+                  <Icon name="cube" size={14} />
+                </ActionIcon>
+              </Tooltip>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Label>{file && canUseAssets(file.name) ? t("source.assetsHint", { file: file.name }) : t("source.assetsUnsupported")}</Menu.Label>
+              {assets.map((a) => {
+                const used = !!file && mentionsAsset(file.text, a.name);
+                return (
+                  <Menu.Item
+                    key={a.name}
+                    disabled={!file || !canUseAssets(file.name)}
+                    onClick={() => file && onChange(file.name, withAssetLine(file.text, file.name, a.name, !used))}
+                    leftSection={<input type="checkbox" readOnly checked={used} style={{ pointerEvents: "none" }} />}
+                  >
+                    <Text span ff="monospace" fz={12}>{a.name}</Text> <Text span c="dimmed" fz={11}>{a.triangles}△</Text>
+                  </Menu.Item>
+                );
+              })}
+            </Menu.Dropdown>
+          </Menu>
+        )}
         <Tooltip label={t("source.copy")}>
           <ActionIcon variant="subtle" color="gray" ml="auto" onClick={copy} aria-label={t("source.copy")} style={{ flex: "none" }}>
             <Icon name={copied ? "check" : "copy"} size={15} />

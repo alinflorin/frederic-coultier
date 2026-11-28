@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS: FcProject["settings"] = {
   material: { metal: "silver925", process: "casting" },
   render: {
     metalColor: "#cfd2d6",
+    partColors: true,
     finish: "polished",
     shading: "shaded",
     orthographic: false,

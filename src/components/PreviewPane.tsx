@@ -9,16 +9,20 @@ import type { Measurement, P3 } from "./viewer/measure";
 import { FindingsCard, LocateCard, MeasurePanel, Readout } from "./viewer/Panels";
 import { Gizmo } from "./viewer/Gizmo";
 import { Annotator } from "./viewer/Annotator";
-import { extraChecks, locateSource, meshHealth, meshReport, type Diagnostic, type Finding, type Health, type PrintLayout, type RenderError, type SourceHit } from "../api";
+import { type PartMesh, extraChecks, locateSource, meshHealth, meshReport, type Diagnostic, type Finding, type Health, type PrintLayout, type RenderError, type SourceHit } from "../api";
 import type { MeshBuf } from "./viewer/geometry";
 import { Icon } from "./Icon";
 import { NumberTween } from "./NumberTween";
+import { partColor } from "../files";
+import { getPref, setPref } from "../prefs";
 
 const MODES: ShadingMode[] = ["shaded", "edges", "wireframe", "xray"];
 
 export interface RenderState {
   status: "idle" | "rendering" | "ok" | "error";
   mesh: MeshBuf | null;
+  /** The mesh of each file when several made geometry, to draw them in their own colours. */
+  parts?: PartMesh[];
   ms?: number;
   error?: RenderError;
   diagnostics: Diagnostic[];
@@ -40,6 +44,7 @@ export function PreviewPane({
   onViewer,
   onAnnotated,
   onLocate,
+  activeFile,
 }: {
   project: FcProject;
   render: RenderState;
@@ -59,6 +64,8 @@ export function PreviewPane({
   onAnnotated?: (picture: Attached) => void;
   /** The statement of the source a clicked spot comes from, to show in the editor (null = none). */
   onLocate?: (hit: SourceHit | null) => void;
+  /** The file open in the editor, for the "only this part" view. */
+  activeFile?: string;
 }) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
@@ -128,6 +135,7 @@ export function PreviewPane({
   useEffect(() => {
     viewer?.setStyle({
       metalColor: r.metalColor,
+      singleColor: !r.partColors,
       roughness: ROUGHNESS[r.finish],
       display: r.shading,
       ortho: r.orthographic,
@@ -145,10 +153,22 @@ export function PreviewPane({
   useEffect(() => {
     if (!viewer) return;
     const st = showLayout ? viewer.setMesh(layout.model, layout.supports, layout.sprue) : viewer.setMesh(render.mesh);
+    // the parts are drawn apart in the model scene (the print scene is one piece)
+    viewer.setParts(!showLayout && render.parts && render.parts.length > 1 ? render.parts.map((p) => ({ file: p.file, mesh: p.mesh, color: partColor(project.files, p.file, r.metalColor) ?? r.metalColor })) : null);
     setStats(st);
     onStats(st);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewer, render.mesh, layout, showLayout]);
+  }, [viewer, render.mesh, render.parts, layout, showLayout, project.files, r.metalColor]);
+
+  // only the open file's part
+  const [solo, setSolo] = useState(() => getPref<boolean>("viewSolo") ?? false);
+  useEffect(() => {
+    setPref("viewSolo", solo);
+  }, [solo]);
+  useEffect(() => {
+    viewer?.setSolo(solo && activeFile && render.parts && render.parts.length > 1 ? activeFile : null);
+  }, [viewer, solo, activeFile, render.parts, render.mesh]);
+  const severalParts = !showLayout && (render.parts?.length ?? 0) > 1;
 
   useEffect(() => {
     viewer?.setFrame(showLayout ? layout.tilt : 0, showLayout ? layout.zoff : 0);
@@ -439,6 +459,16 @@ export function PreviewPane({
             </ActionIcon>
           )}
           <Divider mx={4} />
+          {severalParts && (
+            <ActionIcon {...tool(r.partColors)} onClick={() => onPatchRender({ partColors: !r.partColors })} title={t("preview.partColors")} aria-label={t("preview.partColors")}>
+              <Icon name="palette" size={18} />
+            </ActionIcon>
+          )}
+          {severalParts && (
+            <ActionIcon {...tool(solo)} onClick={() => setSolo(!solo)} title={t("preview.solo")} aria-label={t("preview.solo")}>
+              <Icon name="cube" size={18} />
+            </ActionIcon>
+          )}
           <ActionIcon {...tool(grid)} onClick={() => setGrid(!grid)} title={t("preview.grid")} aria-label={t("preview.grid")}>
             <Icon name="grid" size={18} />
           </ActionIcon>

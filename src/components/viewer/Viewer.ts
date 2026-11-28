@@ -62,6 +62,8 @@ export type ViewName = "front" | "back" | "left" | "right" | "top" | "bottom" | 
 
 export interface ViewerStyle {
   metalColor: string;
+  /** Draw every part in the one `metalColor` (default: each part in its own colour). */
+  singleColor?: boolean;
   roughness: number;
   display: ShadingMode;
   ortho: boolean;
@@ -199,6 +201,11 @@ export class Viewer {
   private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.persp;
   private controls: OrbitControls;
   private metalMat = new THREE.MeshStandardMaterial({ metalness: 1 });
+  /** The piece as one mesh is kept for picking, the BVH and stats, but not drawn while the parts are. */
+  private hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
+  private parts: { file: string; color: string; mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; edges: THREE.LineSegments | null }[] = [];
+  private shownParts: unknown = null;
+  private solo: string | null = null;
   private sprueMat = new THREE.MeshStandardMaterial({ color: 0xf0a030, metalness: 0.3, roughness: 0.4 });
   private supportMat = new THREE.MeshStandardMaterial({ color: 0xd9534f, metalness: 0.1, roughness: 0.6 });
   private model: THREE.Group | null = null;
@@ -292,22 +299,7 @@ export class Viewer {
     this.tools.renderOrder = 11;
     this.scene.add(this.diag, this.tools);
     (this.rc as THREE.Raycaster & { firstHitOnly?: boolean }).firstHitOnly = true;
-    this.metalMat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, this.overUniforms);
-      // tints the faces that overhang, from the face's own normal (not the smoothed one)
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uOverOn;\nuniform vec3 uOverUp;\nuniform float uOverCos;")
-        .replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-          if (uOverOn > 0.5) {
-            vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-            if (!gl_FrontFacing) fn = -fn;
-            float d = dot(normalize((vec4(fn, 0.0) * viewMatrix).xyz), uOverUp);
-            if (d < -uOverCos) diffuseColor.rgb = mix(vec3(1.0, 0.75, 0.1), vec3(0.95, 0.12, 0.1), smoothstep(-uOverCos, -1.0, d));
-          }`,
-        );
-    };
+    this.patchOverhang(this.metalMat);
 
     const overlay = document.createElement("div");
     Object.assign(overlay.style, LAYER);
@@ -380,6 +372,7 @@ export class Viewer {
     m.depthWrite = !xray;
     m.needsUpdate = true;
     for (const e of this.edges) e.visible = s.display === "edges" || xray;
+    this.stylePartMaterials();
     this.shadow.visible = !wire;
     this.grid.visible = s.grid;
     this.boxHelper.visible = s.dimensions && !!this.model;
@@ -391,6 +384,101 @@ export class Viewer {
     this.dirty = true;
   }
 
+
+  /** Gives a material the overhang tint (shared uniforms, so one switch drives them all). */
+  private patchOverhang(mat: THREE.MeshStandardMaterial) {
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.overUniforms);
+      // tints the faces that overhang, from the face's own normal (not the smoothed one)
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uOverOn;\nuniform vec3 uOverUp;\nuniform float uOverCos;")
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+          if (uOverOn > 0.5) {
+            vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+            if (!gl_FrontFacing) fn = -fn;
+            float d = dot(normalize((vec4(fn, 0.0) * viewMatrix).xyz), uOverUp);
+            if (d < -uOverCos) diffuseColor.rgb = mix(vec3(1.0, 0.75, 0.1), vec3(0.95, 0.12, 0.1), smoothstep(-uOverCos, -1.0, d));
+          }`,
+        );
+    };
+  }
+
+  /** Draws the parts of the piece each in its own colour (null = back to the one mesh). The piece's single mesh stays for picking. */
+  setParts(parts: { file: string; mesh: MeshBuf; color: string }[] | null) {
+    if (parts === this.shownParts) return;
+    this.shownParts = parts;
+    this.clearParts();
+    const body = this.model?.children[0] as THREE.Mesh | undefined;
+    if (!this.model || !body) return;
+    if (!parts || parts.length < 2) {
+      body.material = this.metalMat;
+      this.edges = body.children.filter((c): c is THREE.LineSegments => c instanceof THREE.LineSegments);
+      for (const e of this.edges) e.visible = this.style?.display === "edges" || this.style?.display === "xray";
+      this.applySection();
+      this.dirty = true;
+      return;
+    }
+    body.material = this.hiddenMat;
+    for (const e of body.children) e.visible = false;
+    this.edges = [];
+    for (const p of parts) {
+      const built = shadedMesh(p.mesh);
+      if (!built) continue;
+      const mat = new THREE.MeshStandardMaterial({ metalness: 1 });
+      this.patchOverhang(mat);
+      const mesh = new THREE.Mesh(built.geometry, mat);
+      mesh.castShadow = true;
+      mesh.raycast = () => {}; // the single mesh answers picks
+      let edges: THREE.LineSegments | null = null;
+      if (built.edges) {
+        edges = new THREE.LineSegments(built.edges, this.edgeMat);
+        mesh.add(edges);
+        this.edges.push(edges);
+      }
+      this.model.add(mesh);
+      this.parts.push({ file: p.file, color: p.color, mesh, mat, edges });
+    }
+    this.applySection();
+    if (this.style) this.setStyle(this.style);
+    this.dirty = true;
+  }
+
+  /** Shows only the part made by this file (null = all of them). */
+  setSolo(file: string | null) {
+    this.solo = file;
+    this.stylePartMaterials();
+    this.dirty = true;
+  }
+
+  private clearParts() {
+    for (const p of this.parts) {
+      this.model?.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mat.dispose();
+    }
+    this.parts = [];
+  }
+
+  private stylePartMaterials() {
+    const s = this.style;
+    if (!s) return;
+    for (const p of this.parts) {
+      const m = p.mat;
+      m.color.set(s.singleColor ? s.metalColor : p.color);
+      m.roughness = s.roughness;
+      m.wireframe = s.display === "wireframe";
+      m.transparent = s.display === "xray";
+      m.opacity = s.display === "xray" ? 0.3 : 1;
+      m.depthWrite = s.display !== "xray";
+      m.needsUpdate = true;
+      const shown = this.solo === null || this.solo === p.file;
+      p.mesh.visible = shown;
+      if (p.edges) p.edges.visible = shown && (s.display === "edges" || s.display === "xray");
+    }
+  }
+
   /** Cuts the piece open along a plane (null = whole piece). Inner faces stay visible, without a cap. */
   setSection(s: Section | null) {
     this.section = s;
@@ -399,7 +487,7 @@ export class Viewer {
 
   private applySection() {
     const s = this.section;
-    const mats = [this.metalMat, this.sprueMat, this.supportMat, this.edgeMat];
+    const mats = [this.metalMat, this.sprueMat, this.supportMat, this.edgeMat, ...this.parts.map((p) => p.mat)];
     for (const m of mats) {
       m.clippingPlanes = s ? [this.clip] : null;
       if ("clipShadows" in m) m.clipShadows = true;
@@ -428,6 +516,8 @@ export class Viewer {
       return this.shown.stats;
     }
     const first = !this.model;
+    this.clearParts();
+    this.shownParts = null;
     this.shown = null;
     this.supportMesh = null;
     if (this.model) {
@@ -964,6 +1054,8 @@ export class Viewer {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
     });
+    this.clearParts();
+    this.hiddenMat.dispose();
     this.metalMat.dispose();
     this.supportMat.dispose();
     this.sprueMat.dispose();

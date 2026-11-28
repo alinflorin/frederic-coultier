@@ -244,6 +244,27 @@ fn install<'js>(ctx: &Ctx<'js>, root: &Rc<RefCell<Arena>>) -> rquickjs::Result<(
     });
     make_wire!("tw_scale", |c, a, id: i32, o: Vec<f64>| Ok(builder::scaled(a.wire(id)?, p3(o[0], o[1], o[2]), Vector3::new(o[3], o[4], o[5]))));
 
+    make!("t_text", |c, a, text: String, font: String, halign: String, valign: String, nums: Vec<f64>| {
+        let _ = &a;
+        let o = super::text::TextOptions { size: nums[0], font, halign, valign, spacing: nums[1], segments: nums[2] as u32 };
+        let depth = nums[3];
+        if !(depth.is_finite() && depth > 0.0) {
+            return Err("text: the depth must be positive".to_string());
+        }
+        let ring = |p: &[[f64; 2]]| -> Wire {
+            let v = builder::vertices(p.iter().map(|q| p3(q[0], q[1], 0.0)).collect::<Vec<_>>());
+            let n = v.len();
+            (0..n).map(|i| builder::line(&v[i], &v[(i + 1) % n])).collect()
+        };
+        let mut shells = Vec::new();
+        for (outer, holes) in super::text::pieces(super::text::contours(&text, &o)?) {
+            let mut wires = vec![ring(&outer)];
+            wires.extend(holes.iter().map(|h| ring(h)));
+            let s = profile::solid_from_planar_profile(wires, Vector3::new(0.0, 0.0, depth)).map_err(|e| format!("text: {e}"))?;
+            shells.extend(s.boundaries().iter().cloned());
+        }
+        Solid::try_new(shells).map_err(|e| format!("text: {e:?}"))
+    });
     make!("t_extrude", |c, a, wire: i32, x: f64, y: f64, z: f64| extrude(a.wire(wire)?, Vector3::new(x, y, z)));
     make!("t_revolve", |c, a, wire: i32, o: Vec<f64>, deg: f64| revolve(a.wire(wire)?, p3(o[0], o[1], o[2]), Vector3::new(o[3], o[4], o[5]), deg));
 
@@ -357,6 +378,12 @@ mod tests {
             // monstertruck's fillet is experimental: a refusal is reported, not a crash
             Err(e) => assert!(e.message.contains("fillet"), "{}", e.message),
         }
+    }
+
+    #[test]
+    fn text_in_a_b_rep() {
+        let o = run("return Solid.text('I', 2, { size: 10 });").unwrap();
+        assert!(o.mesh.volume() > 5.0, "{}", o.mesh.volume());
     }
 
     #[test]

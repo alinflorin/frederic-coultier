@@ -24,6 +24,8 @@ export interface ProjectSettings {
   };
   render: {
     metalColor: string;
+    /** Several files make several parts: each in its own colour (else all in `metalColor`). */
+    partColors: boolean;
     finish: Finish;
     shading: ShadingMode;
     orthographic: boolean;

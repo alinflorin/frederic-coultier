@@ -240,7 +240,7 @@ function App() {
       try {
         const res = await renderProject(files);
         if (id !== request.current) return;
-        setRender({ status: "ok", mesh: res.mesh, ms: res.ms, diagnostics: res.diagnostics, echoes: res.echoes, files });
+        setRender({ status: "ok", mesh: res.mesh, parts: res.parts, ms: res.ms, diagnostics: res.diagnostics, echoes: res.echoes, files });
       } catch (e) {
         if (id !== request.current) return;
         // keep showing the last good model while the source is broken
@@ -680,6 +680,9 @@ function App() {
         onAdd={addFile}
         onRename={renameFile}
         onRemove={removeFile}
+        assetRev={assetRev}
+        metalColor={project.settings.render.metalColor}
+        partColors={project.settings.render.partColors}
       />
     ),
     chat: (
@@ -724,6 +727,7 @@ function App() {
         key={`preview-${projectId}`}
         project={project}
         render={render}
+        activeFile={shownFile}
         layout={layout}
         printView={printView}
         onTogglePrintView={() => setPrintView((v) => !v)}

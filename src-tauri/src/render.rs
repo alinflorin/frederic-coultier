@@ -48,6 +48,8 @@ impl RenderFailure {
 
 pub struct Rendered {
     pub mesh: Arc<Mesh>,
+    /// The mesh of each file that made geometry, in file order: only when there is more than one (to colour the parts apart).
+    pub parts: Vec<(String, Arc<Mesh>)>,
     pub echoes: Vec<String>,
     pub diagnostics: Vec<Diagnostic>,
     pub ms: u64,
@@ -100,6 +102,7 @@ pub(crate) fn failure(source: &str, message: String, span: Option<std::ops::Rang
 fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
     let started = Instant::now();
     let mut meshes = Vec::new();
+    let mut names = Vec::new();
     let mut echoes = Vec::new();
     let mut diagnostics = Vec::new();
     for f in files {
@@ -111,6 +114,7 @@ fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
             Ok(out) => {
                 if !out.mesh.is_empty() {
                     meshes.push(out.mesh);
+                    names.push(f.name.clone());
                 }
                 echoes.extend(out.echoes);
                 diagnostics.extend(out.diagnostics.into_iter().map(|mut d| {
@@ -124,6 +128,11 @@ fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
             }
         }
     }
+    let parts: Vec<(String, Arc<Mesh>)> = if meshes.len() > 1 {
+        names.into_iter().zip(meshes.iter().cloned()).map(|(n, m)| (n, Arc::new(m))).collect()
+    } else {
+        Vec::new()
+    };
     let mesh = match meshes.len() {
         0 => Mesh::new(),
         1 => meshes.pop().unwrap_or_default(),
@@ -133,6 +142,7 @@ fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
     };
     Ok(Rendered {
         mesh: Arc::new(mesh),
+        parts,
         echoes,
         diagnostics,
         ms: started.elapsed().as_millis() as u64,
@@ -387,8 +397,16 @@ mod tests {
         ])
         .unwrap();
         assert!((r.mesh.volume() - 16.0).abs() < 1e-6, "{}", r.mesh.volume());
+        let names: Vec<&str> = r.parts.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["a.scad", "b.manifold.js"]);
         let (lo, hi) = r.mesh.bbox().unwrap();
         assert!(lo[0].abs() < 1e-9 && (hi[0] - 12.0).abs() < 1e-9, "{lo:?} {hi:?}");
+    }
+
+    #[test]
+    fn one_part_has_no_parts_list() {
+        let r = render_plain_files(vec![file("a.scad", "cube(2);")]).unwrap();
+        assert!(r.parts.is_empty());
     }
 
     #[test]

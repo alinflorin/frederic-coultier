@@ -74,7 +74,10 @@
       "invalid": "Nume de fișier invalid",
       "exists": "Există deja un fișier cu acest nume"
     },
-    "files": "sursă"
+    "files": "sursă",
+    "assets": "Mesh-uri importate",
+    "assetsHint": "Folosește în {{file}}",
+    "assetsUnsupported": "Acest fișier nu poate folosi mesh-uri (cele OpenSCAD și Manifold pot)"
   },
   "chat": {
     "title": "Chat",
@@ -177,7 +180,9 @@
     "layoutFailed": "Nu am putut construi aspectul de printare: {{error}}",
     "axes": "Axe cu gradații (X, Y pe podea, Z în aer)",
     "section": "Secțiune transversală",
-    "sectionFlip": "Inversează"
+    "sectionFlip": "Inversează",
+    "partColors": "Părți în culori proprii",
+    "solo": "Doar partea fișierului deschis"
   },
   "settings": {
     "title": "Setările proiectului",
@@ -266,7 +271,8 @@
     "source": {
       "auto": "automat",
       "manual": "manual"
-    }
+    },
+    "partColors": "Colorează fiecare parte"
   },
   "metal": {
     "silver925": "Argint 925",

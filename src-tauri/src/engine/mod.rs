@@ -19,6 +19,7 @@ pub mod js;
 pub mod manifold;
 pub mod occt;
 pub mod scad;
+pub mod text;
 pub mod truck;
 pub mod weld;
 

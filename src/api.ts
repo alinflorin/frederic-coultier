@@ -34,9 +34,17 @@ export interface Diagnostic {
   file?: string;
 }
 
+/** The mesh one file made, when the project has several. */
+export interface PartMesh {
+  file: string;
+  mesh: MeshBuf;
+}
+
 export interface RenderResult {
   /** Shaded mesh (see `shadedMesh`), or null when the model has no geometry. */
   mesh: MeshBuf | null;
+  /** Each file's own mesh, in file order, when more than one made geometry (empty otherwise). */
+  parts: PartMesh[];
   echoes: string[];
   diagnostics: Diagnostic[];
   ms: number;
@@ -75,9 +83,18 @@ export async function renderProject(files: SourceFile[]): Promise<RenderResult> 
     diagnostics: Diagnostic[];
     ms: number;
     empty: boolean;
+    modelLen: number;
+    parts: { file: string; len: number }[];
   };
+  let at = 4 + jsonLength + info.modelLen;
+  const parts = info.parts.map((p) => {
+    const part = { file: p.file, mesh: { buf, offset: at, length: p.len } };
+    at += p.len;
+    return part;
+  });
   return {
-    mesh: info.empty ? null : { buf, offset: 4 + jsonLength, length: buf.byteLength - 4 - jsonLength },
+    mesh: info.empty ? null : { buf, offset: 4 + jsonLength, length: info.modelLen },
+    parts,
     echoes: info.echoes,
     diagnostics: info.diagnostics,
     ms: info.ms,

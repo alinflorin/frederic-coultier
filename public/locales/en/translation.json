@@ -74,7 +74,10 @@
       "invalid": "Not a valid file name",
       "exists": "A file with this name exists"
     },
-    "files": "source"
+    "files": "source",
+    "assets": "Imported meshes",
+    "assetsHint": "Use in {{file}}",
+    "assetsUnsupported": "This file cannot use meshes (OpenSCAD and Manifold files can)"
   },
   "chat": {
     "title": "Chat",
@@ -177,7 +180,9 @@
     "layoutFailed": "Could not build the print layout: {{error}}",
     "axes": "Axes with scale (X, Y on the floor, Z upright)",
     "section": "Cross-section",
-    "sectionFlip": "Flip"
+    "sectionFlip": "Flip",
+    "partColors": "Parts in their own colours",
+    "solo": "Only the open file's part"
   },
   "settings": {
     "title": "Project settings",
@@ -266,7 +271,8 @@
     "source": {
       "auto": "auto",
       "manual": "manual"
-    }
+    },
+    "partColors": "Colour each part"
   },
   "metal": {
     "silver925": "Silver 925",

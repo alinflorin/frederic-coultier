@@ -1690,6 +1690,7 @@ dependencies = [
  "monstertruck-solid",
  "openrscad-eval",
  "openrscad-geom",
+ "openrscad-ir",
  "openrscad-syntax",
  "regex",
  "rmcp",
