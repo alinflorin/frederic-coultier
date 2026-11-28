@@ -7,6 +7,7 @@
 //! | `.manifold.js`  | JavaScript (QuickJS) over the native Manifold mesh kernel     |
 //! | `.occt.js`      | JavaScript (QuickJS) over OpenCASCADE, a B-rep kernel         |
 //! | `.truck.js`     | JavaScript (QuickJS) over monstertruck, a B-rep kernel in Rust |
+//! | `.brepkit.js`   | JavaScript (QuickJS) over brepkit, a B-rep kernel in Rust (AGPL, feature `brepkit`) |
 
 use openrscad_geom::Mesh;
 use serde::{Deserialize, Serialize};
