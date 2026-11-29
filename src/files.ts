@@ -2,39 +2,48 @@ import type { SourceFile } from "./types";
 
 /** The engines that turn a source file into geometry, told apart by the ending of the file name. */
 export interface SourceEngine {
-  id: "scad" | "manifold" | "occt" | "truck" | "brepkit";
+  id: "scad" | "manifold" | "occt" | "truck" | "brepkit" | "freecad" | "blender" | "rhino";
   /** File name ending, with the dot. */
   ext: string;
   label: string;
-  /** What a new file of this kind starts with. */
-  starter: string;
 }
 
 export const ENGINES: SourceEngine[] = [
-  { id: "scad", ext: ".scad", label: "OpenSCAD", starter: "// New OpenSCAD file\n$fn = 64;\n" },
+  { id: "scad", ext: ".scad", label: "OpenSCAD" },
   {
     id: "manifold",
     ext: ".manifold.js",
-    label: "Manifold (JavaScript)",
-    starter: "// Manifold: the manifold-3d API. Return a Manifold or an array of them.\nreturn Manifold.cube([10, 10, 10], true);\n",
+    label: "Manifold (JavaScript)"
   },
   {
     id: "occt",
     ext: ".occt.js",
-    label: "OpenCASCADE (JavaScript)",
-    starter: "// OpenCASCADE B-rep: Shape and Wire. Return a Shape or an array of them.\nreturn Shape.box([10, 10, 10], true).fillet(1);\n",
+    label: "OpenCASCADE (JavaScript)"
   },
   {
     id: "truck",
     ext: ".truck.js",
-    label: "monstertruck (JavaScript)",
-    starter: "// monstertruck, a B-rep kernel in pure Rust: Solid and Profile. Return a Solid or an array of them.\nreturn Solid.box([10, 10, 10], true);\n",
+    label: "monstertruck (JavaScript)"
   },
   {
     id: "brepkit",
     ext: ".brepkit.js",
-    label: "brepkit (JavaScript)",
-    starter: "// brepkit B-rep: Solid and Profile. Return a Solid or an array of them.\nreturn Solid.box([10, 10, 10]);\n",
+    label: "brepkit (JavaScript)"
+  },
+  {
+    id: "freecad",
+    ext: ".freecad.py",
+    label: "FreeCAD (Python)"
+  },
+  {
+    id: "blender",
+    ext: ".blender.py",
+    label: "Blender (Python)"
+  },
+  {
+    id: "rhino",
+    ext: ".rhino.py",
+    label: "Rhino (Python)"
   },
 ];
 
@@ -43,9 +52,10 @@ export function engineOf(name: string): SourceEngine | undefined {
   return ENGINES.filter((e) => lower.endsWith(e.ext) && lower.length > e.ext.length).sort((a, b) => b.ext.length - a.ext.length)[0];
 }
 
-/** The editor language of a file: `scad`, `js` or plain text. */
+/** The editor language of a file: `scad`, `js` or plain text (the Python engines have no parameter panel). */
 export function languageOf(name: string): "scad" | "js" | "text" {
   const e = engineOf(name);
+  if (e && e.ext.endsWith(".py")) return "text";
   if (e) return e.id === "scad" ? "scad" : "js";
   return /\.(c|m)?js$/i.test(name) ? "js" : "text";
 }

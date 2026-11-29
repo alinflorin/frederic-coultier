@@ -655,7 +655,7 @@ function App() {
   const addFile = (engine: SourceEngine) => {
     if (!project) return;
     const name = uniqueName(project.files, `part${engine.ext}`);
-    edit((p) => ({ ...p, files: [...p.files, { name, text: engine.starter }] }));
+    edit((p) => ({ ...p, files: [...p.files, { name, text: "" }] }));
     setActiveFile(name);
   };
   const renameFile = (from: string, to: string) => {

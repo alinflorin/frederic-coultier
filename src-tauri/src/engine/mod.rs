@@ -8,6 +8,9 @@
 //! | `.occt.js`      | JavaScript (QuickJS) over OpenCASCADE, a B-rep kernel         |
 //! | `.truck.js`     | JavaScript (QuickJS) over monstertruck, a B-rep kernel in Rust |
 //! | `.brepkit.js`   | JavaScript (QuickJS) over brepkit, a B-rep kernel in Rust (AGPL, feature `brepkit`) |
+//! | `.freecad.py`   | Python run by FreeCAD (`FreeCADCmd`), found on the machine (see `external`)  |
+//! | `.blender.py`   | Python run by Blender in the background                      |
+//! | `.rhino.py`     | Python run by Rhino (Windows, macOS)                          |
 
 use openrscad_geom::Mesh;
 use serde::{Deserialize, Serialize};
@@ -16,6 +19,7 @@ use crate::render::{Diagnostic, RenderFailure};
 
 #[cfg(feature = "brepkit")]
 pub mod brepkit;
+pub mod external;
 pub mod js;
 pub mod manifold;
 pub mod occt;
@@ -54,6 +58,9 @@ fn engines() -> &'static [&'static dyn Engine] {
         &manifold::ManifoldJs,
         &occt::OcctJs,
         &truck::TruckJs,
+        &external::FREECAD,
+        &external::BLENDER,
+        &external::RHINO,
         #[cfg(feature = "brepkit")]
         &brepkit::BrepkitJs,
     ]

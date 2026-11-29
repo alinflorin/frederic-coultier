@@ -270,7 +270,7 @@ const OPS: Record<string, Handler> = {
     const problem = nameProblem(p.files, name);
     if (problem === "exists") throw new Error(`a file named ${name} exists already`);
     if (problem) throw new Error(`${JSON.stringify(name)} is not a usable file name`);
-    const text = typeof a.text === "string" ? a.text : (engineOf(name)?.starter ?? "");
+    const text = typeof a.text === "string" ? a.text : "";
     api.edit((q) => ({ ...q, files: [...q.files, { name, text }] }));
     return { name, engine: engineOf(name)?.label ?? null, rev: api.rev() };
   },
