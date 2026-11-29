@@ -6,14 +6,14 @@ import { getPref, setPref } from "../prefs";
 import { Icon } from "./Icon";
 
 /** Sliders for the numeric parameters at the top of the source. Dragging rewrites the number in place. */
-export function ParamsPanel({ source, onChange }: { source: string; onChange: (source: string) => void }) {
+export function ParamsPanel({ source, py, onChange }: { source: string; py?: boolean; onChange: (source: string) => void }) {
   const { t } = useTranslation();
   // A guessed range (no hint in the source) is worked out from the value, so it would grow with the
   // value on every drag. Fix it the first time it is seen and only widen it to hold the value.
   const guessed = useRef(new Map<string, { min: number; max: number }>());
   const params = useMemo(
     () =>
-      parseParams(source).map((p) => {
+      parseParams(source, py).map((p) => {
         if (p.kind !== "number" || p.hinted) return p;
         const v = p.value as number;
         const kept = guessed.current.get(p.name) ?? { min: p.min, max: p.max };
@@ -21,7 +21,7 @@ export function ParamsPanel({ source, onChange }: { source: string; onChange: (s
         guessed.current.set(p.name, range);
         return { ...p, ...range };
       }),
-    [source],
+    [source, py],
   );
   // The value each parameter had when it first showed up, so it can be put back with one click.
   const initial = useRef(new Map<string, number | boolean>());

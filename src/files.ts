@@ -52,10 +52,10 @@ export function engineOf(name: string): SourceEngine | undefined {
   return ENGINES.filter((e) => lower.endsWith(e.ext) && lower.length > e.ext.length).sort((a, b) => b.ext.length - a.ext.length)[0];
 }
 
-/** The editor language of a file: `scad`, `js` or plain text (the Python engines have no parameter panel). */
-export function languageOf(name: string): "scad" | "js" | "text" {
+/** The editor language of a file: `scad`, `js`, `py` or plain text. */
+export function languageOf(name: string): "scad" | "js" | "py" | "text" {
   const e = engineOf(name);
-  if (e && e.ext.endsWith(".py")) return "text";
+  if (e && e.ext.endsWith(".py")) return "py";
   if (e) return e.id === "scad" ? "scad" : "js";
   return /\.(c|m)?js$/i.test(name) ? "js" : "text";
 }

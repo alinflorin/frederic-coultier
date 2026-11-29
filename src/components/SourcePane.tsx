@@ -312,7 +312,7 @@ export function SourcePane({
           </ActionIcon>
         </Tooltip>
       </Group>
-      {params && <ParamsPanel source={source} onChange={(text) => onChange(active, text)} />}
+      {params && <ParamsPanel source={source} py={file ? languageOf(file.name) === "py" : false} onChange={(text) => onChange(active, text)} />}
       <Box ref={host} style={{ flex: 1, minHeight: 160, overflow: "hidden" }} />
     </Stack>
   );
