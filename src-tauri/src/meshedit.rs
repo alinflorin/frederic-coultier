@@ -778,7 +778,7 @@ mod tests {
         // no cracks: no vertex sits in the middle of someone else's edge, so the open boundary
         // is still only the outline of the plate (4 × 2 edges, now possibly split once or twice)
         let open = e.values().filter(|&&n| n == 1).count();
-        assert!(open >= 8 && open <= 24, "{open}");
+        assert!((8..=24).contains(&open), "{open}");
     }
 
     #[test]

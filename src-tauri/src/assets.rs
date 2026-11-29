@@ -326,8 +326,8 @@ mod tests {
             "difference(){ import(\"part.stl\"); translate([-1,-1,5]) cube(20); }".into(),
         )
         .unwrap();
-        assert!(whole.mesh.tris.len() > 0);
-        assert!(cut.mesh.tris.len() > 0);
+        assert!(!whole.mesh.tris.is_empty());
+        assert!(!cut.mesh.tris.is_empty());
         assert_ne!(whole.mesh.tris.len(), cut.mesh.tris.len());
         replace_all([]);
     }

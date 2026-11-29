@@ -98,7 +98,7 @@ impl Arena {
     fn mesh(&self, id: i32) -> Result<Mesh, String> {
         let m = tessellate_solid(&self.topo, self.solid(id)?, self.deflection).map_err(|e| format!("could not mesh the solid: {e}"))?;
         let points: Vec<[f64; 3]> = m.positions.iter().map(|p| [p.x(), p.y(), p.z()]).collect();
-        let tris: Vec<[usize; 3]> = m.indices.chunks_exact(3).map(|t| [t[0] as usize, t[1] as usize, t[2] as usize]).collect();
+        let tris: Vec<[usize; 3]> = m.indices.as_chunks::<3>().0.iter().map(|t| [t[0] as usize, t[1] as usize, t[2] as usize]).collect();
         Ok(welded(&points, &tris))
     }
 }
@@ -140,7 +140,7 @@ fn install<'js>(ctx: &Ctx<'js>, root: &Rc<RefCell<Arena>>) -> rquickjs::Result<(
     make!("k_torus", |c, a, r1: f64, r2: f64| make_torus(&mut a.topo, r1, r2, SEGMENTS).map_err(|e| e.to_string()));
 
     make_face!("kp_polygon", |c, a, pts: Vec<f64>| {
-        let pts: Vec<Point3> = pts.chunks_exact(3).map(|p| Point3::new(p[0], p[1], p[2])).collect();
+        let pts: Vec<Point3> = pts.as_chunks::<3>().0.iter().map(|p| Point3::new(p[0], p[1], p[2])).collect();
         make_planar_face(&mut a.topo, &pts, TOLERANCE).map_err(|e| format!("profile: {e}"))
     });
     make_face!("kp_circle", |c, a, r: f64| make_circle_face(&mut a.topo, r, SEGMENTS, TOLERANCE).map_err(|e| format!("profile: {e}")));

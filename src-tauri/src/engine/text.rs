@@ -95,6 +95,7 @@ fn inside(p: [f64; 2], poly: &[[f64; 2]]) -> bool {
 
 /// Outlines sorted into solids: each `(outer, holes)` is one piece of ink (a letter, or a part of one).
 /// A contour inside an even number of others is an outer; one inside an odd number is a hole of the smallest contour around it.
+#[allow(clippy::type_complexity, clippy::needless_range_loop)]
 pub fn pieces(contours: Vec<Vec<[f64; 2]>>) -> Vec<(Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>)> {
     let areas: Vec<f64> = contours.iter().map(|c| area(c).abs()).collect();
     // the containers of each contour, by index
@@ -103,7 +104,7 @@ pub fn pieces(contours: Vec<Vec<[f64; 2]>>) -> Vec<(Vec<[f64; 2]>, Vec<Vec<[f64;
         .collect();
     let mut out: Vec<(usize, Vec<usize>)> = Vec::new();
     for i in 0..contours.len() {
-        if around[i].len() % 2 == 0 {
+        if around[i].len().is_multiple_of(2) {
             out.push((i, Vec::new()));
         }
     }

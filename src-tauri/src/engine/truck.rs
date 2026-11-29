@@ -101,7 +101,7 @@ fn p3(x: f64, y: f64, z: f64) -> Point3 {
 }
 
 fn points3(flat: &[f64]) -> Vec<Point3> {
-    flat.chunks_exact(3).map(|p| p3(p[0], p[1], p[2])).collect()
+    flat.as_chunks::<3>().0.iter().map(|p| p3(p[0], p[1], p[2])).collect()
 }
 
 /// A closed planar wire as a solid, pushed along `dir`.

@@ -107,7 +107,7 @@ fn from_mesh(mesh: &Mesh) -> Result<Manifold, String> {
 }
 
 fn points2(flat: &[f64]) -> Vec<[f64; 2]> {
-    flat.chunks_exact(2).map(|p| [p[0], p[1]]).collect()
+    flat.as_chunks::<2>().0.iter().map(|p| [p[0], p[1]]).collect()
 }
 
 macro_rules! native {
@@ -226,7 +226,7 @@ fn install<'js>(ctx: &Ctx<'js>, root: &Rc<RefCell<Arena>>) -> rquickjs::Result<(
         });
         let arena = root.clone();
         native!(ctx, "m_hull_points", move |pts: Vec<f64>| -> i32 {
-            let pts: Vec<[f64; 3]> = pts.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+            let pts: Vec<[f64; 3]> = pts.as_chunks::<3>().0.iter().map(|p| [p[0], p[1], p[2]]).collect();
             arena.borrow_mut().add(Manifold::hull_pts(&pts))
         });
         let arena = root.clone();

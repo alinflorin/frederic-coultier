@@ -2516,6 +2516,7 @@ mod tests {
 
 
     #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
     async fn mesh_commands_edit_the_stored_file_and_can_be_undone() {
         let _turn = crate::assets::TEST_TURN.lock().unwrap_or_else(|p| p.into_inner());
         let mut plate = openrscad_geom::Mesh::new();

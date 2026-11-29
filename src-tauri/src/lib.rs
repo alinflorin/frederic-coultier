@@ -1,3 +1,6 @@
+// the engine macros wrap each body in a closure so `?` can return early
+#![allow(clippy::redundant_closure_call)]
+
 mod agent;
 mod assets;
 mod bvh;

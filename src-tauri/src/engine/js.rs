@@ -113,12 +113,11 @@ pub fn run<T>(
             .map_err(|e| fail(&ctx, e))?;
         finish(&ctx, value).map_err(|m| {
             let mut f = RenderFailure::new(m);
-            if let Some(exc) = ctx.catch().as_exception() {
-                if let Some((l, c)) = exc.stack().as_deref().and_then(script_position) {
+            if let Some(exc) = ctx.catch().as_exception()
+                && let Some((l, c)) = exc.stack().as_deref().and_then(script_position) {
                     f.line = Some(l);
                     f.column = c;
                 }
-            }
             f
         })
     });

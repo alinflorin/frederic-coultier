@@ -85,7 +85,7 @@ impl Arena {
         }
         let m = Solid::mesh(solids.iter(), self.tess).map_err(|e| format!("could not mesh the shape: {e}"))?;
         let points: Vec<[f64; 3]> = m.vertices.iter().map(|v| [v.x, v.y, v.z]).collect();
-        let tris: Vec<[usize; 3]> = m.indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+        let tris: Vec<[usize; 3]> = m.indices.as_chunks::<3>().0.iter().map(|t| [t[0], t[1], t[2]]).collect();
         Ok(welded(&points, &tris))
     }
 }
@@ -95,7 +95,7 @@ fn v3(a: f64, b: f64, c: f64) -> DVec3 {
 }
 
 fn points3(flat: &[f64]) -> Vec<DVec3> {
-    flat.chunks_exact(3).map(|p| v3(p[0], p[1], p[2])).collect()
+    flat.as_chunks::<3>().0.iter().map(|p| v3(p[0], p[1], p[2])).collect()
 }
 
 /// `Solid` results of a boolean over the solids of two shapes: `op` 0 union, 1 difference, 2 intersection.
