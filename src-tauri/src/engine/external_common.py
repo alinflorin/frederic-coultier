@@ -21,7 +21,7 @@ def _stl(triangles):
 
 
 def _finish(triangles, failure=None):
-    with open(_ECHO, "w") as f:
+    with open(_ECHO, "w", encoding="utf-8") as f:
         f.write("\n".join(_echoes))
     if failure is not None:
         line = ""
@@ -32,14 +32,16 @@ def _finish(triangles, failure=None):
             tb = tb.tb_next
         if isinstance(failure, SyntaxError) and failure.filename == "script" and failure.lineno:
             line = str(failure.lineno)
-        with open(_ERR, "w") as f:
+        with open(_ERR, "w", encoding="utf-8") as f:
             f.write(line + "\n" + type(failure).__name__ + ": " + str(failure))
+        open(_OUT + ".done", "w").close()
         return
     with open(_OUT, "wb") as f:
         f.write(_stl(triangles))
+    open(_OUT + ".done", "w").close()
 
 
 def _run(scope):
-    with open(_SRC) as f:
+    with open(_SRC, encoding="utf-8") as f:
         source = f.read()
     exec(compile(source, "script", "exec"), scope)

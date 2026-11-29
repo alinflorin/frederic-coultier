@@ -37,8 +37,9 @@ try:
 except BaseException as e:
     _failure = e
 _finish(_triangles, _failure)
-try:
-    sc.doc.Modified = False
-    Rhino.RhinoApp.Exit()
-except Exception:
-    pass
+if not globals().get("_KEEP"):  # started for this one script (not by the watcher): close Rhino
+    try:
+        sc.doc.Modified = False
+        Rhino.RhinoApp.Exit()
+    except Exception:
+        pass

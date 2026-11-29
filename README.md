@@ -13,11 +13,11 @@ files are joined (union) into the one model that is previewed, checked and expor
 | `.brepkit.js`   | brepkit (pure Rust, **AGPL-3.0**) | JavaScript: `Solid` and `Profile` |
 | `.freecad.py`   | FreeCAD (`FreeCADCmd`), **installed separately** | Python: `App`, `Part`, `doc`; set `result` to a shape or a list |
 | `.blender.py`   | Blender, **installed separately** | Python: `bpy` in an empty scene; every visible object is the model |
-| `.rhino.py`     | Rhino 7/8, **installed separately** (Windows, macOS; untested) | Python: `rs`, `Rhino`, `sc`; every visible object is the model |
+| `.rhino.py`     | Rhino 8/9, **installed separately** (Windows, macOS; on Linux Rhino for Windows under Wine) | Python: `rs`, `Rhino`, `sc`; every visible object is the model |
 
 The Python engines shell out: the program is found by itself (the `FREECADCMD`, `BLENDER` or `RHINO` environment variable, then the `PATH`, then the usual
 install folders of Windows, macOS and Linux), run in the background on the script, and its result is read back as a mesh. Each render starts the
-program, so they are slower than the built-in engines; `print` shows as echo output and a Python error names its line.
+program (Rhino is started once and kept open while the app runs, its window included), so they are slower than the built-in engines; `print` shows as echo output and a Python error names its line.
 
 A script is a function body that `return`s a solid or an array of solids; `console.log` appears as echo output and an error
 names its file and line. `.fc` files store each file as `src/NAME` (format version 2; version 1 files still open).

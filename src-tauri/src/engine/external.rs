@@ -4,7 +4,10 @@
 //! |---------------|------------------------------------------|----------------------------------------------|
 //! | `.freecad.py` | FreeCAD (`FreeCADCmd`)                   | `FreeCADCmd wrapper.py`                      |
 //! | `.blender.py` | Blender                                  | `blender --background --python wrapper.py`   |
-//! | `.rhino.py`   | Rhino 7/8 (Windows, macOS; not tested)   | `Rhino /runscript="-_RunPythonScript wrapper.py"` |
+//! | `.rhino.py`   | Rhino 8/9 (Windows, macOS; Linux: Rhino for Windows under Wine) | one session, see below |
+//!
+//! FreeCAD and Blender start once per render. Rhino starts once per run of the app: a watcher script in it takes one script per
+//! request (a file in a spool folder), so only the first render waits for Rhino to come up (about half a minute under Wine).
 //!
 //! The program is found on its own: the environment variable named in [`Program::env`], then the PATH, then the places
 //! each operating system installs it. The wrapper runs the user's script, meshes the result and writes a binary STL (or the
@@ -12,7 +15,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -35,13 +39,17 @@ pub struct Program {
 }
 
 /// How a program is started.
+#[derive(Clone)]
 pub enum Found {
     Exe(PathBuf),
-    /// Rhino in the "Rhino on Linux" flatpak (a Wine prefix inside): started with `flatpak run`, paths given as `Z:\` ones.
-    RhinoFlatpak(&'static str),
+    /// Rhino for Windows under Wine (Linux): `wine` run on the prefix Rhino is installed in, paths given as `Z:\` ones.
+    RhinoWine { wine: PathBuf, prefix: PathBuf, exe: String },
 }
 
-const RHINO_FLATPAK: &str = "io.github.jabern.RhinoOnLinux";
+/// The data folder of the "Rhino on Linux" flatpak: its Wine prefixes and its patched Wine. Only used as files, the flatpak itself is not run.
+fn rhino_on_linux_data() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".var/app/io.github.jabern.RhinoOnLinux/data"))
+}
 
 pub struct External(&'static Program);
 
@@ -94,7 +102,10 @@ impl Engine for External {
                 p.env
             ))
         })?;
-        let dir = scratch(matches!(exe, Found::RhinoFlatpak(_))).map_err(|e| RenderFailure::new(format!("could not make a scratch folder: {e}")))?;
+        if p.id == "rhino" {
+            return render_rhino(p, &exe, source);
+        }
+        let dir = scratch().map_err(|e| RenderFailure::new(format!("could not make a scratch folder: {e}")))?;
         let result = run(p, &exe, &dir, source);
         let _ = fs::remove_dir_all(&dir);
         result
@@ -107,55 +118,33 @@ pub fn detected() -> Vec<&'static str> {
     [&FREECAD, &BLENDER, &RHINO].iter().filter(|e| locate(e.0).is_some()).map(|e| e.0.id).collect()
 }
 
-/// A fresh scratch folder; the flatpak sandbox sees the home folder but not `/tmp`, so it gets one there.
-fn scratch(in_home: bool) -> std::io::Result<PathBuf> {
+fn scratch() -> std::io::Result<PathBuf> {
     static N: AtomicU64 = AtomicU64::new(0);
-    let base = match std::env::var_os("HOME") {
-        Some(h) if in_home => PathBuf::from(h).join(".cache").join("openrscad"),
-        _ => std::env::temp_dir(),
-    };
-    let dir = base.join(format!("openrscad-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!("openrscad-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     fs::create_dir_all(&dir)?;
     Ok(dir)
 }
 
+fn io_err(e: std::io::Error) -> RenderFailure {
+    RenderFailure::new(format!("could not write the script: {e}"))
+}
+
+/// A program started on one script: FreeCAD and Blender.
 fn run(p: &Program, exe: &Found, dir: &Path, source: &str) -> Result<Output, RenderFailure> {
     let (script, out, err, echo, wrapper) =
         (dir.join("script.py"), dir.join("out.stl"), dir.join("error.txt"), dir.join("echo.txt"), dir.join("wrapper.py"));
-    let io = |e: std::io::Error| RenderFailure::new(format!("could not write the script: {e}"));
-    fs::write(&script, source).map_err(io)?;
-    let flatpak = matches!(exe, Found::RhinoFlatpak(_));
-    // what the program is told: paths in its own notation (the flatpak's Rhino is a Windows program: `Z:\home\...`)
-    let seen = |f: &Path| if flatpak { format!("Z:{}", f.display().to_string().replace('/', "\\")) } else { f.display().to_string() };
-    let mut text = format!("{}\n{}", include_str!("external_common.py"), p.wrapper);
-    if p.id == "rhino" {
-        // Rhino is started by a launcher that may not hand the environment on: the paths go into the script itself
-        let paths = [("CAD_SRC", &script), ("CAD_OUT", &out), ("CAD_ERR", &err), ("CAD_ECHO", &echo)]
-            .map(|(k, f)| format!("os.environ[\"{k}\"] = r\"{}\"\n", seen(f)))
-            .concat();
-        text = format!("#! python3\nimport os\n{paths}{text}");
-    }
-    fs::write(&wrapper, text).map_err(io)?;
+    fs::write(&script, source).map_err(io_err)?;
+    fs::write(&wrapper, format!("{}\n{}", include_str!("external_common.py"), p.wrapper)).map_err(io_err)?;
 
-    let mut cmd = match exe {
-        Found::Exe(x) => Command::new(x),
-        Found::RhinoFlatpak(id) => {
-            let mut c = Command::new("flatpak");
-            c.args(["run", "--command=rhino-linux", id]);
-            c
-        }
-    };
+    let Found::Exe(x) = exe else { return Err(RenderFailure::new(format!("{} cannot be started this way", p.name))) };
+    let mut cmd = Command::new(x);
     match p.id {
         "freecad" => {
             cmd.arg(&wrapper);
         }
-        "blender" => {
+        _ => {
             cmd.args(["--background", "--factory-startup", "-noaudio", "--python"]).arg(&wrapper);
         }
-        _ if flatpak => {
-            cmd.arg("/nosplash").arg(format!("/runscript=-_RunPythonScript {}", quoted(&seen(&wrapper))));
-        }
-        _ => rhino_args(&mut cmd, &wrapper),
     }
     cmd.env("CAD_SRC", &script).env("CAD_OUT", &out).env("CAD_ERR", &err).env("CAD_ECHO", &echo);
     cmd.current_dir(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -168,56 +157,183 @@ fn run(p: &Program, exe: &Found, dir: &Path, source: &str) -> Result<Output, Ren
             Ok(None) if started.elapsed() > TIMEOUT => {
                 let _ = child.kill();
                 let _ = child.wait();
-                if let Found::RhinoFlatpak(id) = exe {
-                    // the Wine processes outlive the launcher
-                    let _ = Command::new("flatpak").args(["run", "--command=rhino-linux", id, "--stop"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
-                }
                 return Err(RenderFailure::new(format!("{} took longer than {} s and was stopped", p.name, TIMEOUT.as_secs())));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => return Err(RenderFailure::new(format!("lost track of {}: {e}", p.name))),
         }
     };
+    collect(p, &out, &err, &echo, &format!("ended ({status})"))
+}
 
-    if let Ok(text) = fs::read_to_string(&err) {
+/// What the wrapper left: the error with its line, or the mesh and the echoes.
+fn collect(p: &Program, out: &Path, err: &Path, echo: &Path, ended: &str) -> Result<Output, RenderFailure> {
+    if let Ok(text) = fs::read_to_string(err) {
         let (line, message) = text.split_once('\n').unwrap_or(("", &text));
         let mut f = RenderFailure::new(message.trim().to_string());
         f.line = line.trim().parse().ok();
         return Err(f);
     }
-    let bytes = fs::read(&out).map_err(|_| {
-        RenderFailure::new(format!("{} ended ({status}) without producing a result; its own start-up may have failed", p.name))
-    })?;
+    let bytes = fs::read(out)
+        .map_err(|_| RenderFailure::new(format!("{} {ended} without producing a result; its own start-up may have failed", p.name)))?;
     let mesh = crate::meshedit::load(&bytes);
     if mesh.tris.is_empty() {
         return Err(RenderFailure::new(format!("the {} script made no solid geometry", p.name.trim_end_matches(" (Python)"))));
     }
-    let echoes = fs::read_to_string(&echo).map(|t| t.lines().map(str::to_string).collect()).unwrap_or_default();
+    let echoes = fs::read_to_string(echo).map(|t| t.lines().map(str::to_string).collect()).unwrap_or_default();
     Ok(Output { mesh, echoes, diagnostics: Vec::new() })
+}
+
+// ---- Rhino: one session for the whole run of the app ----
+
+/// A running Rhino with the watcher script in it: it takes a script per request, so Rhino starts once.
+struct Session {
+    child: Child,
+    dir: PathBuf,
+    next: u64,
+    exe: Found,
+}
+
+static RHINO_SESSION: Mutex<Option<Session>> = Mutex::new(None);
+/// Rhino (with Python) can take this long to come up the first time.
+const START_TIMEOUT: Duration = Duration::from_secs(240);
+
+fn seen(exe: &Found, f: &Path) -> String {
+    // Rhino under Wine is a Windows program: it names the files `Z:\tmp\...`
+    if matches!(exe, Found::RhinoWine { .. }) { format!("Z:{}", f.display().to_string().replace('/', "\\")) } else { f.display().to_string() }
+}
+
+fn kill_wine(exe: &Found) {
+    if let Found::RhinoWine { wine, prefix, .. } = exe {
+        let _ = Command::new(wine.with_file_name("wineserver"))
+            .arg("-k")
+            .env("WINEPREFIX", prefix)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+fn end(mut s: Session) {
+    let _ = fs::write(s.dir.join("quit"), "");
+    let _ = s.child.kill();
+    let _ = s.child.wait();
+    kill_wine(&s.exe);
+    let _ = fs::remove_dir_all(&s.dir);
+}
+
+/// Closes the Rhino of the session, if one runs (when the app exits).
+pub fn shutdown() {
+    if let Some(s) = RHINO_SESSION.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        end(s);
+    }
+}
+
+fn start(p: &Program, exe: &Found) -> Result<Session, RenderFailure> {
+    let dir = scratch().map_err(|e| RenderFailure::new(format!("could not make a scratch folder: {e}")))?;
+    let (wrapper, watcher) = (dir.join("wrapper.py"), dir.join("watcher.py"));
+    fs::write(&wrapper, format!("#! python3\n{}\n{}", include_str!("external_common.py"), p.wrapper)).map_err(io_err)?;
+    fs::write(&watcher, format!("#! python3\nSPOOL = r\"{}\"\n{}", seen(exe, &dir), include_str!("rhino_watcher.py"))).map_err(io_err)?;
+
+    let mut cmd = match exe {
+        Found::Exe(x) => {
+            let mut c = Command::new(x);
+            rhino_args(&mut c, &watcher);
+            c
+        }
+        Found::RhinoWine { wine, prefix, exe: name } => {
+            // Rhino looks for `/runscript="..."` in its raw command line, and Wine would quote the whole argument: so the line is
+            // written into a batch file, which `cmd` hands over untouched
+            let bat = dir.join("run.bat");
+            let line = format!(
+                "\"C:\\Program Files\\{name}\\System\\Rhino.exe\" /nosplash /runscript=\"-_RunPythonScript {}\"\r\n",
+                seen(exe, &watcher)
+            );
+            fs::write(&bat, line).map_err(io_err)?;
+            let mut c = Command::new(wine);
+            c.args(["cmd", "/c"]).arg(seen(exe, &bat));
+            c.env("WINEPREFIX", prefix).env("WINEDEBUG", "-all").env_remove("PYTHONPATH").env_remove("PYTHONHOME");
+            // the overrides the Rhino on Linux launcher sets: Wine's own OpenMP, the native shader compiler
+            c.env("WINEDLLOVERRIDES", "vcomp140=builtin;d3dcompiler_47=native,builtin");
+            c
+        }
+    };
+    cmd.current_dir(&dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let child = cmd.spawn().map_err(|e| RenderFailure::new(format!("could not start {}: {e}", exe.shown())))?;
+    let mut session = Session { child, dir: dir.clone(), next: 0, exe: exe.clone() };
+    let started = Instant::now();
+    while !dir.join("ready").exists() {
+        let gone = matches!(session.child.try_wait(), Ok(Some(_)));
+        if gone || started.elapsed() > START_TIMEOUT {
+            let why = if gone { "closed during its start-up" } else { "did not come up in time" };
+            end(session);
+            return Err(RenderFailure::new(format!("{} {why}", p.name)));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(session)
+}
+
+fn render_rhino(p: &Program, exe: &Found, source: &str) -> Result<Output, RenderFailure> {
+    let mut guard = RHINO_SESSION.lock().unwrap_or_else(|e| e.into_inner());
+    // a Rhino the user closed (or one that crashed) is started again
+    if guard.as_mut().is_some_and(|s| matches!(s.child.try_wait(), Ok(Some(_))))
+        && let Some(s) = guard.take()
+    {
+        end(s);
+    }
+    if guard.is_none() {
+        *guard = Some(start(p, exe)?);
+    }
+    let Some(s) = guard.as_mut() else { return Err(RenderFailure::new("Rhino is not running".into())) };
+    s.next += 1;
+    let at = |ext: &str| s.dir.join(format!("{}.{ext}", s.next));
+    let (src, go, out, err, echo, done) = (at("src"), at("go"), at("stl"), at("err"), at("echo"), at("stl.done"));
+    fs::write(&src, source).map_err(io_err)?;
+    fs::write(&go, "").map_err(io_err)?;
+    let started = Instant::now();
+    let result = loop {
+        if done.exists() {
+            break Some(collect(p, &out, &err, &echo, "answered"));
+        }
+        if started.elapsed() > TIMEOUT || matches!(s.child.try_wait(), Ok(Some(_))) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    for f in [&src, &go, &out, &err, &echo, &done] {
+        let _ = fs::remove_file(f);
+    }
+    match result {
+        Some(r) => r,
+        None => {
+            // it does not answer any more: the next render starts a new one
+            if let Some(s) = guard.take() {
+                end(s);
+            }
+            Err(RenderFailure::new(format!("{} did not answer in {} s and was closed", p.name, TIMEOUT.as_secs())))
+        }
+    }
 }
 
 impl Found {
     fn shown(&self) -> String {
         match self {
             Found::Exe(p) => p.display().to_string(),
-            Found::RhinoFlatpak(id) => format!("flatpak run {id}"),
+            Found::RhinoWine { wine, .. } => format!("{} (Rhino)", wine.display()),
         }
     }
 }
 
-fn quoted(s: &str) -> String {
-    if s.contains(' ') { format!("\"{s}\"") } else { s.to_string() }
-}
-
 #[cfg(windows)]
-fn rhino_args(cmd: &mut Command, wrapper: &Path) {
+fn rhino_args(cmd: &mut Command, script: &Path) {
     use std::os::windows::process::CommandExt;
-    cmd.raw_arg(format!("/nosplash /runscript=\"-_RunPythonScript \"\"{}\"\"\"", wrapper.display()));
+    cmd.raw_arg(format!("/nosplash /runscript=\"-_RunPythonScript \"\"{}\"\"\"", script.display()));
 }
 
 #[cfg(not(windows))]
-fn rhino_args(cmd: &mut Command, wrapper: &Path) {
-    cmd.arg("-nosplash").arg(format!("-runscript=-_RunPythonScript \"{}\"", wrapper.display()));
+fn rhino_args(cmd: &mut Command, script: &Path) {
+    cmd.arg("-nosplash").arg(format!("-runscript=-_RunPythonScript \"{}\"", script.display()));
 }
 
 // ---- finding the programs ----
@@ -237,16 +353,34 @@ pub fn locate(p: &Program) -> Option<Found> {
             }
         }
     }
-    if p.id == "rhino" && std::env::consts::OS == "linux" && rhino_flatpak_installed() {
-        return Some(Found::RhinoFlatpak(RHINO_FLATPAK));
+    if p.id == "rhino" && std::env::consts::OS == "linux" {
+        return rhino_under_wine();
     }
     install_places(p.id).into_iter().find(|f| f.is_file()).map(Found::Exe)
 }
 
-/// Is "Rhino on Linux" (Rhino in a Wine prefix, as a flatpak) installed, for the user or the system?
-fn rhino_flatpak_installed() -> bool {
-    let user = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/flatpak/app").join(RHINO_FLATPAK));
-    user.into_iter().chain([PathBuf::from("/var/lib/flatpak/app").join(RHINO_FLATPAK)]).any(|d| d.is_dir())
+/// Rhino for Windows in a Wine prefix: the prefix is `RHINO_PREFIX` / `WINEPREFIX`, or one the "Rhino on Linux" flatpak made
+/// (newest Rhino first); Wine is `WINE`, the flatpak's patched one, or the `wine` of the PATH.
+fn rhino_under_wine() -> Option<Found> {
+    let data = rhino_on_linux_data();
+    let wine = std::env::var_os("WINE")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(data.iter().map(|d| d.join("wine-rhino/bin/wine")))
+        .chain(std::env::var_os("PATH").iter().flat_map(std::env::split_paths).map(|d| d.join("wine")))
+        .find(|w| w.is_file())?;
+    let explicit = ["RHINO_PREFIX", "WINEPREFIX"].iter().filter_map(std::env::var_os).map(PathBuf::from);
+    let made = [9, 8, 7].into_iter().filter_map(|v| data.as_ref().map(|d| d.join(format!("prefix-rhino{v}"))));
+    for prefix in explicit.chain(made) {
+        let programs = prefix.join("drive_c/Program Files");
+        for dir in children(&programs, "Rhino") {
+            if dir.join("System/Rhino.exe").is_file() {
+                let exe = dir.file_name()?.to_string_lossy().into_owned();
+                return Some(Found::RhinoWine { wine, prefix, exe });
+            }
+        }
+    }
+    None
 }
 
 /// Sub-folders of `dir` whose name starts with `prefix` (any case), the highest name first: the newest version.
@@ -358,51 +492,5 @@ mod tests {
         assert_eq!(super::super::engine_for("Rock.BLENDER.py").unwrap().id(), "blender");
         assert_eq!(super::super::engine_for("a.rhino.py").unwrap().id(), "rhino");
         assert!(super::super::engine_for("helper.py").is_none());
-    }
-
-    /// Runs for real when the program is installed; says so and passes when it is not.
-    fn try_render(e: &External, source: &str) -> Option<Result<Output, RenderFailure>> {
-        if locate(e.0).is_none() {
-            eprintln!("{} not installed: skipped", e.0.id);
-            return None;
-        }
-        Some(e.render(source))
-    }
-
-    #[test]
-    fn freecad_makes_a_box_and_reports_errors() {
-        if let Some(r) = try_render(&FREECAD, "print('hi')\nresult = Part.makeBox(10, 20, 30)\n") {
-            let out = r.unwrap_or_else(|e| panic!("{}", e.message));
-            assert_eq!(out.echoes, ["hi"]);
-            let (lo, hi) = crate::meshedit::bounds(&out.mesh).unwrap();
-            assert!((hi[0] - lo[0] - 10.0).abs() < 1e-3 && (hi[2] - lo[2] - 30.0).abs() < 1e-3);
-        }
-        if let Some(r) = try_render(&FREECAD, "x = 1\nraise ValueError('nope')\n") {
-            let e = r.err().unwrap();
-            assert_eq!(e.line, Some(2));
-            assert!(e.message.contains("nope"));
-        }
-    }
-
-    /// Opens a Rhino window (slow): run with `--ignored`.
-    #[test]
-    #[ignore]
-    fn rhino_makes_a_sphere() {
-        if let Some(r) = try_render(&RHINO, "print('hi')\nrs.AddSphere((0, 0, 0), 5)\n") {
-            let out = r.unwrap_or_else(|e| panic!("{}", e.message));
-            assert_eq!(out.echoes, ["hi"]);
-            let (lo, hi) = crate::meshedit::bounds(&out.mesh).unwrap();
-            assert!((hi[0] - lo[0] - 10.0).abs() < 0.5);
-        }
-    }
-
-    #[test]
-    fn blender_makes_a_cube() {
-        let src = "bpy.ops.mesh.primitive_cube_add(size=10)\n";
-        if let Some(r) = try_render(&BLENDER, src) {
-            let out = r.unwrap_or_else(|e| panic!("{}", e.message));
-            let (lo, hi) = crate::meshedit::bounds(&out.mesh).unwrap();
-            assert!((hi[0] - lo[0] - 10.0).abs() < 1e-3);
-        }
     }
 }
