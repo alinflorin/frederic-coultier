@@ -136,8 +136,8 @@ pub fn read_project(path: &Path) -> Result<Project, ProjectError> {
         }
         files.push(SourceFile { name, text: String::from_utf8_lossy(&buf).into_owned() });
     }
-    if files.is_empty() {
-        // a v1 project: one OpenSCAD source
+    if files.is_empty() && manifest.version < 2 {
+        // a v1 project: one OpenSCAD source (from version 2 on, a project may have no file at all)
         let source = read_entry(&mut zip, "model.scad")?.ok_or(ProjectError::Missing("src/"))?;
         files.push(SourceFile { name: "model.scad".into(), text: String::from_utf8_lossy(&source).into_owned() });
     }
