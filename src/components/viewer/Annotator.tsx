@@ -14,8 +14,8 @@ interface Stroke {
 
 const COLORS = ["#ff2d2d", "#ffb800", "#22c55e", "#2d7bff", "#ffffff", "#000000"];
 
-function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[], w: number, h: number) {
-  ctx.clearRect(0, 0, w, h);
+function paint(ctx: CanvasRenderingContext2D, strokes: Stroke[], w: number, h: number, clear = true) {
+  if (clear) ctx.clearRect(0, 0, w, h);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const s of strokes) {
@@ -125,7 +125,7 @@ export function Annotator({
       const ctx = out.getContext("2d")!;
       ctx.drawImage(img, 0, 0);
       // stroke widths are in screen pixels; the capture is w x h of those
-      paint(ctx, strokes.current.map((s) => ({ ...s, width: s.width / k() })), out.width, out.height);
+      paint(ctx, strokes.current.map((s) => ({ ...s, width: s.width / k() })), out.width, out.height, false);
       onSend({ name: "annotated-view.png", mime: "image/png", data: out.toDataURL("image/png").split(",")[1] });
       clear();
       onClose();

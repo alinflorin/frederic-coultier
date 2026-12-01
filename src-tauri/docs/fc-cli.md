@@ -202,7 +202,9 @@ When you need information you do not reliably know (OpenSCAD syntax and librarie
    | `jewelry-components` | tested modules: stones, bands, prong heads, bezels, findings. Use these before inventing your own. |
    | `jewelry-casting-design` | minimum walls, prong and wire sizes, sprue and support rules from Formlabs, Stuller and casting houses. Check designs against it. |
    | `openscad-language-reference` | the OpenSCAD manual: syntax, built-ins, list comprehensions, functions. |
-   | `openscad-examples` | BOSL2 (the documented source and tutorials of the version the app runs, including `nurbs.scad`), plus other libraries and example models, rings among them. |
+   | `openscad-examples` | BOSL2 (the documented source and tutorials of the version the app runs, including `nurbs.scad`), plus general-purpose libraries and example models (curves, rounding, paths, text, rings, bracelets). |
+   | `manifold-js`, `occt-js`, `truck-js`, `brepkit-js` | how to write `.manifold.js`, `.occt.js`, `.truck.js`, `.brepkit.js` files: the QuickJS rules (no import/async), the API and tested jewelry recipes (band, bezel, prongs, gem, engraving, sweep, loft, shell). `occt-js/replicad-docs` has the Replicad tutorials (drop `import`/`main`/`async` when adapting). Read the folder's `README.md` first. |
+   | `blender-python`, `freecad-python`, `rhino-python` | for `.blender.py`, `.freecad.py`, `.rhino.py` (real programs, full Python): notes with tested recipes, API references and official examples. |
 
    Search with the exact function or module name when you have one (`nurbs_vnf`, `path_sweep`, `prong_head`), otherwise with two to five plain keywords (`oval bezel seat`, `minimum prong diameter`); restrict with `--dir` when you know the folder, and use `--files` to see which files match before reading. Read enough around a hit to get the full signature and its examples. Code you find for plain OpenSCAD libraries other than BOSL2 cannot be included: adapt it into the source.
 2. **The web**, if you have a search or fetch tool and the knowledge base has nothing useful.

@@ -1,0 +1,4955 @@
+# Blender Python API quick reference (generated from the installed Blender 5.3.0)
+
+Signatures and docstrings of the operators and modules used to build solid models in background mode.
+
+## bpy.ops.primitive
+
+## bpy.ops.mesh
+
+### bpy.ops.mesh.attribute_set(value_float=0.0, value_float_vector_2d=..., value_float_vector_3d=..., value_float_vector_4d=..., value_int=0, value_int_vector_2d=..., value_color=..., value_bool=False)
+Set values of the active attribute for selected elements
+
+### bpy.ops.mesh.average_normals(average_type='CUSTOM_NORMAL', weight=50, threshold=0.009999999776482582)
+Average custom normals of selected vertices
+
+### bpy.ops.mesh.beautify_fill(angle_limit=3.1415927410125732)
+Rearrange some faces to try to get less degenerated geometry
+
+### bpy.ops.mesh.bevel(offset_type='OFFSET', offset=0.0, profile_type='SUPERELLIPSE', offset_pct=0.0, segments=1, profile=0.5, affect='EDGES', clamp_overlap=False, loop_slide=True, mark_seam=False, mark_sharp=False, material=-1, harden_normals=False, face_strength_mode='NONE', miter_outer='SHARP', miter_inner='SHARP', spread=0.10000000149011612, vmesh_method='ADJ', release_confirm=False)
+Cut into selected items at an angle to create bevel or chamfer
+
+### bpy.ops.mesh.bisect(plane_co=..., plane_no=..., use_fill=False, clear_inner=False, clear_outer=False, threshold=9.999999747378752e-05, xstart=0, xend=0, ystart=0, yend=0, flip=False, cursor=5)
+Cut geometry along a plane (click-drag to define plane)
+
+### bpy.ops.mesh.blend_from_shape(shape='', blend=1.0, add=True)
+Blend in shape from a shape key
+
+### bpy.ops.mesh.bridge_edge_loops(type='SINGLE', use_merge=False, merge_factor=0.5, twist_offset=0, number_cuts=0, interpolation='PATH', smoothness=1.0, profile_shape_factor=0.0, profile_shape='SMOOTH')
+Create a bridge of faces between two or more selected edge loops
+
+### bpy.ops.mesh.circularize(factor=1.0, fit_method='LEAST_SQUARE', angle=0.0, use_custom_radius=False, custom_radius=1.0, regular=True, flatten=1.0, lock=...)
+Shape selected geometry into a circle
+
+### bpy.ops.mesh.colors_reverse()
+Flip direction of face corner color attribute inside faces
+
+### bpy.ops.mesh.colors_rotate(use_ccw=False)
+Rotate face corner color attribute inside faces
+
+### bpy.ops.mesh.convex_hull(delete_unused=True, use_existing_faces=True, make_holes=False, join_triangles=True, face_threshold=0.6981316804885864, shape_threshold=0.6981316804885864, topology_influence=0.0, uvs=False, vcols=False, seam=False, sharp=False, materials=False, deselect_joined=False)
+Enclose selected vertices in a convex polyhedron
+
+### bpy.ops.mesh.curve_edge_loops_between_selected(factor=1.0, clamp_elevation='NONE', extend_loop=False, regular=True, lock=..., interpolation='CUBIC')
+Fits the unselected edge loops to a curve defined by the selected vertices
+
+### bpy.ops.mesh.customdata_custom_splitnormals_add()
+Add a custom normals layer, if none exists yet
+
+### bpy.ops.mesh.customdata_custom_splitnormals_clear()
+Remove the custom normals layer, if it exists
+
+### bpy.ops.mesh.customdata_face_sets_clear()
+Clear sculpt face set data from the mesh
+
+### bpy.ops.mesh.customdata_mask_clear()
+Clear vertex sculpt masking data from the mesh
+
+### bpy.ops.mesh.customdata_skin_add()
+Add a vertex skin layer
+
+### bpy.ops.mesh.customdata_skin_clear()
+Clear vertex skin layer
+
+### bpy.ops.mesh.decimate(ratio=1.0, use_vertex_group=False, vertex_group_factor=1.0, invert_vertex_group=False, use_symmetry=False, symmetry_axis='Y')
+Simplify geometry by collapsing edges
+
+### bpy.ops.mesh.delete(type='VERT')
+Delete selected vertices, edges or faces
+
+### bpy.ops.mesh.delete_edgeloop(use_face_split=True)
+Delete an edge loop by merging the faces on each side
+
+### bpy.ops.mesh.delete_loose(use_verts=True, use_edges=True, use_faces=False)
+Delete loose vertices, edges or faces
+
+### bpy.ops.mesh.dissolve_degenerate(threshold=9.999999747378752e-05)
+Dissolve zero area faces and zero length edges
+
+### bpy.ops.mesh.dissolve_edges(use_verts=True, angle_threshold=3.1415927410125732, use_face_split=False, use_preserve_quads=True)
+Dissolve edges, merging faces
+
+### bpy.ops.mesh.dissolve_faces(use_verts=False)
+Dissolve faces
+
+### bpy.ops.mesh.dissolve_limited(angle_limit=0.0872664600610733, use_dissolve_boundaries=False, delimit='')
+Dissolve selected edges and vertices, limited by the angle of surrounding geometry
+
+### bpy.ops.mesh.dissolve_mode(use_verts=False, angle_threshold=3.1415927410125732, use_preserve_quads=True, use_face_split=False, use_boundary_tear=False)
+Dissolve geometry based on the selection mode
+
+### bpy.ops.mesh.dissolve_verts(use_face_split=False, use_boundary_tear=False)
+Dissolve vertices, merge edges and faces
+
+### bpy.ops.mesh.dupli_extrude_cursor(rotate_source=True)
+Duplicate and extrude selected vertices, edges or faces towards the mouse cursor
+
+### bpy.ops.mesh.duplicate(mode=1)
+Duplicate selected vertices, edges or faces
+
+### bpy.ops.mesh.duplicate_move(MESH_OT_duplicate=..., TRANSFORM_OT_translate=...)
+Duplicate mesh and move
+
+### bpy.ops.mesh.edge_collapse()
+Collapse isolated edge and face regions, merging data such as UVs and color attributes. This can collapse edge-rings as well as regions of connected faces into vertices
+
+### bpy.ops.mesh.edge_face_add()
+Add an edge or face to selected
+
+### bpy.ops.mesh.edge_rotate(use_ccw=False)
+Rotate selected edge or adjoining faces
+
+### bpy.ops.mesh.edge_split(type='EDGE')
+Split selected edges so that each neighbor face gets its own copy
+
+### bpy.ops.mesh.edgering_select(delimit_edge_ring='', delimit_face_loop='', extend=False, deselect=False, toggle=False, object_index=-1, edge_index=-1, vert_index=-1, face_index=-1)
+Select an edge ring
+
+### bpy.ops.mesh.edges_select_sharp(sharpness=0.5235987901687622)
+Select all sharp enough edges
+
+### bpy.ops.mesh.extrude_context(use_normal_flip=False, use_dissolve_ortho_edges=False, mirror=False)
+Extrude selection
+
+### bpy.ops.mesh.extrude_context_move(MESH_OT_extrude_context=..., TRANSFORM_OT_translate=...)
+Extrude region together along the average normal
+
+### bpy.ops.mesh.extrude_edges_indiv(use_normal_flip=False, mirror=False)
+Extrude individual edges only
+
+### bpy.ops.mesh.extrude_edges_move(MESH_OT_extrude_edges_indiv=..., TRANSFORM_OT_translate=...)
+Extrude edges and move result
+
+### bpy.ops.mesh.extrude_faces_indiv(mirror=False)
+Extrude individual faces only
+
+### bpy.ops.mesh.extrude_faces_move(MESH_OT_extrude_faces_indiv=..., TRANSFORM_OT_shrink_fatten=...)
+Extrude each individual face separately along local normals
+
+### bpy.ops.mesh.extrude_manifold(MESH_OT_extrude_region=..., TRANSFORM_OT_translate=...)
+Extrude, dissolves edges whose faces form a flat surface and intersect new edges
+
+### bpy.ops.mesh.extrude_region(use_normal_flip=False, use_dissolve_ortho_edges=False, mirror=False)
+Extrude region of faces
+
+### bpy.ops.mesh.extrude_region_move(MESH_OT_extrude_region=..., TRANSFORM_OT_translate=...)
+Extrude region and move result
+
+### bpy.ops.mesh.extrude_region_shrink_fatten(MESH_OT_extrude_region=..., TRANSFORM_OT_shrink_fatten=...)
+Extrude region together along local normals
+
+### bpy.ops.mesh.extrude_repeat(steps=10, offset=..., scale_offset=1.0)
+Extrude selected vertices, edges or faces repeatedly
+
+### bpy.ops.mesh.extrude_vertices_move(MESH_OT_extrude_verts_indiv=..., TRANSFORM_OT_translate=...)
+Extrude vertices and move result
+
+### bpy.ops.mesh.extrude_verts_indiv(mirror=False)
+Extrude individual vertices only
+
+### bpy.ops.mesh.face_make_planar(factor=1.0, repeat=1)
+Flatten selected faces
+
+### bpy.ops.mesh.face_split_by_edges()
+Weld loose edges into faces (splitting them into new faces)
+
+### bpy.ops.mesh.faces_select_linked_flat(sharpness=0.01745329238474369)
+Select linked faces by angle
+
+### bpy.ops.mesh.faces_shade_flat()
+Display faces flat
+
+### bpy.ops.mesh.faces_shade_smooth()
+Display faces smooth (using vertex normals)
+
+### bpy.ops.mesh.fill(use_beauty=True)
+Fill a selected edge loop with faces
+
+### bpy.ops.mesh.fill_grid(span=1, offset=0, use_interp_simple=False)
+Fill grid from two loops
+
+### bpy.ops.mesh.fill_holes(sides=4)
+Fill in holes (boundary edge loops)
+
+### bpy.ops.mesh.fit_edge_loops_to_annotation(factor=1.0, delete_strokes=False, method='SPREAD', lock=...)
+Stretch selected vertices to active stroke
+
+### bpy.ops.mesh.flatten(factor=1.0, method='BEST_FIT', lock=...)
+Flatten vertices on a best-fitting plane
+
+### bpy.ops.mesh.flip_normals(only_clnors=False)
+Flip the direction of selected faces' normals (and of their vertices)
+
+### bpy.ops.mesh.flip_quad_tessellation()
+Flips the tessellation of selected quads
+
+### bpy.ops.mesh.hide(unselected=False)
+Hide (un)selected vertices, edges or faces
+
+### bpy.ops.mesh.inset(use_boundary=True, use_even_offset=True, use_relative_offset=False, use_edge_rail=False, thickness=0.0, depth=0.0, use_outset=False, use_select_inset=False, use_individual=False, use_interpolate=True, release_confirm=False)
+Inset new faces into selected faces
+
+### bpy.ops.mesh.intersect(mode='SELECT_UNSELECT', separate_mode='CUT', threshold=9.999999974752427e-07, solver='EXACT')
+Cut an intersection into faces
+
+### bpy.ops.mesh.intersect_boolean(operation='DIFFERENCE', use_swap=False, use_self=False, threshold=9.999999974752427e-07, solver='EXACT')
+Cut solid geometry from selected to unselected
+
+### bpy.ops.mesh.knife_project(cut_through=False)
+Use other objects outlines and boundaries to project knife cuts
+
+### bpy.ops.mesh.knife_tool(use_occlude_geometry=True, only_selected=False, xray=True, visible_measurements='NONE', angle_snapping='NONE', angle_snapping_increment=0.5235987901687622, wait_for_input=True)
+Cut new topology
+
+### bpy.ops.mesh.loop_select(delimit_edge_loop='', delimit_face_loop='', extend=False, deselect=False, toggle=False, object_index=-1, edge_index=-1, vert_index=-1, face_index=-1)
+Select a loop of connected edges
+
+### bpy.ops.mesh.loop_to_region(select_bigger=False)
+Select region of faces inside of a selected loop of edges
+
+### bpy.ops.mesh.loopcut(number_cuts=1, smoothness=0.0, falloff='INVERSE_SQUARE', object_index=-1, edge_index=-1, mesh_select_mode_init=...)
+Add a new loop between existing loops
+
+### bpy.ops.mesh.loopcut_slide(MESH_OT_loopcut=..., TRANSFORM_OT_edge_slide=...)
+Cut mesh loop and slide it
+
+### bpy.ops.mesh.mark_freestyle_edge(clear=False)
+(Un)mark selected edges as Freestyle feature edges
+
+### bpy.ops.mesh.mark_freestyle_face(clear=False)
+(Un)mark selected faces for exclusion from Freestyle feature edge detection
+
+### bpy.ops.mesh.mark_seam(clear=False)
+(Un)mark selected edges as a seam
+
+### bpy.ops.mesh.mark_sharp(clear=False, use_verts=False)
+(Un)mark selected edges as sharp
+
+### bpy.ops.mesh.merge(type='CENTER', uvs=False)
+Merge selected vertices
+
+### bpy.ops.mesh.merge_normals()
+Merge custom normals of selected vertices
+
+### bpy.ops.mesh.mod_weighted_strength(set=False, face_strength='MEDIUM')
+Set/Get strength of face (used in Weighted Normal modifier)
+
+### bpy.ops.mesh.normals_make_consistent(inside=False)
+Make face and vertex normals point either outside or inside the mesh
+
+### bpy.ops.mesh.normals_tools(mode='COPY', absolute=False)
+Custom normals tools using Normal Vector of UI
+
+### bpy.ops.mesh.offset_edge_loops(use_cap_endpoint=False)
+Create offset edge loop from the current selection
+
+### bpy.ops.mesh.offset_edge_loops_slide(MESH_OT_offset_edge_loops=..., TRANSFORM_OT_edge_slide=...)
+Offset edge loop slide
+
+### bpy.ops.mesh.point_normals(mode='COORDINATES', invert=False, align=False, target_location=..., spherize=False, spherize_strength=0.10000000149011612)
+Point selected custom normals to specified Target
+
+### bpy.ops.mesh.poke(offset=0.0, use_relative_offset=False, center_mode='MEDIAN_WEIGHTED')
+Split a face into a fan
+
+### bpy.ops.mesh.polybuild_delete_at_cursor(mirror=False, use_proportional_edit=False, proportional_edit_falloff='SMOOTH', proportional_size=1.0, use_proportional_connected=False, use_proportional_projected=False, release_confirm=False, use_accurate=False)
+(undocumented operator)
+
+### bpy.ops.mesh.polybuild_dissolve_at_cursor()
+(undocumented operator)
+
+### bpy.ops.mesh.polybuild_extrude_at_cursor_move(MESH_OT_polybuild_transform_at_cursor=..., MESH_OT_extrude_edges_indiv=..., TRANSFORM_OT_translate=...)
+(undocumented operator)
+
+### bpy.ops.mesh.polybuild_face_at_cursor(create_quads=True, mirror=False, use_proportional_edit=False, proportional_edit_falloff='SMOOTH', proportional_size=1.0, use_proportional_connected=False, use_proportional_projected=False, release_confirm=False, use_accurate=False)
+(undocumented operator)
+
+### bpy.ops.mesh.polybuild_face_at_cursor_move(MESH_OT_polybuild_face_at_cursor=..., TRANSFORM_OT_translate=...)
+(undocumented operator)
+
+### bpy.ops.mesh.polybuild_split_at_cursor(mirror=False, use_proportional_edit=False, proportional_edit_falloff='SMOOTH', proportional_size=1.0, use_proportional_connected=False, use_proportional_projected=False, release_confirm=False, use_accurate=False)
+(undocumented operator)
+
+### bpy.ops.mesh.polybuild_split_at_cursor_move(MESH_OT_polybuild_split_at_cursor=..., TRANSFORM_OT_translate=...)
+(undocumented operator)
+
+### bpy.ops.mesh.polybuild_transform_at_cursor(mirror=False, use_proportional_edit=False, proportional_edit_falloff='SMOOTH', proportional_size=1.0, use_proportional_connected=False, use_proportional_projected=False, release_confirm=False, use_accurate=False)
+(undocumented operator)
+
+### bpy.ops.mesh.polybuild_transform_at_cursor_move(MESH_OT_polybuild_transform_at_cursor=..., TRANSFORM_OT_translate=...)
+(undocumented operator)
+
+### bpy.ops.mesh.primitive_circle_add(vertices=32, radius=1.0, fill_type='NOTHING', calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a circle mesh
+
+### bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=1.0, radius2=0.0, depth=2.0, end_fill_type='NGON', calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a conic mesh
+
+### bpy.ops.mesh.primitive_cube_add(size=2.0, calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a cube mesh that consists of six square faces
+
+### bpy.ops.mesh.primitive_cube_add_gizmo(calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=..., matrix=...)
+Construct a cube mesh
+
+### bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=1.0, depth=2.0, end_fill_type='NGON', calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a cylinder mesh
+
+### bpy.ops.mesh.primitive_grid_add(x_subdivisions=10, y_subdivisions=10, size=2.0, calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a subdivided plane mesh
+
+### bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0, calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a spherical mesh that consists of equally sized triangles
+
+### bpy.ops.mesh.primitive_monkey_add(size=2.0, calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a Suzanne mesh
+
+### bpy.ops.mesh.primitive_plane_add(size=2.0, calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a filled planar mesh with 4 vertices
+
+### bpy.ops.mesh.primitive_quad_sphere_add(segments=4, method='EVEN_AREA', radius=1.0, calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a spherical mesh from a subdivided cube, consisting entirely of four-sided faces
+
+### bpy.ops.mesh.primitive_torus_add(align='WORLD', location=..., rotation=..., major_segments=48, minor_segments=12, mode='MAJOR_MINOR', major_radius=1.0, minor_radius=0.25, abso_major_rad=1.25, abso_minor_rad=0.75, generate_uvs=True)
+Construct a torus mesh
+
+### bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1.0, calc_uvs=True, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a spherical mesh with quad faces, except for triangle faces at the top and bottom
+
+### bpy.ops.mesh.quads_convert_to_tris(quad_method='BEAUTY', ngon_method='BEAUTY')
+Triangulate selected faces
+
+### bpy.ops.mesh.region_to_loop()
+Select boundary edges around the selected faces
+
+### bpy.ops.mesh.relax_edge_loops(iterations=1, even_spacing=True, interpolation='CUBIC')
+Relax the loop, so it is smoother
+
+### bpy.ops.mesh.remove_doubles(threshold=9.999999747378752e-05, use_centroid=True, use_unselected=False, use_sharp_edge_from_normals=False)
+Merge vertices based on their proximity
+
+### bpy.ops.mesh.reorder_vertices_spatial()
+Reorder mesh faces and vertices based on their spatial position for better BVH building and sculpting performance.
+
+### bpy.ops.mesh.reveal(select=True)
+Reveal all hidden vertices, edges and faces
+
+### bpy.ops.mesh.rip(mirror=False, use_proportional_edit=False, proportional_edit_falloff='SMOOTH', proportional_size=1.0, use_proportional_connected=False, use_proportional_projected=False, release_confirm=False, use_accurate=False, use_fill=False)
+Disconnect vertices or edges from connected geometry
+
+### bpy.ops.mesh.rip_edge(location=..., direction=...)
+Extend vertices along the edge closest to the cursor
+
+### bpy.ops.mesh.rip_edge_move(MESH_OT_rip_edge=..., TRANSFORM_OT_translate=...)
+Extend vertices and move the result
+
+### bpy.ops.mesh.rip_move(MESH_OT_rip=..., TRANSFORM_OT_translate=...)
+Rip polygons and move the result
+
+### bpy.ops.mesh.screw(steps=9, turns=1, center=..., axis=...)
+Extrude selected vertices in screw-shaped rotation around the cursor in indicated viewport
+
+### bpy.ops.mesh.select_all(action='TOGGLE')
+(De)select all vertices, edges or faces
+
+### bpy.ops.mesh.select_axis(orientation='LOCAL', sign='POS', axis='X', threshold=9.999999747378752e-05)
+Select all data in the mesh on a single axis
+
+### bpy.ops.mesh.select_boundary_loop_multi(extend=True, delimit_edge_loop='')
+Select entire boundary loop of each selected boundary edge
+
+### bpy.ops.mesh.select_by_attribute()
+Select elements based on the active boolean attribute
+
+### bpy.ops.mesh.select_by_pole_count(pole_count=4, type='NOTEQUAL', extend=False, exclude_nonmanifold=True)
+Select vertices at poles by the number of connected edges. In edge and face mode the geometry connected to the vertices is selected
+
+### bpy.ops.mesh.select_edge_loop_multi(delimit_edge_loop='')
+Select loops of connected edges from each selected edge
+
+### bpy.ops.mesh.select_edge_ring_multi(delimit_edge_ring='')
+Select rings of connected edges from each selected edge
+
+### bpy.ops.mesh.select_face_by_sides(number=4, type='EQUAL', extend=True)
+Select vertices or faces by the number of face sides
+
+### bpy.ops.mesh.select_interior_faces()
+Select faces where all edges have more than 2 face users
+
+### bpy.ops.mesh.select_less(use_face_step=True)
+Deselect vertices, edges or faces at the boundary of each selection region
+
+### bpy.ops.mesh.select_linked(delimit='')
+Select all vertices connected to the current selection
+
+### bpy.ops.mesh.select_linked_pick(deselect=False, delimit='', object_index=-1, index=-1)
+(De)select all vertices linked to the edge under the mouse cursor
+
+### bpy.ops.mesh.select_loose(extend=False)
+Select loose geometry based on the selection mode
+
+### bpy.ops.mesh.select_mirror(axis='', extend=False)
+Select mesh items at mirrored locations
+
+### bpy.ops.mesh.select_mode(use_extend=False, use_expand=False, type='VERT', action='TOGGLE')
+Change selection mode
+
+### bpy.ops.mesh.select_more(use_face_step=True)
+Select more vertices, edges or faces connected to initial selection
+
+### bpy.ops.mesh.select_next_item()
+Select the next element (using selection order)
+
+### bpy.ops.mesh.select_non_manifold(extend=True, use_wire=True, use_boundary=True, use_multi_face=True, use_non_contiguous=True, use_verts=True)
+Select all non-manifold vertices or edges
+
+### bpy.ops.mesh.select_nth(skip=1, nth=1, offset=0)
+Deselect every Nth element starting from the active vertex, edge or face
+
+### bpy.ops.mesh.select_prev_item()
+Select the previous element (using selection order)
+
+### bpy.ops.mesh.select_random(ratio=0.5, seed=0, action='SELECT')
+Randomly select vertices
+
+### bpy.ops.mesh.select_similar(type='VERT_NORMAL', compare='EQUAL', threshold=0.0)
+Select similar vertices, edges or faces by property types
+
+### bpy.ops.mesh.select_similar_region()
+Select similar face regions to the current selection
+
+### bpy.ops.mesh.select_ungrouped(extend=False)
+Select vertices without a group
+
+### bpy.ops.mesh.separate(type='SELECTED')
+Separate selected geometry into a new mesh
+
+### bpy.ops.mesh.set_normals_from_faces(keep_sharp=False)
+Set the custom normals from the selected faces ones
+
+### bpy.ops.mesh.set_sharpness_by_angle(angle=0.5235987901687622, extend=False)
+Set edge sharpness based on the angle between neighboring faces
+
+### bpy.ops.mesh.shape_propagate_to_all()
+Apply selected vertex locations to all other shape keys
+
+### bpy.ops.mesh.shortest_path_pick(edge_mode='SELECT', use_face_step=False, use_topology_distance=False, use_fill=False, skip=0, nth=1, offset=0, index=-1)
+Select shortest path between two selections
+
+### bpy.ops.mesh.shortest_path_select(edge_mode='SELECT', use_face_step=False, use_topology_distance=False, use_fill=False, skip=0, nth=1, offset=0)
+Select shortest path between two vertices/edges/faces
+
+### bpy.ops.mesh.smooth_normals(factor=0.5)
+Smooth custom normals based on adjacent vertex normals
+
+### bpy.ops.mesh.solidify(thickness=0.009999999776482582)
+Create a solid skin by extruding, compensating for sharp angles
+
+### bpy.ops.mesh.sort_elements(type='VIEW_ZAXIS', elements='', reverse=False, seed=0)
+The order of selected vertices/edges/faces is modified, based on a given method
+
+### bpy.ops.mesh.space_edge_loops_evenly(factor=1.0, interpolation='CUBIC', lock=...)
+Space the vertices in a regular distribution on the loop
+
+### bpy.ops.mesh.spin(steps=12, dupli=False, angle=1.5707963705062866, use_auto_merge=True, use_normal_flip=False, center=..., axis=...)
+Extrude selected vertices in a circle around the cursor in indicated viewport
+
+### bpy.ops.mesh.split()
+Split off selected geometry from connected unselected geometry
+
+### bpy.ops.mesh.split_normals()
+Split custom normals of selected vertices
+
+### bpy.ops.mesh.subdivide(number_cuts=1, smoothness=0.0, ngon=True, quadcorner='STRAIGHT_CUT', fractal=0.0, fractal_along_normal=0.0, seed=0)
+Subdivide selected edges
+
+### bpy.ops.mesh.subdivide_edgering(number_cuts=10, interpolation='PATH', smoothness=1.0, profile_shape_factor=0.0, profile_shape='SMOOTH')
+Subdivide perpendicular edges to the selected edge-ring
+
+### bpy.ops.mesh.symmetrize(direction='NEGATIVE_X', threshold=9.999999747378752e-05)
+Enforce symmetry (both form and topological) across an axis
+
+### bpy.ops.mesh.symmetry_snap(direction='NEGATIVE_X', threshold=0.05000000074505806, factor=0.5, use_center=True, use_topology=False)
+Snap vertex pairs to their mirrored locations
+
+### bpy.ops.mesh.tris_convert_to_quads(face_threshold=0.6981316804885864, shape_threshold=0.6981316804885864, topology_influence=0.0, uvs=False, vcols=False, seam=False, sharp=False, materials=False, deselect_joined=False)
+Merge triangles into four sided polygons where possible
+
+### bpy.ops.mesh.unsubdivide(iterations=2)
+Un-subdivide selected edges and faces
+
+### bpy.ops.mesh.uv_texture_add()
+Add UV map
+
+### bpy.ops.mesh.uv_texture_remove()
+Remove UV map
+
+### bpy.ops.mesh.uvs_reverse()
+Flip direction of UV coordinates inside faces
+
+### bpy.ops.mesh.uvs_rotate(use_ccw=False)
+Rotate UV coordinates inside faces
+
+### bpy.ops.mesh.vert_connect()
+Connect selected vertices of faces, splitting the face
+
+### bpy.ops.mesh.vert_connect_concave()
+Split concave faces by connecting vertices to make them convex
+
+### bpy.ops.mesh.vert_connect_nonplanar(angle_limit=0.0872664600610733)
+Split non-planar faces that exceed the angle threshold
+
+### bpy.ops.mesh.vert_connect_path()
+Connect vertices by their selection order, creating edges, splitting faces
+
+### bpy.ops.mesh.vertices_smooth(factor=0.0, repeat=1, xaxis=True, yaxis=True, zaxis=True, wait_for_input=True)
+Flatten angles of selected vertices
+
+### bpy.ops.mesh.vertices_smooth_laplacian(repeat=1, lambda_factor=1.0, lambda_border=4.999999873689376e-05, use_x=True, use_y=True, use_z=True, preserve_volume=True)
+Laplacian smooth of selected vertices
+
+### bpy.ops.mesh.wireframe(use_boundary=True, use_even_offset=True, use_relative_offset=False, use_replace=True, thickness=0.009999999776482582, offset=0.009999999776482582, use_crease=False, crease_weight=0.009999999776482582)
+Create a solid wireframe from faces
+
+## bpy.ops.object
+
+### bpy.ops.object.add(radius=1.0, type='EMPTY', enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add an object to the scene
+
+### bpy.ops.object.add_modifier_menu()
+(undocumented operator)
+
+### bpy.ops.object.add_named(linked=False, name='', session_uid=0, matrix=..., drop_x=0, drop_y=0)
+Add named object
+
+### bpy.ops.object.align(bb_quality=True, align_mode='OPT_2', relative_to='OPT_4', align_axis='')
+Align objects
+
+### bpy.ops.object.anim_transforms_to_deltas()
+Convert object animation for normal transforms to delta transforms
+
+### bpy.ops.object.armature_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add an armature object to the scene
+
+### bpy.ops.object.assign_property_defaults(process_data=True, process_bones=True)
+Assign the current values of custom properties as their defaults, for use as part of the rest pose state in NLA track mixing
+
+### bpy.ops.object.bake(type='COMBINED', pass_filter='', filepath='', width=512, height=512, margin=16, margin_type='EXTEND', use_selected_to_active=False, max_ray_distance=0.0, cage_extrusion=0.0, cage_object='', normal_space='TANGENT', normal_r='POS_X', normal_g='POS_Y', normal_b='POS_Z', target='IMAGE_TEXTURES', save_mode='INTERNAL', use_clear=False, use_cage=False, use_split_materials=False, use_automatic_name=False, uv_layer='')
+Bake image textures of selected objects
+
+### bpy.ops.object.bake_image()
+Bake image textures of selected objects
+
+### bpy.ops.object.camera_add(enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add a camera object to the scene
+
+### bpy.ops.object.camera_custom_update()
+Update custom camera with new parameters from the shader
+
+### bpy.ops.object.clear_override_library()
+Delete the selected local overrides and relink their usages to the linked data-blocks if possible, else reset them and mark them as non editable
+
+### bpy.ops.object.collection_add()
+Add an object to a new collection
+
+### bpy.ops.object.collection_external_asset_drop(session_uid=0, align='WORLD', location=..., rotation=..., scale=..., use_instance=True, drop_x=0, drop_y=0, collection='')
+Add the dragged collection to the scene
+
+### bpy.ops.object.collection_instance_add(name='Collection', collection='', align='WORLD', location=..., rotation=..., scale=..., session_uid=0, drop_x=0, drop_y=0)
+Add a collection instance
+
+### bpy.ops.object.collection_link(collection='')
+Add an object to an existing collection
+
+### bpy.ops.object.collection_objects_select()
+Select all objects in collection
+
+### bpy.ops.object.collection_remove()
+Remove the active object from this collection
+
+### bpy.ops.object.collection_unlink()
+Unlink the collection from all objects
+
+### bpy.ops.object.constraint_add(type='')
+Add a constraint to the active object
+
+### bpy.ops.object.constraint_add_with_targets(type='')
+Add a constraint to the active object, with target (where applicable) set to the selected objects/bones
+
+### bpy.ops.object.constraints_clear()
+Clear all constraints from the selected objects
+
+### bpy.ops.object.constraints_copy()
+Copy constraints to other selected objects
+
+### bpy.ops.object.convert(target='MESH', keep_original=False, merge_customdata=True, thickness=5, faces=True, offset=0.009999999776482582)
+Convert selected objects to another type
+
+### bpy.ops.object.copy_global_transform()
+Copies the matrix of the currently active object or pose bone to the clipboard. Uses world-space matrices
+
+### bpy.ops.object.copy_relative_transform()
+Copies the matrix of the currently active object or pose bone to the clipboard. Uses matrices relative to a specific object or the active scene camera
+
+### bpy.ops.object.correctivesmooth_bind(modifier='')
+Bind base pose in Corrective Smooth modifier
+
+### bpy.ops.object.curves_empty_hair_add(align='WORLD', location=..., rotation=..., scale=...)
+Add an empty curve object to the scene with the selected mesh as surface
+
+### bpy.ops.object.curves_random_add(align='WORLD', location=..., rotation=..., scale=...)
+Add a curves object with random curves to the scene
+
+### bpy.ops.object.data_instance_add(name='', session_uid=0, type='ACTION', align='WORLD', location=..., rotation=..., scale=..., drop_x=0, drop_y=0)
+Add an object data instance
+
+### bpy.ops.object.data_transfer(use_reverse_transfer=False, use_freeze=False, data_type='VGROUP_WEIGHTS', use_create=True, vert_mapping='NEAREST', edge_mapping='NEAREST', loop_mapping='NEAREST_POLYNOR', poly_mapping='NEAREST', use_auto_transform=False, use_object_transform=True, use_max_distance=False, max_distance=1.0, ray_radius=0.0, islands_precision=0.10000000149011612, layers_select_src='ACTIVE', layers_select_dst='ACTIVE', mix_mode='REPLACE', mix_factor=1.0)
+Transfer data layer(s) (weights, edge sharp, etc.) from active to selected meshes
+
+### bpy.ops.object.datalayout_transfer(modifier='', data_type='', use_delete=False, layers_select_src='ACTIVE', layers_select_dst='ACTIVE')
+Transfer layout of data layer(s) from active to selected meshes
+
+### bpy.ops.object.delete(use_global=False, confirm=True)
+Delete selected objects
+
+### bpy.ops.object.delete_fix_to_camera_keys()
+Delete all keys that were generated by the 'Fix to Scene Camera' operator
+
+### bpy.ops.object.drop_geometry_nodes(session_uid=0, show_datablock_in_modifier=True)
+(undocumented operator)
+
+### bpy.ops.object.drop_named_material(name='', session_uid=0)
+(undocumented operator)
+
+### bpy.ops.object.duplicate(linked=False, mode='TRANSLATION')
+Duplicate selected objects
+
+### bpy.ops.object.duplicate_move(OBJECT_OT_duplicate=..., TRANSFORM_OT_translate=...)
+Duplicate the selected objects and move them
+
+### bpy.ops.object.duplicate_move_linked(OBJECT_OT_duplicate=..., TRANSFORM_OT_translate=...)
+Duplicate the selected objects, but not their object data, and move them
+
+### bpy.ops.object.duplicates_make_real(use_base_parent=False, use_hierarchy=False)
+Make instanced objects attached to this object real
+
+### bpy.ops.object.editmode_toggle()
+Toggle object's edit mode
+
+### bpy.ops.object.effector_add(type='FORCE', radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add an empty object with a physics effector to the scene
+
+### bpy.ops.object.empty_add(type='PLAIN_AXES', radius=1.0, align='WORLD', location=..., rotation=..., scale=...)
+Add an empty object to the scene
+
+### bpy.ops.object.empty_image_add(filepath='', hide_props_region=True, check_existing=False, filter_blender=False, filter_backup=False, filter_image=True, filter_movie=True, filter_python=False, filter_font=False, filter_sound=False, filter_text=False, filter_archive=False, filter_btx=False, filter_alembic=False, filter_usd=False, filter_obj=False, filter_volume=False, filter_folder=True, filter_blenlib=False, filemode=9, relative_path=True, show_multiview=False, use_multiview=False, display_type='DEFAULT', sort_method='', name='', session_uid=0, align='WORLD', location=..., rotation=..., scale=..., background=False)
+Add an empty image type to scene with data
+
+### bpy.ops.object.explode_refresh(modifier='')
+Refresh data in the Explode modifier
+
+### bpy.ops.object.fix_to_camera(use_location=True, use_rotation=True, use_scale=True)
+Generate new keys to fix the selected object/bone to the camera on unkeyed frames
+
+### bpy.ops.object.forcefield_toggle()
+Toggle object's force field
+
+### bpy.ops.object.geometry_node_bake_delete_single(session_uid=0, modifier_name='', bake_id=0)
+Delete baked data of a single bake node or simulation
+
+### bpy.ops.object.geometry_node_bake_pack_single(session_uid=0, modifier_name='', bake_id=0)
+Pack baked data from disk into the .blend file
+
+### bpy.ops.object.geometry_node_bake_single(session_uid=0, modifier_name='', bake_id=0)
+Bake a single bake node or simulation
+
+### bpy.ops.object.geometry_node_bake_unpack_single(session_uid=0, modifier_name='', bake_id=0, method='USE_LOCAL')
+Unpack baked data from the .blend file to disk
+
+### bpy.ops.object.geometry_node_tree_copy_assign()
+Duplicate the active geometry node group and assign it to the active modifier
+
+### bpy.ops.object.geometry_nodes_input_attribute_toggle(input_name='', modifier_name='')
+Switch between an attribute and a single value to define the data for every element
+
+### bpy.ops.object.geometry_nodes_move_to_nodes(use_selected_objects=False)
+Move inputs and outputs from in the modifier to a new node group
+
+### bpy.ops.object.grease_pencil_add(type='EMPTY', use_in_front=True, stroke_depth_offset=0.05000000074505806, use_lights=True, stroke_depth_order='3D', radius=1.0, align='WORLD', location=..., rotation=..., scale=...)
+Add a Grease Pencil object to the scene
+
+### bpy.ops.object.grease_pencil_dash_modifier_segment_add(modifier='')
+Add a segment to the dash modifier
+
+### bpy.ops.object.grease_pencil_dash_modifier_segment_move(modifier='', type='UP')
+Move the active dash segment up or down
+
+### bpy.ops.object.grease_pencil_dash_modifier_segment_remove(modifier='', index=0)
+Remove the active segment from the dash modifier
+
+### bpy.ops.object.grease_pencil_time_modifier_segment_add(modifier='')
+Add a segment to the time modifier
+
+### bpy.ops.object.grease_pencil_time_modifier_segment_move(modifier='', type='UP')
+Move the active time segment up or down
+
+### bpy.ops.object.grease_pencil_time_modifier_segment_remove(modifier='', index=0)
+Remove the active segment from the time modifier
+
+### bpy.ops.object.hide_collection(collection_index=-1, toggle=False, extend=False)
+Show only objects in collection (Shift to extend)
+
+### bpy.ops.object.hide_render_clear_all()
+Reveal all render objects by setting the hide render flag
+
+### bpy.ops.object.hide_view_clear(select=True)
+Reveal temporarily hidden objects
+
+### bpy.ops.object.hide_view_set(unselected=False)
+Temporarily hide objects from the viewport
+
+### bpy.ops.object.hook_add_newob()
+Hook selected vertices to a newly created object
+
+### bpy.ops.object.hook_add_selob(use_bone=False)
+Hook selected vertices to the first selected object
+
+### bpy.ops.object.hook_assign(modifier='')
+Assign the selected vertices to a hook
+
+### bpy.ops.object.hook_recenter(modifier='')
+Set hook center to cursor position
+
+### bpy.ops.object.hook_remove(modifier='')
+Remove a hook from the active object
+
+### bpy.ops.object.hook_reset(modifier='')
+Recalculate and clear offset transformation
+
+### bpy.ops.object.hook_select(modifier='')
+Select affected vertices on mesh
+
+### bpy.ops.object.instance_offset_from_cursor()
+Set offset used for collection instances based on cursor position
+
+### bpy.ops.object.instance_offset_from_object()
+Set offset used for collection instances based on the active object position
+
+### bpy.ops.object.instance_offset_to_cursor()
+Set cursor position to the offset used for collection instances
+
+### bpy.ops.object.isolate_type_render()
+Hide unselected render objects of same type as active by setting the hide render flag
+
+### bpy.ops.object.join()
+Join selected objects into active object
+
+### bpy.ops.object.join_shapes(use_mirror=False)
+Add the vertex positions of selected objects as shape keys or update existing shape keys with matching names
+
+### bpy.ops.object.join_uvs()
+Transfer UV Maps from active to selected objects (needs matching geometry)
+
+### bpy.ops.object.laplaciandeform_bind(modifier='')
+Bind mesh to system in laplacian deform modifier
+
+### bpy.ops.object.lattice_add_to_selected(fit_to_selected=True, radius=1.0, margin=0.0, add_modifiers=True, resolution_u=2, resolution_v=2, resolution_w=2, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add a lattice and use it to deform selected objects
+
+### bpy.ops.object.light_add(type='POINT', radius=1.0, align='WORLD', location=..., rotation=..., scale=...)
+Add a light object to the scene
+
+### bpy.ops.object.light_linking_blocker_collection_new()
+Create new light linking collection used by the active emitter
+
+### bpy.ops.object.light_linking_blockers_link(link_state='INCLUDE')
+Light link selected blockers to the active emitter object
+
+### bpy.ops.object.light_linking_blockers_select()
+Select all objects which block light from this emitter
+
+### bpy.ops.object.light_linking_receiver_collection_new()
+Create new light linking collection used by the active emitter
+
+### bpy.ops.object.light_linking_receivers_link(link_state='INCLUDE')
+Light link selected objects to the active emitter object
+
+### bpy.ops.object.light_linking_receivers_select()
+Select all objects which receive light from this emitter
+
+### bpy.ops.object.light_linking_unlink_from_collection()
+Remove this object or collection from the light linking collection
+
+### bpy.ops.object.lightprobe_add(type='SPHERE', radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add a light probe object
+
+### bpy.ops.object.lightprobe_cache_bake(subset='ALL')
+Bake irradiance volume light cache
+
+### bpy.ops.object.lightprobe_cache_free(subset='SELECTED')
+Delete cached indirect lighting
+
+### bpy.ops.object.lineart_bake_strokes(bake_all=False)
+Bake Line Art for current Grease Pencil object
+
+### bpy.ops.object.lineart_clear(clear_all=False)
+Clear all strokes in current Grease Pencil object
+
+### bpy.ops.object.link_to_collection(collection_uid=-1, is_new=False, new_collection_name='')
+Link objects to a collection
+
+### bpy.ops.object.location_clear(clear_delta=False)
+Clear the object's location
+
+### bpy.ops.object.make_dupli_face()
+Convert objects into instanced faces
+
+### bpy.ops.object.make_links_data(type='OBDATA')
+Transfer data from active object to selected objects
+
+### bpy.ops.object.make_links_scene(scene='')
+Link selection to another scene
+
+### bpy.ops.object.make_local(type='SELECT_OBJECT')
+Make library linked data-blocks local to this file
+
+### bpy.ops.object.make_override_library(collection=0)
+Create a local override of the selected linked objects, and their hierarchy of dependencies
+
+### bpy.ops.object.make_single_user(type='SELECTED_OBJECTS', object=False, obdata=False, material=False, animation=False, obdata_animation=False)
+Make linked data local to each object
+
+### bpy.ops.object.material_slot_add()
+Add a new material slot
+
+### bpy.ops.object.material_slot_assign()
+Assign active material slot to selection
+
+### bpy.ops.object.material_slot_copy()
+Copy material to selected objects
+
+### bpy.ops.object.material_slot_deselect()
+Deselect by active material slot
+
+### bpy.ops.object.material_slot_move(direction='UP')
+Move the active material up/down in the list
+
+### bpy.ops.object.material_slot_remove()
+Remove the selected material slot
+
+### bpy.ops.object.material_slot_remove_all()
+Remove all materials
+
+### bpy.ops.object.material_slot_remove_unused()
+Remove unused material slots
+
+### bpy.ops.object.material_slot_select()
+Select by active material slot
+
+### bpy.ops.object.meshdeform_bind(modifier='')
+Bind mesh to cage in mesh deform modifier
+
+### bpy.ops.object.metaball_add(type='BALL', radius=2.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add a metaball object to the scene
+
+### bpy.ops.object.mode_set(mode='OBJECT', toggle=False)
+Sets the object interaction mode
+
+### bpy.ops.object.mode_set_with_submode(mode='OBJECT', toggle=False, mesh_select_mode='')
+Sets the object interaction mode
+
+### bpy.ops.object.modifier_add(type='SUBSURF', use_selected_objects=False)
+Add a procedural operation/effect to the active object
+
+### bpy.ops.object.modifier_add_node_group(asset_library_type='LOCAL', asset_library_identifier='', relative_asset_identifier='', session_uid=0, use_selected_objects=False)
+Add a procedural operation/effect to the active object
+
+### bpy.ops.object.modifier_apply(modifier='', report=False, merge_customdata=True, single_user=False, all_keyframes=False, use_selected_objects=False)
+Apply modifier and remove from the stack
+
+### bpy.ops.object.modifier_apply_as_shapekey(keep_modifier=False, modifier='', report=False, use_selected_objects=False)
+Apply modifier as a new shape key and remove from the stack
+
+### bpy.ops.object.modifier_convert(modifier='')
+Convert particles to a mesh object
+
+### bpy.ops.object.modifier_copy(modifier='', use_selected_objects=False)
+Duplicate modifier at the same position in the stack
+
+### bpy.ops.object.modifier_copy_to_selected(modifier='')
+Copy the modifier from the active object to all selected objects
+
+### bpy.ops.object.modifier_move_down(modifier='')
+Move modifier down in the stack
+
+### bpy.ops.object.modifier_move_to_index(modifier='', index=0, use_selected_objects=False)
+Change the modifier's index in the stack so it evaluates after the set number of others
+
+### bpy.ops.object.modifier_move_up(modifier='')
+Move modifier up in the stack
+
+### bpy.ops.object.modifier_remove(modifier='', report=False, use_selected_objects=False)
+Remove a modifier from the active object
+
+### bpy.ops.object.modifier_set_active(modifier='')
+Activate the modifier to use as the context
+
+### bpy.ops.object.modifiers_clear()
+Clear all modifiers from the selected objects
+
+### bpy.ops.object.modifiers_copy_to_selected()
+Copy modifiers to other selected objects
+
+### bpy.ops.object.move_to_collection(collection_uid=-1, is_new=False, new_collection_name='')
+Move objects to a collection
+
+### bpy.ops.object.multires_base_apply(modifier='', apply_heuristic=True)
+Modify the base mesh to conform to the displaced mesh
+
+### bpy.ops.object.multires_external_pack()
+Pack displacements from an external file
+
+### bpy.ops.object.multires_external_save(filepath='', hide_props_region=True, check_existing=True, filter_blender=False, filter_backup=False, filter_image=False, filter_movie=False, filter_python=False, filter_font=False, filter_sound=False, filter_text=False, filter_archive=False, filter_btx=True, filter_alembic=False, filter_usd=False, filter_obj=False, filter_volume=False, filter_folder=True, filter_blenlib=False, filemode=9, relative_path=True, display_type='DEFAULT', sort_method='', modifier='')
+Save displacements to an external file
+
+### bpy.ops.object.multires_higher_levels_delete(modifier='')
+Deletes the higher resolution mesh, potential loss of detail
+
+### bpy.ops.object.multires_rebuild_subdiv(modifier='')
+Rebuilds all possible subdivisions levels to generate a lower resolution base mesh
+
+### bpy.ops.object.multires_reshape(modifier='')
+Copy vertex coordinates from other object
+
+### bpy.ops.object.multires_subdivide(modifier='', mode='CATMULL_CLARK')
+Add a new level of subdivision
+
+### bpy.ops.object.multires_unsubdivide(modifier='')
+Rebuild a lower subdivision level of the current base mesh
+
+### bpy.ops.object.ocean_bake(modifier='', free=False)
+Bake an image sequence of ocean data
+
+### bpy.ops.object.origin_clear()
+Clear the object's origin
+
+### bpy.ops.object.origin_set(type='GEOMETRY_ORIGIN', center='MEDIAN')
+Set the object's origin, by either moving the data, or set to center of data, or use 3D cursor
+
+### bpy.ops.object.parent_clear(type='CLEAR')
+Clear the object's parenting
+
+### bpy.ops.object.parent_inverse_apply()
+Apply the object's parent inverse to its data
+
+### bpy.ops.object.parent_no_inverse_set(keep_transform=False)
+Set the object's parenting without setting the inverse parent correction
+
+### bpy.ops.object.parent_set(type='OBJECT', xmirror=False, keep_transform=False)
+Set the object's parenting
+
+### bpy.ops.object.particle_system_add()
+Add a particle system
+
+### bpy.ops.object.particle_system_remove()
+Remove the selected particle system
+
+### bpy.ops.object.paste_transform(method='CURRENT', bake_step=0, use_mirror=False, mirror_axis_loc='x', mirror_axis_rot='z', use_relative=False)
+Pastes the matrix from the clipboard to the currently active pose bone or object. Uses world-space matrices
+
+### bpy.ops.object.paths_calculate(display_type='RANGE', range='SCENE')
+Generate motion paths for the selected objects
+
+### bpy.ops.object.paths_clear(only_selected=False)
+(undocumented operator)
+
+### bpy.ops.object.paths_update()
+Recalculate motion paths for selected objects
+
+### bpy.ops.object.paths_update_visible()
+Recalculate all visible motion paths for objects and poses
+
+### bpy.ops.object.pointcloud_random_add(align='WORLD', location=..., rotation=..., scale=...)
+Add a point cloud object to the scene
+
+### bpy.ops.object.posemode_toggle()
+Enable or disable posing/selecting bones
+
+### bpy.ops.object.quadriflow_remesh(use_mesh_symmetry=True, use_preserve_sharp=False, use_preserve_boundary=False, preserve_attributes=False, smooth_normals=False, mode='FACES', target_ratio=1.0, target_edge_length=0.10000000149011612, target_faces=4000, mesh_area=-1.0, seed=0)
+Create a new quad based mesh using the surface data of the current mesh. All data layers will be lost
+
+### bpy.ops.object.quick_explode(style='EXPLODE', amount=100, frame_duration=50, frame_start=1, frame_end=10, velocity=1.0, fade=True)
+Make selected objects explode
+
+### bpy.ops.object.quick_fur(density='MEDIUM', length=0.10000000149011612, radius=0.0010000000474974513, view_percentage=1.0, apply_hair_guides=True, use_noise=True, use_frizz=True)
+Add a fur setup to the selected objects
+
+### bpy.ops.object.quick_liquid(show_flows=False)
+Make selected objects liquid
+
+### bpy.ops.object.quick_smoke(style='SMOKE', show_flows=False)
+Use selected objects as smoke emitters
+
+### bpy.ops.object.randomize_transform(random_seed=0, use_delta=False, use_loc=True, loc=..., use_rot=True, rot=..., use_scale=True, scale_even=False, scale=...)
+Randomize objects location, rotation, and scale
+
+### bpy.ops.object.reset_override_library()
+Reset the selected local overrides to their linked references values
+
+### bpy.ops.object.rotation_clear(clear_delta=False)
+Clear the object's rotation
+
+### bpy.ops.object.scale_clear(clear_delta=False)
+Clear the object's scale
+
+### bpy.ops.object.select_all(action='TOGGLE')
+Change selection of all visible objects in scene
+
+### bpy.ops.object.select_by_type(extend=False, type='MESH')
+Select all visible objects that are of a type
+
+### bpy.ops.object.select_camera(extend=False)
+Select the active camera
+
+### bpy.ops.object.select_grouped(extend=False, type='CHILDREN_RECURSIVE')
+Select all visible objects grouped by various properties
+
+### bpy.ops.object.select_hierarchy(direction='PARENT', extend=False)
+Select object relative to the active object's position in the hierarchy
+
+### bpy.ops.object.select_less()
+Deselect objects at the boundaries of parent/child relationships
+
+### bpy.ops.object.select_linked(extend=False, type='OBDATA')
+Select all visible objects that are linked
+
+### bpy.ops.object.select_mirror(extend=False)
+Select the mirror objects of the selected object e.g. "L.sword" and "R.sword"
+
+### bpy.ops.object.select_more()
+Select connected parent/child objects
+
+### bpy.ops.object.select_pattern(pattern='*', case_sensitive=False, extend=True)
+Select objects matching a naming pattern
+
+### bpy.ops.object.select_random(ratio=0.5, seed=0, action='SELECT')
+Select or deselect random visible objects
+
+### bpy.ops.object.select_same_collection(collection='')
+Select object in the same collection
+
+### bpy.ops.object.shade_auto_smooth(use_auto_smooth=True, angle=0.5235987901687622)
+Add modifier to automatically set the sharpness of mesh edges based on the angle between the neighboring faces
+
+### bpy.ops.object.shade_flat(keep_sharp_edges=True)
+Render and display faces uniform, using face normals
+
+### bpy.ops.object.shade_smooth(keep_sharp_edges=True)
+Render and display faces smooth, using interpolated vertex normals
+
+### bpy.ops.object.shade_smooth_by_angle(angle=0.5235987901687622, keep_sharp_edges=True)
+Set the sharpness of mesh edges based on the angle between the neighboring faces
+
+### bpy.ops.object.shaderfx_add(type='FX_BLUR')
+Add a visual effect to the active object
+
+### bpy.ops.object.shaderfx_copy(shaderfx='')
+Duplicate effect at the same position in the stack
+
+### bpy.ops.object.shaderfx_move_down(shaderfx='')
+Move effect down in the stack
+
+### bpy.ops.object.shaderfx_move_to_index(shaderfx='', index=0)
+Change the effect's position in the list so it evaluates after the set number of others
+
+### bpy.ops.object.shaderfx_move_up(shaderfx='')
+Move effect up in the stack
+
+### bpy.ops.object.shaderfx_remove(shaderfx='', report=False)
+Remove a effect from the active Grease Pencil object
+
+### bpy.ops.object.shape_key_add(from_mix=True)
+Add shape key to the object
+
+### bpy.ops.object.shape_key_apply_to_basis()
+Apply deformations of selected shape keys to the basis key, removing them
+
+### bpy.ops.object.shape_key_clear()
+Reset the weights of all shape keys to 0 or to the closest value respecting the limits
+
+### bpy.ops.object.shape_key_copy()
+Duplicate the active shape key
+
+### bpy.ops.object.shape_key_lock(action='LOCK')
+Change the lock state of all shape keys of active object
+
+### bpy.ops.object.shape_key_make_basis()
+Make the active shape key the new basis key, effectively applying it to the mesh.
+Note that this applies the shape key at its 100% value
+
+### bpy.ops.object.shape_key_mirror(use_topology=False)
+Mirror the active shape key along the local X axis
+
+### bpy.ops.object.shape_key_move(type='TOP')
+Move selected shape keys up/down in the list
+
+### bpy.ops.object.shape_key_remove(all=False, apply_mix=False)
+Remove selected shape keys from the object
+
+### bpy.ops.object.shape_key_retime()
+Resets the timing for absolute shape keys
+
+### bpy.ops.object.shape_key_transfer(mode='OFFSET', use_clamp=False)
+Copy the active shape key of another selected object to this one
+
+### bpy.ops.object.simulation_nodes_cache_bake(selected=False)
+Bake simulations in geometry nodes modifiers
+
+### bpy.ops.object.simulation_nodes_cache_calculate_to_frame(selected=False)
+Calculate simulations in geometry nodes modifiers from the start to current frame
+
+### bpy.ops.object.simulation_nodes_cache_delete(selected=False)
+Delete cached/baked simulations in geometry nodes modifiers
+
+### bpy.ops.object.skin_armature_create(modifier='')
+Create an armature that parallels the skin layout
+
+### bpy.ops.object.skin_loose_mark_clear(action='MARK')
+Mark/clear selected vertices as loose
+
+### bpy.ops.object.skin_radii_equalize()
+Make skin radii of selected vertices equal on each axis
+
+### bpy.ops.object.skin_root_mark()
+Mark selected vertices as roots
+
+### bpy.ops.object.speaker_add(enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add a speaker object to the scene
+
+### bpy.ops.object.subdivision_set(level=1, relative=False, ensure_modifier=True)
+Sets a Subdivision Surface level (1 to 5)
+
+### bpy.ops.object.surfacedeform_bind(modifier='')
+Bind mesh to target in surface deform modifier
+
+### bpy.ops.object.text_add(size=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Add a text object to the scene
+
+### bpy.ops.object.track_clear(type='CLEAR')
+Clear tracking constraint or flag from object
+
+### bpy.ops.object.track_set(type='DAMPTRACK')
+Make the object track another object, using various methods/constraints
+
+### bpy.ops.object.transfer_mode(use_flash_on_transfer=True)
+Switches the active object and assigns the same mode to a new one under the mouse cursor, leaving the active mode in the current one
+
+### bpy.ops.object.transform_apply(location=True, rotation=True, scale=True, properties=True, corrective_flip_normals=True, isolate_users=False)
+Apply the object's transformation to its data
+
+### bpy.ops.object.transform_axis_target()
+Interactively point cameras and lights to the surface under the pointer (Ctrl to translate)
+
+### bpy.ops.object.transform_to_mouse(name='', session_uid=0, matrix=..., drop_x=0, drop_y=0)
+Snap selected item(s) to the mouse location
+
+### bpy.ops.object.transforms_to_deltas(mode='ALL', reset_values=True)
+Convert normal object transforms to delta transforms, any existing delta transforms will be included as well
+
+### bpy.ops.object.unlink_data()
+(undocumented operator)
+
+### bpy.ops.object.update_shapes(use_mirror=False)
+Update existing shape keys with the vertex positions of selected objects with matching names
+
+### bpy.ops.object.vertex_group_add()
+Add a new vertex group to the active object
+
+### bpy.ops.object.vertex_group_assign()
+Assign the selected vertices to the active vertex group
+
+### bpy.ops.object.vertex_group_assign_new()
+Assign the selected vertices to a new vertex group
+
+### bpy.ops.object.vertex_group_clean(group_select_mode='', limit=0.0, keep_single=False)
+Remove vertex group assignments which are not required
+
+### bpy.ops.object.vertex_group_copy()
+Make a copy of the active vertex group
+
+### bpy.ops.object.vertex_group_copy_to_selected()
+Replace vertex groups of selected objects by vertex groups of active object
+
+### bpy.ops.object.vertex_group_deselect()
+Deselect all selected vertices assigned to the active vertex group
+
+### bpy.ops.object.vertex_group_invert(group_select_mode='', auto_assign=True, auto_remove=True)
+Invert active vertex group's weights
+
+### bpy.ops.object.vertex_group_levels(group_select_mode='', offset=0.0, gain=1.0)
+Add some offset and multiply with some gain the weights of the active vertex group
+
+### bpy.ops.object.vertex_group_limit_total(group_select_mode='', limit=4)
+Limit deform weights associated with a vertex to a specified number by removing lowest weights
+
+### bpy.ops.object.vertex_group_lock(action='TOGGLE', mask='ALL')
+Change the lock state of all or some vertex groups of active object
+
+### bpy.ops.object.vertex_group_mirror(mirror_weights=True, flip_group_names=True, all_groups=False, use_topology=False)
+Mirror vertex group, flip weights and/or names, editing only selected vertices, flipping when both sides are selected otherwise copy from unselected
+
+### bpy.ops.object.vertex_group_move(direction='UP')
+Move the active vertex group up/down in the list
+
+### bpy.ops.object.vertex_group_normalize()
+Normalize weights of the active vertex group, so that the highest ones are now 1.0
+
+### bpy.ops.object.vertex_group_normalize_all(group_select_mode='', lock_active=True)
+Normalize all weights of all vertex groups, so that for each vertex, the sum of all weights is 1.0
+
+### bpy.ops.object.vertex_group_quantize(group_select_mode='', steps=4)
+Set weights to a fixed number of steps
+
+### bpy.ops.object.vertex_group_remove(all=False, all_unlocked=False)
+Delete the active or all vertex groups from the active object
+
+### bpy.ops.object.vertex_group_remove_from(use_all_groups=False, use_all_verts=False)
+Remove the selected vertices from active or all vertex group(s)
+
+### bpy.ops.object.vertex_group_select()
+Select all the vertices assigned to the active vertex group
+
+### bpy.ops.object.vertex_group_set_active(group='')
+Set the active vertex group
+
+### bpy.ops.object.vertex_group_smooth(group_select_mode='', factor=0.5, repeat=1, expand=0.0)
+Smooth weights for selected vertices
+
+### bpy.ops.object.vertex_group_sort(sort_type='NAME')
+Sort vertex groups
+
+### bpy.ops.object.vertex_parent_set()
+Parent selected objects to the selected vertices
+
+### bpy.ops.object.vertex_weight_copy()
+Copy weights from active to selected
+
+### bpy.ops.object.vertex_weight_delete(weight_group=-1)
+Delete this weight from the vertex (disabled if vertex group is locked)
+
+### bpy.ops.object.vertex_weight_normalize_active_vertex()
+Normalize active vertex's weights
+
+### bpy.ops.object.vertex_weight_paste(weight_group=-1)
+Copy this group's weight to other selected vertices (disabled if vertex group is locked)
+
+### bpy.ops.object.vertex_weight_set_active(weight_group=-1)
+Set as active vertex group
+
+### bpy.ops.object.visual_geometry_to_objects()
+Convert geometry and instances into editable objects and collections
+
+### bpy.ops.object.visual_transform_apply()
+Apply the object's visual transformation to its data
+
+### bpy.ops.object.volume_add(align='WORLD', location=..., rotation=..., scale=...)
+Add a volume object to the scene
+
+### bpy.ops.object.volume_import(filepath='', directory='', files=..., hide_props_region=True, check_existing=False, filter_blender=False, filter_backup=False, filter_image=False, filter_movie=False, filter_python=False, filter_font=False, filter_sound=False, filter_text=False, filter_archive=False, filter_btx=False, filter_alembic=False, filter_usd=False, filter_obj=False, filter_volume=True, filter_folder=True, filter_blenlib=False, filemode=9, relative_path=True, display_type='DEFAULT', sort_method='', use_sequence_detection=True, align='WORLD', location=..., rotation=..., scale=...)
+Import OpenVDB volume file
+
+### bpy.ops.object.voxel_remesh()
+Calculates a new manifold mesh based on the volume of the current mesh. All data layers will be lost
+
+### bpy.ops.object.voxel_size_edit()
+Modify the mesh voxel size interactively used in the voxel remesher
+
+## bpy.ops.curve
+
+### bpy.ops.curve.cyclic_toggle(direction='CYCLIC_U')
+Make active spline closed/open loop
+
+### bpy.ops.curve.de_select_first()
+(De)select first of visible part of each NURBS
+
+### bpy.ops.curve.de_select_last()
+(De)select last of visible part of each NURBS
+
+### bpy.ops.curve.decimate(ratio=1.0)
+Simplify selected curves
+
+### bpy.ops.curve.delete(type='VERT')
+Delete selected control points or segments
+
+### bpy.ops.curve.dissolve_verts()
+Delete selected control points, correcting surrounding handles
+
+### bpy.ops.curve.draw(error_threshold=0.0, fit_method='REFIT', corner_angle=1.2217304706573486, use_cyclic=True, stroke=..., wait_for_input=True)
+Draw a freehand spline
+
+### bpy.ops.curve.duplicate()
+Duplicate selected control points
+
+### bpy.ops.curve.duplicate_move(CURVE_OT_duplicate=..., TRANSFORM_OT_translate=...)
+Duplicate curve and move
+
+### bpy.ops.curve.extrude(mode='TRANSLATION')
+Extrude selected control point(s)
+
+### bpy.ops.curve.extrude_move(CURVE_OT_extrude=..., TRANSFORM_OT_translate=...)
+Extrude curve and move result
+
+### bpy.ops.curve.handle_type_set(type='AUTOMATIC')
+Set type of handles for selected control points
+
+### bpy.ops.curve.hide(unselected=False)
+Hide (un)selected control points
+
+### bpy.ops.curve.make_segment()
+Join two curves by their selected ends
+
+### bpy.ops.curve.match_texture_space()
+Match texture space to object's bounding box
+
+### bpy.ops.curve.normals_make_consistent(calc_length=False)
+Recalculate the direction of selected handles
+
+### bpy.ops.curve.pen(extend=False, deselect=False, toggle=False, deselect_all=False, select_passthrough=False, extrude_point=False, extrude_handle='VECTOR', delete_point=False, insert_point=False, move_segment=False, select_point=False, move_point=False, close_spline=True, close_spline_method='OFF', toggle_vector=False, cycle_handle_type=False)
+Construct and edit splines
+
+### bpy.ops.curve.primitive_bezier_circle_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a Bézier Circle
+
+### bpy.ops.curve.primitive_bezier_curve_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a Bézier Curve
+
+### bpy.ops.curve.primitive_nurbs_circle_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a Nurbs Circle
+
+### bpy.ops.curve.primitive_nurbs_curve_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a Nurbs Curve
+
+### bpy.ops.curve.primitive_nurbs_path_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a Path
+
+### bpy.ops.curve.radius_set(radius=1.0)
+Set per-point radius which is used for bevel tapering
+
+### bpy.ops.curve.reveal(select=True)
+Reveal hidden control points
+
+### bpy.ops.curve.select_all(action='TOGGLE')
+(De)select all control points
+
+### bpy.ops.curve.select_less()
+Deselect control points at the boundary of each selection region
+
+### bpy.ops.curve.select_linked()
+Select all control points linked to the current selection
+
+### bpy.ops.curve.select_linked_pick(deselect=False)
+Select all control points linked to already selected ones
+
+### bpy.ops.curve.select_more()
+Select control points at the boundary of each selection region
+
+### bpy.ops.curve.select_next()
+Select control points following already selected ones along the curves
+
+### bpy.ops.curve.select_nth(skip=1, nth=1, offset=0)
+Deselect every Nth point starting from the active one
+
+### bpy.ops.curve.select_previous()
+Select control points preceding already selected ones along the curves
+
+### bpy.ops.curve.select_random(ratio=0.5, seed=0, action='SELECT')
+Randomly select some control points
+
+### bpy.ops.curve.select_row()
+Select a row of control points including active one. Successive use on the same point switches between U/V directions
+
+### bpy.ops.curve.select_similar(type='WEIGHT', compare='EQUAL', threshold=0.10000000149011612)
+Select similar curve points by property type
+
+### bpy.ops.curve.separate()
+Separate selected points from connected unselected points into a new object
+
+### bpy.ops.curve.shade_flat()
+Set shading to flat
+
+### bpy.ops.curve.shade_smooth()
+Set shading to smooth
+
+### bpy.ops.curve.shortest_path_pick()
+Select shortest path between two selections
+
+### bpy.ops.curve.smooth()
+Flatten angles of selected points
+
+### bpy.ops.curve.smooth_radius()
+Interpolate radii of selected points
+
+### bpy.ops.curve.smooth_tilt()
+Interpolate tilt of selected points
+
+### bpy.ops.curve.smooth_weight()
+Interpolate weight of selected points
+
+### bpy.ops.curve.spin(center=..., axis=...)
+Extrude selected boundary row around pivot point and current view axis
+
+### bpy.ops.curve.spline_type_set(type='POLY', use_handles=False)
+Set type of active spline
+
+### bpy.ops.curve.spline_weight_set(weight=1.0)
+Set softbody goal weight for selected points
+
+### bpy.ops.curve.split()
+Split off selected points from connected unselected points
+
+### bpy.ops.curve.subdivide(number_cuts=1)
+Subdivide selected segments
+
+### bpy.ops.curve.switch_direction()
+Switch direction of selected splines
+
+### bpy.ops.curve.tilt_clear()
+Clear the tilt of selected control points
+
+### bpy.ops.curve.vertex_add(location=...)
+Add a new control point (linked to only selected end-curve one, if any)
+
+## bpy.ops.surface
+
+### bpy.ops.surface.primitive_nurbs_surface_circle_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a NURBS surface circle
+
+### bpy.ops.surface.primitive_nurbs_surface_curve_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a NURBS surface curve
+
+### bpy.ops.surface.primitive_nurbs_surface_cylinder_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a NURBS surface cylinder
+
+### bpy.ops.surface.primitive_nurbs_surface_sphere_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a NURBS surface sphere
+
+### bpy.ops.surface.primitive_nurbs_surface_surface_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a NURBS surface patch
+
+### bpy.ops.surface.primitive_nurbs_surface_torus_add(radius=1.0, enter_editmode=False, align='WORLD', location=..., rotation=..., scale=...)
+Construct a NURBS surface torus
+
+## bmesh.ops
+
+### bmesh.ops.average_vert_facedata
+BMeshOpFunc bmesh.ops.average_vert_facedata(bmesh, verts=[])
+  -> dict()
+
+### bmesh.ops.beautify_fill
+BMeshOpFunc bmesh.ops.beautify_fill(bmesh, faces=[], edges=[], use_restrict_tag=False, method='AREA')
+  -> dict(geom=[])
+
+### bmesh.ops.bevel
+BMeshOpFunc bmesh.ops.bevel(bmesh, geom=[], offset=0.0, offset_type='OFFSET', profile_type='SUPERELLIPSE', segments=0, profile=0.0, affect='VERTICES', clamp_overlap=False, material=0, loop_slide=False, mark_seam=False, mark_sharp=False, harden_normals=False, face_strength_mode='NONE', miter_outer='SHARP', miter_inner='SHARP', spread=0.0, custom_profile=None, vmesh_method='ADJ')
+  -> dict(faces=[], edges=[], verts=[])
+
+### bmesh.ops.bisect_edges
+BMeshOpFunc bmesh.ops.bisect_edges(bmesh, edges=[], cuts=0, edge_percents={})
+  -> dict(geom_split=[])
+
+### bmesh.ops.bisect_plane
+BMeshOpFunc bmesh.ops.bisect_plane(bmesh, geom=[], dist=0.0, plane_co=Vector(), plane_no=Vector(), use_snap_center=False, clear_outer=False, clear_inner=False)
+  -> dict(geom_cut=[], geom=[])
+
+### bmesh.ops.bmesh_to_mesh
+BMeshOpFunc bmesh.ops.bmesh_to_mesh(bmesh, mesh=None, object=None)
+  -> dict()
+
+### bmesh.ops.bridge_loops
+BMeshOpFunc bmesh.ops.bridge_loops(bmesh, edges=[], use_pairs=False, use_cyclic=False, use_merge=False, merge_factor=0.0, twist_offset=0)
+  -> dict(faces=[], edges=[])
+
+### bmesh.ops.circularize
+BMeshOpFunc bmesh.ops.circularize(bmesh, geom=[], factor=0.0, custom_radius=0.0, angle=0.0, fit_method=0, flatten=0.0, regular=False, lock_x=False, lock_y=False, lock_z=False, mirror_x=False, mirror_y=False, mirror_z=False)
+  -> dict()
+
+### bmesh.ops.collapse
+BMeshOpFunc bmesh.ops.collapse(bmesh, edges=[], uvs=False)
+  -> dict()
+
+### bmesh.ops.collapse_uvs
+BMeshOpFunc bmesh.ops.collapse_uvs(bmesh, edges=[])
+  -> dict()
+
+### bmesh.ops.connect_vert_pair
+BMeshOpFunc bmesh.ops.connect_vert_pair(bmesh, verts=[], verts_exclude=[], faces_exclude=[])
+  -> dict(edges=[])
+
+### bmesh.ops.connect_verts
+BMeshOpFunc bmesh.ops.connect_verts(bmesh, verts=[], faces_exclude=[], check_degenerate=False)
+  -> dict(edges=[])
+
+### bmesh.ops.connect_verts_concave
+BMeshOpFunc bmesh.ops.connect_verts_concave(bmesh, faces=[])
+  -> dict(edges=[], faces=[])
+
+### bmesh.ops.connect_verts_nonplanar
+BMeshOpFunc bmesh.ops.connect_verts_nonplanar(bmesh, angle_limit=0.0, faces=[])
+  -> dict(edges=[], faces=[])
+
+### bmesh.ops.contextual_create
+BMeshOpFunc bmesh.ops.contextual_create(bmesh, geom=[], mat_nr=0, use_smooth=False)
+  -> dict(faces=[], edges=[])
+
+### bmesh.ops.convex_hull
+BMeshOpFunc bmesh.ops.convex_hull(bmesh, input=[], use_existing_faces=False)
+  -> dict(geom=[], geom_interior=[], geom_unused=[], geom_holes=[])
+
+### bmesh.ops.create_circle
+BMeshOpFunc bmesh.ops.create_circle(bmesh, cap_ends=False, cap_tris=False, segments=0, radius=0.0, matrix=Matrix(), calc_uvs=False)
+  -> dict(verts=[])
+
+### bmesh.ops.create_cone
+BMeshOpFunc bmesh.ops.create_cone(bmesh, cap_ends=False, cap_tris=False, segments=0, radius1=0.0, radius2=0.0, depth=0.0, matrix=Matrix(), calc_uvs=False)
+  -> dict(verts=[])
+
+### bmesh.ops.create_cube
+BMeshOpFunc bmesh.ops.create_cube(bmesh, size=0.0, matrix=Matrix(), calc_uvs=False)
+  -> dict(verts=[])
+
+### bmesh.ops.create_grid
+BMeshOpFunc bmesh.ops.create_grid(bmesh, x_segments=0, y_segments=0, size=0.0, matrix=Matrix(), calc_uvs=False)
+  -> dict(verts=[])
+
+### bmesh.ops.create_icosphere
+BMeshOpFunc bmesh.ops.create_icosphere(bmesh, subdivisions=0, radius=0.0, matrix=Matrix(), calc_uvs=False)
+  -> dict(verts=[])
+
+### bmesh.ops.create_monkey
+BMeshOpFunc bmesh.ops.create_monkey(bmesh, matrix=Matrix(), calc_uvs=False)
+  -> dict(verts=[])
+
+### bmesh.ops.create_quadsphere
+BMeshOpFunc bmesh.ops.create_quadsphere(bmesh, segments=0, method='EVEN_AREA', radius=0.0, matrix=Matrix(), calc_uvs=False)
+  -> dict(verts=[])
+
+### bmesh.ops.create_uvsphere
+BMeshOpFunc bmesh.ops.create_uvsphere(bmesh, u_segments=0, v_segments=0, radius=0.0, matrix=Matrix(), calc_uvs=False)
+  -> dict(verts=[])
+
+### bmesh.ops.create_vert
+BMeshOpFunc bmesh.ops.create_vert(bmesh, co=Vector())
+  -> dict(vert=[])
+
+### bmesh.ops.curve_edge_loops_between_selected
+BMeshOpFunc bmesh.ops.curve_edge_loops_between_selected(bmesh, geom=[], factor=0.0, clamp_elevation='NONE', extend_loop=False, regular=False, lock_x=False, lock_y=False, lock_z=False, interpolation='CUBIC')
+  -> dict()
+
+### bmesh.ops.delete
+BMeshOpFunc bmesh.ops.delete(bmesh, geom=[], context='VERTS')
+  -> dict()
+
+### bmesh.ops.dissolve_degenerate
+BMeshOpFunc bmesh.ops.dissolve_degenerate(bmesh, dist=0.0, edges=[])
+  -> dict()
+
+### bmesh.ops.dissolve_edges
+BMeshOpFunc bmesh.ops.dissolve_edges(bmesh, edges=[], use_verts=False, use_face_split=False, angle_threshold=0.0, use_preserve_quads=False)
+  -> dict(region=[])
+
+### bmesh.ops.dissolve_faces
+BMeshOpFunc bmesh.ops.dissolve_faces(bmesh, faces=[], use_verts=False)
+  -> dict(region=[])
+
+### bmesh.ops.dissolve_limit
+BMeshOpFunc bmesh.ops.dissolve_limit(bmesh, angle_limit=0.0, use_dissolve_boundaries=False, verts=[], edges=[], delimit={})
+  -> dict(region=[])
+
+### bmesh.ops.dissolve_verts
+BMeshOpFunc bmesh.ops.dissolve_verts(bmesh, verts=[], use_face_split=False, use_boundary_tear=False)
+  -> dict()
+
+### bmesh.ops.duplicate
+BMeshOpFunc bmesh.ops.duplicate(bmesh, geom=[], dest=None, use_select_history=False, use_edge_flip_from_face=False)
+  -> dict(geom_orig=[], geom=[], vert_map={}, edge_map={}, face_map={}, boundary_map={}, isovert_map={})
+
+### bmesh.ops.edgeloop_fill
+BMeshOpFunc bmesh.ops.edgeloop_fill(bmesh, edges=[], mat_nr=0, use_smooth=False)
+  -> dict(faces=[])
+
+### bmesh.ops.edgenet_fill
+BMeshOpFunc bmesh.ops.edgenet_fill(bmesh, edges=[], mat_nr=0, use_smooth=False, sides=0)
+  -> dict(faces=[])
+
+### bmesh.ops.edgenet_prepare
+BMeshOpFunc bmesh.ops.edgenet_prepare(bmesh, edges=[])
+  -> dict(edges=[])
+
+### bmesh.ops.extrude_discrete_faces
+BMeshOpFunc bmesh.ops.extrude_discrete_faces(bmesh, faces=[], use_normal_flip=False, use_select_history=False)
+  -> dict(faces=[])
+
+### bmesh.ops.extrude_edge_only
+BMeshOpFunc bmesh.ops.extrude_edge_only(bmesh, edges=[], use_normal_flip=False, use_select_history=False)
+  -> dict(geom=[])
+
+### bmesh.ops.extrude_face_region
+BMeshOpFunc bmesh.ops.extrude_face_region(bmesh, geom=[], edges_exclude={}, use_keep_orig=False, use_normal_flip=False, use_normal_from_adjacent=False, use_dissolve_ortho_edges=False, use_select_history=False, skip_input_flip=False)
+  -> dict(geom=[])
+
+### bmesh.ops.extrude_vert_indiv
+BMeshOpFunc bmesh.ops.extrude_vert_indiv(bmesh, verts=[], use_select_history=False)
+  -> dict(edges=[], verts=[])
+
+### bmesh.ops.face_attribute_fill
+BMeshOpFunc bmesh.ops.face_attribute_fill(bmesh, faces=[], use_normals=False, use_data=False)
+  -> dict(faces_fail=[])
+
+### bmesh.ops.find_doubles
+BMeshOpFunc bmesh.ops.find_doubles(bmesh, verts=[], keep_verts=[], use_connected=False, dist=0.0)
+  -> dict(targetmap={})
+
+### bmesh.ops.fit_edge_loops_to_annotation
+BMeshOpFunc bmesh.ops.fit_edge_loops_to_annotation(bmesh, geom=[], factor=0.0, method='SPREAD', strokes=None, lock_x=False, lock_y=False, lock_z=False)
+  -> dict()
+
+### bmesh.ops.flatten
+BMeshOpFunc bmesh.ops.flatten(bmesh, geom=[], factor=0.0, method=0, view_normal=Vector(), lock_x=False, lock_y=False, lock_z=False)
+  -> dict()
+
+### bmesh.ops.flip_quad_tessellation
+BMeshOpFunc bmesh.ops.flip_quad_tessellation(bmesh, faces=[])
+  -> dict()
+
+### bmesh.ops.grid_fill
+BMeshOpFunc bmesh.ops.grid_fill(bmesh, edges=[], mat_nr=0, use_smooth=False, use_interp_simple=False)
+  -> dict(faces=[])
+
+### bmesh.ops.holes_fill
+BMeshOpFunc bmesh.ops.holes_fill(bmesh, edges=[], sides=0)
+  -> dict(faces=[])
+
+### bmesh.ops.inset_individual
+BMeshOpFunc bmesh.ops.inset_individual(bmesh, faces=[], thickness=0.0, depth=0.0, use_even_offset=False, use_interpolate=False, use_relative_offset=False)
+  -> dict(faces=[])
+
+### bmesh.ops.inset_region
+BMeshOpFunc bmesh.ops.inset_region(bmesh, faces=[], faces_exclude=[], use_boundary=False, use_even_offset=False, use_interpolate=False, use_relative_offset=False, use_edge_rail=False, thickness=0.0, depth=0.0, use_outset=False)
+  -> dict(faces=[])
+
+### bmesh.ops.join_triangles
+BMeshOpFunc bmesh.ops.join_triangles(bmesh, faces=[], cmp_seam=False, cmp_sharp=False, cmp_uvs=False, cmp_vcols=False, cmp_materials=False, angle_face_threshold=0.0, angle_shape_threshold=0.0, topology_influence=0.0, deselect_joined=False)
+  -> dict(faces=[])
+
+### bmesh.ops.mesh_to_bmesh
+BMeshOpFunc bmesh.ops.mesh_to_bmesh(bmesh, mesh=None, object=None, use_shapekey=False)
+  -> dict()
+
+### bmesh.ops.mirror
+BMeshOpFunc bmesh.ops.mirror(bmesh, geom=[], matrix=Matrix(), merge_dist=0.0, axis='X', mirror_u=False, mirror_v=False, mirror_udim=False, use_shapekey=False)
+  -> dict(geom=[])
+
+### bmesh.ops.object_load_bmesh
+BMeshOpFunc bmesh.ops.object_load_bmesh(bmesh, scene=None, object=None)
+  -> dict()
+
+### bmesh.ops.offset_edgeloops
+BMeshOpFunc bmesh.ops.offset_edgeloops(bmesh, edges=[], use_cap_endpoint=False)
+  -> dict(edges=[])
+
+### bmesh.ops.planar_faces
+BMeshOpFunc bmesh.ops.planar_faces(bmesh, faces=[], iterations=0, factor=0.0)
+  -> dict(geom=[])
+
+### bmesh.ops.pointmerge
+BMeshOpFunc bmesh.ops.pointmerge(bmesh, verts=[], merge_co=Vector(), vert_target=None)
+  -> dict()
+
+### bmesh.ops.pointmerge_facedata
+BMeshOpFunc bmesh.ops.pointmerge_facedata(bmesh, verts=[], vert_target=None)
+  -> dict()
+
+### bmesh.ops.poke
+BMeshOpFunc bmesh.ops.poke(bmesh, faces=[], offset=0.0, center_mode='MEAN_WEIGHTED', use_relative_offset=False)
+  -> dict(verts=[], faces=[])
+
+### bmesh.ops.recalc_face_normals
+BMeshOpFunc bmesh.ops.recalc_face_normals(bmesh, faces=[])
+  -> dict()
+
+### bmesh.ops.region_extend
+BMeshOpFunc bmesh.ops.region_extend(bmesh, geom=[], use_contract=False, use_faces=False, use_face_step=False)
+  -> dict(geom=[])
+
+### bmesh.ops.relax_edge_loops
+BMeshOpFunc bmesh.ops.relax_edge_loops(bmesh, geom=[], interpolation='CUBIC', iterations=0, even_spacing=False)
+  -> dict()
+
+### bmesh.ops.remove_doubles
+BMeshOpFunc bmesh.ops.remove_doubles(bmesh, verts=[], use_connected=False, dist=0.0)
+  -> dict()
+
+### bmesh.ops.reverse_colors
+BMeshOpFunc bmesh.ops.reverse_colors(bmesh, faces=[], color_index=0)
+  -> dict()
+
+### bmesh.ops.reverse_faces
+BMeshOpFunc bmesh.ops.reverse_faces(bmesh, faces=[], flip_multires=False)
+  -> dict()
+
+### bmesh.ops.reverse_uvs
+BMeshOpFunc bmesh.ops.reverse_uvs(bmesh, faces=[])
+  -> dict()
+
+### bmesh.ops.rotate
+BMeshOpFunc bmesh.ops.rotate(bmesh, cent=Vector(), matrix=Matrix(), verts=[], space=Matrix(), use_shapekey=False)
+  -> dict()
+
+### bmesh.ops.rotate_colors
+BMeshOpFunc bmesh.ops.rotate_colors(bmesh, faces=[], use_ccw=False, color_index=0)
+  -> dict()
+
+### bmesh.ops.rotate_edges
+BMeshOpFunc bmesh.ops.rotate_edges(bmesh, edges=[], use_ccw=False)
+  -> dict(edges=[])
+
+### bmesh.ops.rotate_uvs
+BMeshOpFunc bmesh.ops.rotate_uvs(bmesh, faces=[], use_ccw=False)
+  -> dict()
+
+### bmesh.ops.scale
+BMeshOpFunc bmesh.ops.scale(bmesh, vec=Vector(), space=Matrix(), verts=[], use_shapekey=False)
+  -> dict()
+
+### bmesh.ops.smooth_laplacian_vert
+BMeshOpFunc bmesh.ops.smooth_laplacian_vert(bmesh, verts=[], lambda_factor=0.0, lambda_border=0.0, use_x=False, use_y=False, use_z=False, preserve_volume=False)
+  -> dict()
+
+### bmesh.ops.smooth_vert
+BMeshOpFunc bmesh.ops.smooth_vert(bmesh, verts=[], factor=0.0, mirror_clip_x=False, mirror_clip_y=False, mirror_clip_z=False, clip_dist=0.0, use_axis_x=False, use_axis_y=False, use_axis_z=False)
+  -> dict()
+
+### bmesh.ops.solidify
+BMeshOpFunc bmesh.ops.solidify(bmesh, geom=[], thickness=0.0)
+  -> dict(geom=[])
+
+### bmesh.ops.space_edge_loops_evenly
+BMeshOpFunc bmesh.ops.space_edge_loops_evenly(bmesh, geom=[], interpolation='CUBIC', factor=0.0, lock_x=False, lock_y=False, lock_z=False)
+  -> dict()
+
+### bmesh.ops.spin
+BMeshOpFunc bmesh.ops.spin(bmesh, geom=[], cent=Vector(), axis=Vector(), dvec=Vector(), angle=0.0, space=Matrix(), steps=0, use_merge=False, use_normal_flip=False, use_duplicate=False)
+  -> dict(geom_last=[])
+
+### bmesh.ops.split
+BMeshOpFunc bmesh.ops.split(bmesh, geom=[], dest=None, use_only_faces=False)
+  -> dict(geom=[], boundary_map={}, isovert_map={})
+
+### bmesh.ops.split_edges
+BMeshOpFunc bmesh.ops.split_edges(bmesh, edges=[], verts=[], use_verts=False)
+  -> dict(edges=[])
+
+### bmesh.ops.subdivide_edgering
+BMeshOpFunc bmesh.ops.subdivide_edgering(bmesh, edges=[], interp_mode='LINEAR', smooth=0.0, cuts=0, profile_shape='SMOOTH', profile_shape_factor=0.0)
+  -> dict(faces=[])
+
+### bmesh.ops.subdivide_edges
+BMeshOpFunc bmesh.ops.subdivide_edges(bmesh, edges=[], smooth=0.0, smooth_falloff='SMOOTH', fractal=0.0, along_normal=0.0, cuts=0, seed=0, custom_patterns={}, edge_percents={}, quad_corner_type='STRAIGHT_CUT', use_grid_fill=False, use_single_edge=False, use_only_quads=False, use_sphere=False, use_smooth_even=False)
+  -> dict(geom_inner=[], geom_split=[], geom=[])
+
+### bmesh.ops.symmetrize
+BMeshOpFunc bmesh.ops.symmetrize(bmesh, input=[], direction='-X', dist=0.0, use_shapekey=False)
+  -> dict(geom=[])
+
+### bmesh.ops.transform
+BMeshOpFunc bmesh.ops.transform(bmesh, matrix=Matrix(), space=Matrix(), verts=[], use_shapekey=False)
+  -> dict()
+
+### bmesh.ops.translate
+BMeshOpFunc bmesh.ops.translate(bmesh, vec=Vector(), space=Matrix(), verts=[], use_shapekey=False)
+  -> dict()
+
+### bmesh.ops.triangle_fill
+BMeshOpFunc bmesh.ops.triangle_fill(bmesh, use_beauty=False, use_dissolve=False, edges=[], normal=Vector())
+  -> dict(geom=[])
+
+### bmesh.ops.triangulate
+BMeshOpFunc bmesh.ops.triangulate(bmesh, faces=[], quad_method='BEAUTY', ngon_method='BEAUTY')
+  -> dict(edges=[], faces=[], face_map={}, face_map_double={})
+
+### bmesh.ops.unsubdivide
+BMeshOpFunc bmesh.ops.unsubdivide(bmesh, verts=[], iterations=0)
+  -> dict()
+
+### bmesh.ops.weld_verts
+BMeshOpFunc bmesh.ops.weld_verts(bmesh, targetmap={}, use_centroid=False, average_vert_data=False)
+  -> dict()
+
+### bmesh.ops.wireframe
+BMeshOpFunc bmesh.ops.wireframe(bmesh, faces=[], thickness=0.0, offset=0.0, use_replace=False, use_boundary=False, use_even_offset=False, use_crease=False, crease_weight=0.0, use_relative_offset=False, material_offset=0)
+  -> dict(faces=[])
+
+## bmesh.types.BMesh methods
+
+### BMesh.calc_loop_triangles
+.. method:: calc_loop_triangles()
+
+   Calculate triangle tessellation from quads/ngons.
+
+   :return: The triangulated faces.
+   :rtype: list[tuple[:class:`bmesh.types.BMLoop`, :class:`bmesh.types.BMLoop`, :class:`bmesh.types.BMLoop`]]
+
+### BMesh.calc_volume
+.. method:: calc_volume(*, signed=False)
+
+   Calculate mesh volume based on face normals.
+
+   :param signed: when signed is true, negative values may be returned.
+   :type signed: bool
+   :return: The volume of the mesh.
+   :rtype: float
+
+### BMesh.clear
+.. method:: clear()
+
+   Clear all mesh data.
+
+### BMesh.copy
+.. method:: copy()
+
+   :return: A copy of this BMesh.
+   :rtype: :class:`bmesh.types.BMesh`
+
+### BMesh.edges
+This mesh's edge sequence (read-only).
+
+:type: :class:`bmesh.types.BMEdgeSeq`
+
+### BMesh.faces
+This mesh's face sequence (read-only).
+
+:type: :class:`bmesh.types.BMFaceSeq`
+
+### BMesh.free
+.. method:: free()
+
+   Explicitly free the BMesh data from memory, causing exceptions on further access.
+
+   .. note::
+
+      The BMesh is freed automatically, typically when the script finishes executing.
+      However in some cases it's hard to predict when this will be and it's useful to
+      explicitly free the data.
+
+### BMesh.from_mesh
+.. method:: from_mesh(mesh, *, face_normals=True, vertex_normals=True, use_shape_key=False, shape_key_index=0)
+
+   Initialize this bmesh from existing mesh data-block.
+
+   :param mesh: The mesh data to load.
+   :type mesh: :class:`bpy.types.Mesh`
+   :param face_normals: Calculate face normals.
+   :type face_normals: bool
+   :param vertex_normals: Calculate vertex normals.
+   :type vertex_normals: bool
+   :param use_shape_key: Use the locations from a shape key.
+   :type use_shape_key: bool
+   :param shape_key_index: The shape key index to use.
+   :type shape_key_index: int
+
+   .. note::
+
+      Multiple calls can be used to join multiple meshes.
+
+      Custom-data layers are only copied from ``mesh`` on initialization.
+      Further calls will copy custom-data to matching layers, layers missing on the target mesh won't be added.
+
+### BMesh.from_object
+.. method:: from_object(object, depsgraph, *, cage=False, face_normals=True, vertex_normals=True)
+
+   Initialize this bmesh from existing object data-block (only meshes are currently supported).
+
+   :param object: The object data to load.
+   :type object: :class:`bpy.types.Object`
+   :param depsgraph: The dependency graph for evaluated data.
+   :type depsgraph: :class:`bpy.types.Depsgraph`
+   :param cage: Get the mesh as a deformed cage.
+   :type cage: bool
+   :param face_normals: Calculate face normals.
+   :type face_normals: bool
+   :param vertex_normals: Calculate vertex normals.
+   :type vertex_normals: bool
+
+### BMesh.is_valid
+True when this element is valid (hasn't been freed or removed).
+
+:type: bool
+
+### BMesh.is_wrapped
+True when this mesh is owned by blender (typically the editmode BMesh).
+
+:type: bool
+
+### BMesh.loops
+This mesh's loops (read-only).
+
+:type: :class:`bmesh.types.BMLoopSeq`
+
+.. note::
+
+   Loops must be accessed via faces, this is only exposed for layer access.
+
+### BMesh.normal_update
+.. method:: normal_update()
+
+   Update normals of mesh faces and verts.
+
+   .. note::
+
+      The normal of any vertex where :attr:`is_wire` is True will be a zero vector.
+
+### BMesh.select_flush
+.. method:: select_flush(select)
+
+   Flush selection from vertices, independent of the current selection mode.
+
+   :param select: flush selection or de-selected elements.
+   :type select: bool
+
+### BMesh.select_flush_mode
+.. method:: select_flush_mode(*, flush_down=False)
+
+   Flush selection based on the current mode :attr:`bmesh.types.BMesh.select_mode`.
+
+   :param flush_down: Flush selection down from faces to edges & verts or from edges to verts. This option is ignored when vertex selection mode is enabled.
+   :type flush_down: bool
+
+### BMesh.select_history
+Sequence of selected items (the last is displayed as active).
+
+:type: :class:`bmesh.types.BMEditSelSeq`
+
+### BMesh.select_mode
+The selection mode, cannot be assigned an empty set.
+
+:type: set[Literal['VERT', 'EDGE', 'FACE']]
+
+### BMesh.to_mesh
+.. method:: to_mesh(mesh)
+
+   Writes this BMesh data into an existing Mesh data-block.
+
+   :param mesh: The mesh data to write into.
+   :type mesh: :class:`bpy.types.Mesh`
+
+### BMesh.transform
+.. method:: transform(matrix, *, filter=None)
+
+   Transform the mesh (optionally filtering flagged data only).
+
+   :param matrix: 4x4 transform matrix.
+   :type matrix: :class:`mathutils.Matrix`
+   :param filter: Flag to filter vertices.
+   :type filter: set[Literal['SELECT', 'HIDE', 'SEAM', 'SMOOTH', 'TAG']] | None
+
+### BMesh.uv_select_flush
+.. method:: uv_select_flush(select)
+
+   Flush selection from UV vertices to edges & faces independent of the selection mode.
+
+   :param select: Flush selection or de-selected elements.
+   :type select: bool
+
+   .. note::
+
+      - |UV_SELECT_SYNC_TO_MESH_NEEDED|
+
+### BMesh.uv_select_flush_mode
+.. method:: uv_select_flush_mode(*, flush_down=False)
+
+   Flush UV selection based on the current mode :attr:`bmesh.types.BMesh.select_mode`.
+
+   :param flush_down: Flush selection down from faces to edges & verts or from edges to verts. This option is ignored when vertex selection mode is enabled.
+   :type flush_down: bool
+
+### BMesh.uv_select_flush_shared
+.. method:: uv_select_flush_shared(select)
+
+   Flush selection from UV vertices to contiguous UV's independent of the selection mode.
+
+   :param select: Flush selection or de-selected elements.
+   :type select: bool
+
+   .. note::
+
+      - |UV_SELECT_SYNC_TO_MESH_NEEDED|
+
+### BMesh.uv_select_foreach_set
+.. method:: uv_select_foreach_set(select, /, *, loop_verts=(), loop_edges=(), faces=(), sticky_select_mode='SHARED_LOCATION')
+
+   Set the UV selection state for loop-vertices, loop-edges & faces.
+
+   This is a close equivalent to selecting in the UV editor.
+
+   :param select: The selection state to set.
+   :type select: bool
+   :param loop_verts: Loop verts to operate on.
+   :type loop_verts: Iterable[:class:`bmesh.types.BMLoop`]
+   :param loop_edges: Loop edges to operate on.
+   :type loop_edges: Iterable[:class:`bmesh.types.BMLoop`]
+   :param faces: Faces to operate on.
+   :type faces: Iterable[:class:`bmesh.types.BMFace`]
+   :param sticky_select_mode: See |UV_STICKY_SELECT_MODE_REF|.
+   :type sticky_select_mode: |UV_STICKY_SELECT_MODE_TYPE|
+
+   .. note::
+
+      - |UV_SELECT_FLUSH_MODE_NEEDED|
+      - |UV_SELECT_SYNC_TO_MESH_NEEDED|
+
+### BMesh.uv_select_foreach_set_from_mesh
+.. method:: uv_select_foreach_set_from_mesh(select, /, *, verts=(), edges=(), faces=(), sticky_select_mode='SHARED_LOCATION')
+
+   Select or de-select mesh elements, updating the UV selection.
+
+   An equivalent to selecting from the 3D viewport for selection operations that support maintaining a synchronized UV selection.
+
+   :param select: The selection state to set.
+   :type select: bool
+   :param verts: Verts to operate on.
+   :type verts: Iterable[:class:`bmesh.types.BMVert`]
+   :param edges: Edges to operate on.
+   :type edges: Iterable[:class:`bmesh.types.BMEdge`]
+   :param faces: Faces to operate on.
+   :type faces: Iterable[:class:`bmesh.types.BMFace`]
+   :param sticky_select_mode: See |UV_STICKY_SELECT_MODE_REF|.
+   :type sticky_select_mode: |UV_STICKY_SELECT_MODE_TYPE|
+
+### BMesh.uv_select_sync_from_mesh
+.. method:: uv_select_sync_from_mesh(*, sticky_select_mode='SHARED_LOCATION')
+
+   Sync selection from mesh to UVs.
+
+   :param sticky_select_mode: Behavior when flushing from the mesh to UV selection |UV_STICKY_SELECT_MODE_REF|. This should only be used when preparing to create a UV selection.
+   :type sticky_select_mode: |UV_STICKY_SELECT_MODE_TYPE|
+
+   .. note::
+
+      - |UV_SELECT_SYNC_TO_MESH_NEEDED|
+
+### BMesh.uv_select_sync_to_mesh
+.. method:: uv_select_sync_to_mesh()
+
+   Sync selection from UVs to the mesh.
+
+### BMesh.uv_select_sync_valid
+When true, the UV selection has been synchronized. Setting to False means the UV selection will be ignored. While setting to true is supported it is up to the script author to ensure a correct selection state before doing so.
+
+:type: bool
+
+### BMesh.verts
+This mesh's vert sequence (read-only).
+
+:type: :class:`bmesh.types.BMVertSeq`
+
+## mathutils
+
+### mathutils.Vector
+.. class:: Vector(seq=(0.0, 0.0, 0.0), /)
+
+   This object gives access to Vectors in Blender.
+
+   :param seq: Components of the vector, must be a sequence of at least two.
+   :type seq: Sequence[float]
+#### Vector.Fill
+.. classmethod:: Fill(size, fill=0.0, /)
+
+   Create a vector of length size with all values set to fill.
+
+   :param size: The length of the vector to be created.
+   :type size: int
+   :param fill: The value used to fill the vector.
+   :type fill: float
+   :return: A new vector.
+   :rtype: :class:`Vector`
+
+#### Vector.Linspace
+.. classmethod:: Linspace(start, stop, size, /)
+
+   Create a vector of the specified size which is filled with linearly spaced values between start and stop values.
+
+   :param start: The start of the range used to fill the vector.
+   :type start: float
+   :param stop: The end of the range used to fill the vector.
+   :type stop: float
+   :param size: The size of the vector to be created.
+   :type size: int
+   :return: A new vector.
+   :rtype: :class:`Vector`
+
+#### Vector.Range
+.. classmethod:: Range(start, stop, step=1, /)
+
+   Create a vector filled with a range of values.
+
+   This method can also be called with a single argument, in which case the argument is interpreted as ``stop`` and ``start`` defaults to 0.
+
+   :param start: The start of the range used to fill the vector.
+   :type start: int
+   :param stop: The end of the range used to fill the vector.
+   :type stop: int
+   :param step: The step between successive values in the vector.
+   :type step: int
+   :return: A new vector.
+   :rtype: :class:`Vector`
+
+#### Vector.Repeat
+.. classmethod:: Repeat(vector, size, /)
+
+   Create a vector by repeating the values in vector until the required size is reached.
+
+   :param vector: The vector to draw values from.
+   :type vector: :class:`Vector`
+   :param size: The size of the vector to be created.
+   :type size: int
+   :return: A new vector.
+   :rtype: :class:`Vector`
+
+#### Vector.angle
+.. method:: angle(other, fallback=None, /)
+
+   Return the angle between two vectors.
+
+   .. note:: For 4D vectors, only the x, y, z components are used.
+
+   :param other: another vector to compare the angle with
+   :type other: :class:`Vector`
+   :param fallback: return this when the angle can't be calculated (zero length vector),
+      (instead of raising a :exc:`ValueError`).
+   :type fallback: Any
+   :return: angle in radians or fallback when given
+   :rtype: float | Any
+
+#### Vector.angle_signed
+.. method:: angle_signed(other, fallback=None, /)
+
+   Return the signed angle between two 2D vectors (clockwise is positive).
+
+   :param other: another vector to compare the angle with
+   :type other: :class:`Vector`
+   :param fallback: return this when the angle can't be calculated (zero length vector),
+      (instead of raising a :exc:`ValueError`).
+   :type fallback: Any
+   :return: angle in radians or fallback when given
+   :rtype: float | Any
+
+#### Vector.copy
+.. method:: copy()
+
+   Returns a copy of this vector.
+
+   :return: A copy of the vector.
+   :rtype: :class:`Vector`
+
+   .. note:: use this to get a copy of a wrapped vector with
+      no reference to the original data.
+
+#### Vector.cross
+.. method:: cross(other, /)
+
+   Return the cross product of this vector and another.
+
+   :param other: The other vector to perform the cross product with.
+   :type other: :class:`Vector`
+   :return: The cross product as a vector or a float when 2D vectors are used.
+   :rtype: :class:`Vector` | float
+
+   .. note:: both vectors must be 2D or 3D
+
+#### Vector.dot
+.. method:: dot(other, /)
+
+   Return the dot product of this vector and another.
+
+   :param other: The other vector to perform the dot product with.
+   :type other: :class:`Vector`
+   :return: The dot product.
+   :rtype: float
+
+#### Vector.freeze
+.. method:: freeze()
+
+   Make this object immutable.
+
+   After this the object can be hashed, used in dictionaries & sets.
+
+   :return: An instance of this object.
+   :rtype: Self
+
+#### Vector.is_frozen
+True when this object has been frozen (read-only).
+
+:type: bool
+
+#### Vector.is_valid
+True when the owner of this data is valid.
+
+:type: bool
+
+#### Vector.is_wrapped
+True when this object wraps external data (read-only).
+
+:type: bool
+
+#### Vector.length
+Vector Length.
+
+:type: float
+
+#### Vector.length_squared
+Vector length squared (v.dot(v)).
+
+:type: float
+
+#### Vector.lerp
+.. method:: lerp(other, factor, /)
+
+   Returns the interpolation of two vectors.
+
+   :param other: value to interpolate with.
+   :type other: :class:`Vector`
+   :param factor: The interpolation value in [0.0, 1.0].
+   :type factor: float
+   :return: The interpolated vector.
+   :rtype: :class:`Vector`
+
+#### Vector.magnitude
+Vector Length.
+
+:type: float
+
+#### Vector.negate
+.. method:: negate()
+
+   Set all values to their negative.
+
+#### Vector.normalize
+.. method:: normalize()
+
+   Normalize the vector, making the length of the vector always 1.0.
+
+   .. warning:: Normalizing a vector where all values are zero has no effect.
+
+   .. note:: For 4D vectors, only the x, y, z components are normalized;
+      the w component is left untouched.
+      The resulting 4D vector may not have unit length.
+
+#### Vector.normalized
+.. method:: normalized()
+
+   Return a new, normalized vector.
+
+   .. note:: For 4D vectors, only the x, y, z components are normalized;
+      the w component is left untouched.
+      The resulting 4D vector may not have unit length.
+
+   :return: a normalized copy of the vector
+   :rtype: :class:`Vector`
+
+#### Vector.orthogonal
+.. method:: orthogonal()
+
+   Return a perpendicular vector.
+
+   :return: a new vector 90 degrees from this vector.
+   :rtype: :class:`Vector`
+
+   .. note:: the axis is undefined, only use when any orthogonal vector is acceptable.
+
+#### Vector.owner
+The item this is wrapping or None (read-only).
+
+:type: Any
+
+#### Vector.project
+.. method:: project(other, /)
+
+   Return the projection of this vector onto the *other*.
+
+   :param other: second vector.
+   :type other: :class:`Vector`
+   :return: the parallel projection vector
+   :rtype: :class:`Vector`
+
+#### Vector.reflect
+.. method:: reflect(mirror, /)
+
+   Return the reflection vector from the *mirror* argument.
+
+   :param mirror: This vector could be a normal from the reflecting surface.
+   :type mirror: :class:`Vector`
+   :return: The reflected vector matching the size of this vector.
+   :rtype: :class:`Vector`
+
+#### Vector.resize
+.. method:: resize(size, /)
+
+   Resize the vector to have size number of elements.
+
+   :param size: The new size of the vector.
+   :type size: int
+
+#### Vector.resize_2d
+.. method:: resize_2d()
+
+   Resize the vector to 2D (x, y).
+
+#### Vector.resize_3d
+.. method:: resize_3d()
+
+   Resize the vector to 3D (x, y, z).
+
+#### Vector.resize_4d
+.. method:: resize_4d()
+
+   Resize the vector to 4D (x, y, z, w).
+
+#### Vector.resized
+.. method:: resized(size, /)
+
+   Return a resized copy of the vector with size number of elements.
+
+   :param size: The new size of the vector.
+   :type size: int
+   :return: A new vector.
+   :rtype: :class:`Vector`
+
+#### Vector.rotate
+.. method:: rotate(other, /)
+
+   Rotate the vector by a rotation value.
+
+   .. note:: 2D vectors are a special case that can only be rotated by a 2x2 matrix.
+
+   :param other: rotation component of mathutils value
+   :type other: :class:`Euler` | :class:`Quaternion` | :class:`Matrix`
+
+#### Vector.rotation_difference
+.. method:: rotation_difference(other, /)
+
+   Returns a quaternion representing the rotational difference between this
+   vector and another.
+
+   :param other: second vector.
+   :type other: :class:`Vector`
+   :return: the rotational difference between the two vectors.
+   :rtype: :class:`Quaternion`
+
+   .. note:: 2D vectors raise an :exc:`AttributeError`.
+
+#### Vector.slerp
+.. method:: slerp(other, factor, fallback=None, /)
+
+   Returns the interpolation of two non-zero vectors (spherical coordinates).
+
+   :param other: value to interpolate with.
+   :type other: :class:`Vector`
+   :param factor: The interpolation value typically in [0.0, 1.0].
+   :type factor: float
+   :param fallback: return this when the vector can't be calculated (zero length vector or direct opposites),
+      (instead of raising a :exc:`ValueError`).
+   :type fallback: Any
+   :return: The interpolated vector.
+   :rtype: :class:`Vector`
+
+#### Vector.to_2d
+.. method:: to_2d()
+
+   Return a 2d copy of the vector.
+
+   :return: a new vector
+   :rtype: :class:`Vector`
+
+#### Vector.to_3d
+.. method:: to_3d()
+
+   Return a 3d copy of the vector.
+
+   :return: a new vector
+   :rtype: :class:`Vector`
+
+#### Vector.to_4d
+.. method:: to_4d()
+
+   Return a 4d copy of the vector.
+
+   :return: a new vector
+   :rtype: :class:`Vector`
+
+#### Vector.to_track_quat
+.. method:: to_track_quat(track='Z', up='Y', /)
+
+   Return a quaternion rotation from the vector and the track and up axis.
+
+   :param track: Track axis string.
+   :type track: Literal['X', 'Y', 'Z', '-X', '-Y', '-Z']
+   :param up: Up axis string.
+   :type up: Literal['X', 'Y', 'Z']
+   :return: rotation from the vector and the track and up axis.
+   :rtype: :class:`Quaternion`
+
+#### Vector.to_tuple
+.. method:: to_tuple(precision=-1, /)
+
+   Return this vector as a tuple with a given precision.
+
+   :param precision: The number to round the value to in [-1, 21].
+   :type precision: int
+   :return: the values of the vector rounded by *precision*
+   :rtype: tuple[float, ...]
+
+#### Vector.w
+Vector W axis (4D Vectors only).
+
+:type: float
+
+#### Vector.ww
+:type: :class:`Vector`
+
+#### Vector.www
+:type: :class:`Vector`
+
+#### Vector.wwww
+:type: :class:`Vector`
+
+#### Vector.wwwx
+:type: :class:`Vector`
+
+#### Vector.wwwy
+:type: :class:`Vector`
+
+#### Vector.wwwz
+:type: :class:`Vector`
+
+#### Vector.wwx
+:type: :class:`Vector`
+
+#### Vector.wwxw
+:type: :class:`Vector`
+
+#### Vector.wwxx
+:type: :class:`Vector`
+
+#### Vector.wwxy
+:type: :class:`Vector`
+
+#### Vector.wwxz
+:type: :class:`Vector`
+
+#### Vector.wwy
+:type: :class:`Vector`
+
+#### Vector.wwyw
+:type: :class:`Vector`
+
+#### Vector.wwyx
+:type: :class:`Vector`
+
+#### Vector.wwyy
+:type: :class:`Vector`
+
+#### Vector.wwyz
+:type: :class:`Vector`
+
+#### Vector.wwz
+:type: :class:`Vector`
+
+#### Vector.wwzw
+:type: :class:`Vector`
+
+#### Vector.wwzx
+:type: :class:`Vector`
+
+#### Vector.wwzy
+:type: :class:`Vector`
+
+#### Vector.wwzz
+:type: :class:`Vector`
+
+#### Vector.wx
+:type: :class:`Vector`
+
+#### Vector.wxw
+:type: :class:`Vector`
+
+#### Vector.wxww
+:type: :class:`Vector`
+
+#### Vector.wxwx
+:type: :class:`Vector`
+
+#### Vector.wxwy
+:type: :class:`Vector`
+
+#### Vector.wxwz
+:type: :class:`Vector`
+
+#### Vector.wxx
+:type: :class:`Vector`
+
+#### Vector.wxxw
+:type: :class:`Vector`
+
+#### Vector.wxxx
+:type: :class:`Vector`
+
+#### Vector.wxxy
+:type: :class:`Vector`
+
+#### Vector.wxxz
+:type: :class:`Vector`
+
+#### Vector.wxy
+:type: :class:`Vector`
+
+#### Vector.wxyw
+:type: :class:`Vector`
+
+#### Vector.wxyx
+:type: :class:`Vector`
+
+#### Vector.wxyy
+:type: :class:`Vector`
+
+#### Vector.wxyz
+:type: :class:`Vector`
+
+#### Vector.wxz
+:type: :class:`Vector`
+
+#### Vector.wxzw
+:type: :class:`Vector`
+
+#### Vector.wxzx
+:type: :class:`Vector`
+
+#### Vector.wxzy
+:type: :class:`Vector`
+
+#### Vector.wxzz
+:type: :class:`Vector`
+
+#### Vector.wy
+:type: :class:`Vector`
+
+#### Vector.wyw
+:type: :class:`Vector`
+
+#### Vector.wyww
+:type: :class:`Vector`
+
+#### Vector.wywx
+:type: :class:`Vector`
+
+#### Vector.wywy
+:type: :class:`Vector`
+
+#### Vector.wywz
+:type: :class:`Vector`
+
+#### Vector.wyx
+:type: :class:`Vector`
+
+#### Vector.wyxw
+:type: :class:`Vector`
+
+#### Vector.wyxx
+:type: :class:`Vector`
+
+#### Vector.wyxy
+:type: :class:`Vector`
+
+#### Vector.wyxz
+:type: :class:`Vector`
+
+#### Vector.wyy
+:type: :class:`Vector`
+
+#### Vector.wyyw
+:type: :class:`Vector`
+
+#### Vector.wyyx
+:type: :class:`Vector`
+
+#### Vector.wyyy
+:type: :class:`Vector`
+
+#### Vector.wyyz
+:type: :class:`Vector`
+
+#### Vector.wyz
+:type: :class:`Vector`
+
+#### Vector.wyzw
+:type: :class:`Vector`
+
+#### Vector.wyzx
+:type: :class:`Vector`
+
+#### Vector.wyzy
+:type: :class:`Vector`
+
+#### Vector.wyzz
+:type: :class:`Vector`
+
+#### Vector.wz
+:type: :class:`Vector`
+
+#### Vector.wzw
+:type: :class:`Vector`
+
+#### Vector.wzww
+:type: :class:`Vector`
+
+#### Vector.wzwx
+:type: :class:`Vector`
+
+#### Vector.wzwy
+:type: :class:`Vector`
+
+#### Vector.wzwz
+:type: :class:`Vector`
+
+#### Vector.wzx
+:type: :class:`Vector`
+
+#### Vector.wzxw
+:type: :class:`Vector`
+
+#### Vector.wzxx
+:type: :class:`Vector`
+
+#### Vector.wzxy
+:type: :class:`Vector`
+
+#### Vector.wzxz
+:type: :class:`Vector`
+
+#### Vector.wzy
+:type: :class:`Vector`
+
+#### Vector.wzyw
+:type: :class:`Vector`
+
+#### Vector.wzyx
+:type: :class:`Vector`
+
+#### Vector.wzyy
+:type: :class:`Vector`
+
+#### Vector.wzyz
+:type: :class:`Vector`
+
+#### Vector.wzz
+:type: :class:`Vector`
+
+#### Vector.wzzw
+:type: :class:`Vector`
+
+#### Vector.wzzx
+:type: :class:`Vector`
+
+#### Vector.wzzy
+:type: :class:`Vector`
+
+#### Vector.wzzz
+:type: :class:`Vector`
+
+#### Vector.x
+Vector X axis.
+
+:type: float
+
+#### Vector.xw
+:type: :class:`Vector`
+
+#### Vector.xww
+:type: :class:`Vector`
+
+#### Vector.xwww
+:type: :class:`Vector`
+
+#### Vector.xwwx
+:type: :class:`Vector`
+
+#### Vector.xwwy
+:type: :class:`Vector`
+
+#### Vector.xwwz
+:type: :class:`Vector`
+
+#### Vector.xwx
+:type: :class:`Vector`
+
+#### Vector.xwxw
+:type: :class:`Vector`
+
+#### Vector.xwxx
+:type: :class:`Vector`
+
+#### Vector.xwxy
+:type: :class:`Vector`
+
+#### Vector.xwxz
+:type: :class:`Vector`
+
+#### Vector.xwy
+:type: :class:`Vector`
+
+#### Vector.xwyw
+:type: :class:`Vector`
+
+#### Vector.xwyx
+:type: :class:`Vector`
+
+#### Vector.xwyy
+:type: :class:`Vector`
+
+#### Vector.xwyz
+:type: :class:`Vector`
+
+#### Vector.xwz
+:type: :class:`Vector`
+
+#### Vector.xwzw
+:type: :class:`Vector`
+
+#### Vector.xwzx
+:type: :class:`Vector`
+
+#### Vector.xwzy
+:type: :class:`Vector`
+
+#### Vector.xwzz
+:type: :class:`Vector`
+
+#### Vector.xx
+:type: :class:`Vector`
+
+#### Vector.xxw
+:type: :class:`Vector`
+
+#### Vector.xxww
+:type: :class:`Vector`
+
+#### Vector.xxwx
+:type: :class:`Vector`
+
+#### Vector.xxwy
+:type: :class:`Vector`
+
+#### Vector.xxwz
+:type: :class:`Vector`
+
+#### Vector.xxx
+:type: :class:`Vector`
+
+#### Vector.xxxw
+:type: :class:`Vector`
+
+#### Vector.xxxx
+:type: :class:`Vector`
+
+#### Vector.xxxy
+:type: :class:`Vector`
+
+#### Vector.xxxz
+:type: :class:`Vector`
+
+#### Vector.xxy
+:type: :class:`Vector`
+
+#### Vector.xxyw
+:type: :class:`Vector`
+
+#### Vector.xxyx
+:type: :class:`Vector`
+
+#### Vector.xxyy
+:type: :class:`Vector`
+
+#### Vector.xxyz
+:type: :class:`Vector`
+
+#### Vector.xxz
+:type: :class:`Vector`
+
+#### Vector.xxzw
+:type: :class:`Vector`
+
+#### Vector.xxzx
+:type: :class:`Vector`
+
+#### Vector.xxzy
+:type: :class:`Vector`
+
+#### Vector.xxzz
+:type: :class:`Vector`
+
+#### Vector.xy
+:type: :class:`Vector`
+
+#### Vector.xyw
+:type: :class:`Vector`
+
+#### Vector.xyww
+:type: :class:`Vector`
+
+#### Vector.xywx
+:type: :class:`Vector`
+
+#### Vector.xywy
+:type: :class:`Vector`
+
+#### Vector.xywz
+:type: :class:`Vector`
+
+#### Vector.xyx
+:type: :class:`Vector`
+
+#### Vector.xyxw
+:type: :class:`Vector`
+
+#### Vector.xyxx
+:type: :class:`Vector`
+
+#### Vector.xyxy
+:type: :class:`Vector`
+
+#### Vector.xyxz
+:type: :class:`Vector`
+
+#### Vector.xyy
+:type: :class:`Vector`
+
+#### Vector.xyyw
+:type: :class:`Vector`
+
+#### Vector.xyyx
+:type: :class:`Vector`
+
+#### Vector.xyyy
+:type: :class:`Vector`
+
+#### Vector.xyyz
+:type: :class:`Vector`
+
+#### Vector.xyz
+:type: :class:`Vector`
+
+#### Vector.xyzw
+:type: :class:`Vector`
+
+#### Vector.xyzx
+:type: :class:`Vector`
+
+#### Vector.xyzy
+:type: :class:`Vector`
+
+#### Vector.xyzz
+:type: :class:`Vector`
+
+#### Vector.xz
+:type: :class:`Vector`
+
+#### Vector.xzw
+:type: :class:`Vector`
+
+#### Vector.xzww
+:type: :class:`Vector`
+
+#### Vector.xzwx
+:type: :class:`Vector`
+
+#### Vector.xzwy
+:type: :class:`Vector`
+
+#### Vector.xzwz
+:type: :class:`Vector`
+
+#### Vector.xzx
+:type: :class:`Vector`
+
+#### Vector.xzxw
+:type: :class:`Vector`
+
+#### Vector.xzxx
+:type: :class:`Vector`
+
+#### Vector.xzxy
+:type: :class:`Vector`
+
+#### Vector.xzxz
+:type: :class:`Vector`
+
+#### Vector.xzy
+:type: :class:`Vector`
+
+#### Vector.xzyw
+:type: :class:`Vector`
+
+#### Vector.xzyx
+:type: :class:`Vector`
+
+#### Vector.xzyy
+:type: :class:`Vector`
+
+#### Vector.xzyz
+:type: :class:`Vector`
+
+#### Vector.xzz
+:type: :class:`Vector`
+
+#### Vector.xzzw
+:type: :class:`Vector`
+
+#### Vector.xzzx
+:type: :class:`Vector`
+
+#### Vector.xzzy
+:type: :class:`Vector`
+
+#### Vector.xzzz
+:type: :class:`Vector`
+
+#### Vector.y
+Vector Y axis.
+
+:type: float
+
+#### Vector.yw
+:type: :class:`Vector`
+
+#### Vector.yww
+:type: :class:`Vector`
+
+#### Vector.ywww
+:type: :class:`Vector`
+
+#### Vector.ywwx
+:type: :class:`Vector`
+
+#### Vector.ywwy
+:type: :class:`Vector`
+
+#### Vector.ywwz
+:type: :class:`Vector`
+
+#### Vector.ywx
+:type: :class:`Vector`
+
+#### Vector.ywxw
+:type: :class:`Vector`
+
+#### Vector.ywxx
+:type: :class:`Vector`
+
+#### Vector.ywxy
+:type: :class:`Vector`
+
+#### Vector.ywxz
+:type: :class:`Vector`
+
+#### Vector.ywy
+:type: :class:`Vector`
+
+#### Vector.ywyw
+:type: :class:`Vector`
+
+#### Vector.ywyx
+:type: :class:`Vector`
+
+#### Vector.ywyy
+:type: :class:`Vector`
+
+#### Vector.ywyz
+:type: :class:`Vector`
+
+#### Vector.ywz
+:type: :class:`Vector`
+
+#### Vector.ywzw
+:type: :class:`Vector`
+
+#### Vector.ywzx
+:type: :class:`Vector`
+
+#### Vector.ywzy
+:type: :class:`Vector`
+
+#### Vector.ywzz
+:type: :class:`Vector`
+
+#### Vector.yx
+:type: :class:`Vector`
+
+#### Vector.yxw
+:type: :class:`Vector`
+
+#### Vector.yxww
+:type: :class:`Vector`
+
+#### Vector.yxwx
+:type: :class:`Vector`
+
+#### Vector.yxwy
+:type: :class:`Vector`
+
+#### Vector.yxwz
+:type: :class:`Vector`
+
+#### Vector.yxx
+:type: :class:`Vector`
+
+#### Vector.yxxw
+:type: :class:`Vector`
+
+#### Vector.yxxx
+:type: :class:`Vector`
+
+#### Vector.yxxy
+:type: :class:`Vector`
+
+#### Vector.yxxz
+:type: :class:`Vector`
+
+#### Vector.yxy
+:type: :class:`Vector`
+
+#### Vector.yxyw
+:type: :class:`Vector`
+
+#### Vector.yxyx
+:type: :class:`Vector`
+
+#### Vector.yxyy
+:type: :class:`Vector`
+
+#### Vector.yxyz
+:type: :class:`Vector`
+
+#### Vector.yxz
+:type: :class:`Vector`
+
+#### Vector.yxzw
+:type: :class:`Vector`
+
+#### Vector.yxzx
+:type: :class:`Vector`
+
+#### Vector.yxzy
+:type: :class:`Vector`
+
+#### Vector.yxzz
+:type: :class:`Vector`
+
+#### Vector.yy
+:type: :class:`Vector`
+
+#### Vector.yyw
+:type: :class:`Vector`
+
+#### Vector.yyww
+:type: :class:`Vector`
+
+#### Vector.yywx
+:type: :class:`Vector`
+
+#### Vector.yywy
+:type: :class:`Vector`
+
+#### Vector.yywz
+:type: :class:`Vector`
+
+#### Vector.yyx
+:type: :class:`Vector`
+
+#### Vector.yyxw
+:type: :class:`Vector`
+
+#### Vector.yyxx
+:type: :class:`Vector`
+
+#### Vector.yyxy
+:type: :class:`Vector`
+
+#### Vector.yyxz
+:type: :class:`Vector`
+
+#### Vector.yyy
+:type: :class:`Vector`
+
+#### Vector.yyyw
+:type: :class:`Vector`
+
+#### Vector.yyyx
+:type: :class:`Vector`
+
+#### Vector.yyyy
+:type: :class:`Vector`
+
+#### Vector.yyyz
+:type: :class:`Vector`
+
+#### Vector.yyz
+:type: :class:`Vector`
+
+#### Vector.yyzw
+:type: :class:`Vector`
+
+#### Vector.yyzx
+:type: :class:`Vector`
+
+#### Vector.yyzy
+:type: :class:`Vector`
+
+#### Vector.yyzz
+:type: :class:`Vector`
+
+#### Vector.yz
+:type: :class:`Vector`
+
+#### Vector.yzw
+:type: :class:`Vector`
+
+#### Vector.yzww
+:type: :class:`Vector`
+
+#### Vector.yzwx
+:type: :class:`Vector`
+
+#### Vector.yzwy
+:type: :class:`Vector`
+
+#### Vector.yzwz
+:type: :class:`Vector`
+
+#### Vector.yzx
+:type: :class:`Vector`
+
+#### Vector.yzxw
+:type: :class:`Vector`
+
+#### Vector.yzxx
+:type: :class:`Vector`
+
+#### Vector.yzxy
+:type: :class:`Vector`
+
+#### Vector.yzxz
+:type: :class:`Vector`
+
+#### Vector.yzy
+:type: :class:`Vector`
+
+#### Vector.yzyw
+:type: :class:`Vector`
+
+#### Vector.yzyx
+:type: :class:`Vector`
+
+#### Vector.yzyy
+:type: :class:`Vector`
+
+#### Vector.yzyz
+:type: :class:`Vector`
+
+#### Vector.yzz
+:type: :class:`Vector`
+
+#### Vector.yzzw
+:type: :class:`Vector`
+
+#### Vector.yzzx
+:type: :class:`Vector`
+
+#### Vector.yzzy
+:type: :class:`Vector`
+
+#### Vector.yzzz
+:type: :class:`Vector`
+
+#### Vector.z
+Vector Z axis (3D Vectors only).
+
+:type: float
+
+#### Vector.zero
+.. method:: zero()
+
+   Set all values to zero.
+
+#### Vector.zw
+:type: :class:`Vector`
+
+#### Vector.zww
+:type: :class:`Vector`
+
+#### Vector.zwww
+:type: :class:`Vector`
+
+#### Vector.zwwx
+:type: :class:`Vector`
+
+#### Vector.zwwy
+:type: :class:`Vector`
+
+#### Vector.zwwz
+:type: :class:`Vector`
+
+#### Vector.zwx
+:type: :class:`Vector`
+
+#### Vector.zwxw
+:type: :class:`Vector`
+
+#### Vector.zwxx
+:type: :class:`Vector`
+
+#### Vector.zwxy
+:type: :class:`Vector`
+
+#### Vector.zwxz
+:type: :class:`Vector`
+
+#### Vector.zwy
+:type: :class:`Vector`
+
+#### Vector.zwyw
+:type: :class:`Vector`
+
+#### Vector.zwyx
+:type: :class:`Vector`
+
+#### Vector.zwyy
+:type: :class:`Vector`
+
+#### Vector.zwyz
+:type: :class:`Vector`
+
+#### Vector.zwz
+:type: :class:`Vector`
+
+#### Vector.zwzw
+:type: :class:`Vector`
+
+#### Vector.zwzx
+:type: :class:`Vector`
+
+#### Vector.zwzy
+:type: :class:`Vector`
+
+#### Vector.zwzz
+:type: :class:`Vector`
+
+#### Vector.zx
+:type: :class:`Vector`
+
+#### Vector.zxw
+:type: :class:`Vector`
+
+#### Vector.zxww
+:type: :class:`Vector`
+
+#### Vector.zxwx
+:type: :class:`Vector`
+
+#### Vector.zxwy
+:type: :class:`Vector`
+
+#### Vector.zxwz
+:type: :class:`Vector`
+
+#### Vector.zxx
+:type: :class:`Vector`
+
+#### Vector.zxxw
+:type: :class:`Vector`
+
+#### Vector.zxxx
+:type: :class:`Vector`
+
+#### Vector.zxxy
+:type: :class:`Vector`
+
+#### Vector.zxxz
+:type: :class:`Vector`
+
+#### Vector.zxy
+:type: :class:`Vector`
+
+#### Vector.zxyw
+:type: :class:`Vector`
+
+#### Vector.zxyx
+:type: :class:`Vector`
+
+#### Vector.zxyy
+:type: :class:`Vector`
+
+#### Vector.zxyz
+:type: :class:`Vector`
+
+#### Vector.zxz
+:type: :class:`Vector`
+
+#### Vector.zxzw
+:type: :class:`Vector`
+
+#### Vector.zxzx
+:type: :class:`Vector`
+
+#### Vector.zxzy
+:type: :class:`Vector`
+
+#### Vector.zxzz
+:type: :class:`Vector`
+
+#### Vector.zy
+:type: :class:`Vector`
+
+#### Vector.zyw
+:type: :class:`Vector`
+
+#### Vector.zyww
+:type: :class:`Vector`
+
+#### Vector.zywx
+:type: :class:`Vector`
+
+#### Vector.zywy
+:type: :class:`Vector`
+
+#### Vector.zywz
+:type: :class:`Vector`
+
+#### Vector.zyx
+:type: :class:`Vector`
+
+#### Vector.zyxw
+:type: :class:`Vector`
+
+#### Vector.zyxx
+:type: :class:`Vector`
+
+#### Vector.zyxy
+:type: :class:`Vector`
+
+#### Vector.zyxz
+:type: :class:`Vector`
+
+#### Vector.zyy
+:type: :class:`Vector`
+
+#### Vector.zyyw
+:type: :class:`Vector`
+
+#### Vector.zyyx
+:type: :class:`Vector`
+
+#### Vector.zyyy
+:type: :class:`Vector`
+
+#### Vector.zyyz
+:type: :class:`Vector`
+
+#### Vector.zyz
+:type: :class:`Vector`
+
+#### Vector.zyzw
+:type: :class:`Vector`
+
+#### Vector.zyzx
+:type: :class:`Vector`
+
+#### Vector.zyzy
+:type: :class:`Vector`
+
+#### Vector.zyzz
+:type: :class:`Vector`
+
+#### Vector.zz
+:type: :class:`Vector`
+
+#### Vector.zzw
+:type: :class:`Vector`
+
+#### Vector.zzww
+:type: :class:`Vector`
+
+#### Vector.zzwx
+:type: :class:`Vector`
+
+#### Vector.zzwy
+:type: :class:`Vector`
+
+#### Vector.zzwz
+:type: :class:`Vector`
+
+#### Vector.zzx
+:type: :class:`Vector`
+
+#### Vector.zzxw
+:type: :class:`Vector`
+
+#### Vector.zzxx
+:type: :class:`Vector`
+
+#### Vector.zzxy
+:type: :class:`Vector`
+
+#### Vector.zzxz
+:type: :class:`Vector`
+
+#### Vector.zzy
+:type: :class:`Vector`
+
+#### Vector.zzyw
+:type: :class:`Vector`
+
+#### Vector.zzyx
+:type: :class:`Vector`
+
+#### Vector.zzyy
+:type: :class:`Vector`
+
+#### Vector.zzyz
+:type: :class:`Vector`
+
+#### Vector.zzz
+:type: :class:`Vector`
+
+#### Vector.zzzw
+:type: :class:`Vector`
+
+#### Vector.zzzx
+:type: :class:`Vector`
+
+#### Vector.zzzy
+:type: :class:`Vector`
+
+#### Vector.zzzz
+:type: :class:`Vector`
+
+### mathutils.Matrix
+.. class:: Matrix(rows=((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)), /)
+
+   This object gives access to Matrices in Blender, supporting square and rectangular
+   matrices from 2x2 up to 4x4.
+
+   :param rows: Sequence of rows.
+   :type rows: Sequence[Sequence[float]]
+#### Matrix.Diagonal
+.. classmethod:: Diagonal(vector, /)
+
+   Create a diagonal (scaling) matrix using the values from the vector.
+
+   :param vector: The vector of values for the diagonal.
+   :type vector: Sequence[float]
+   :return: A diagonal matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.Identity
+.. classmethod:: Identity(size, /)
+
+   Create an identity matrix.
+
+   :param size: The size of the identity matrix to construct [2, 4].
+   :type size: int
+   :return: A new identity matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.LocRotScale
+.. classmethod:: LocRotScale(location, rotation, scale, /)
+
+   Create a matrix combining translation, rotation and scale,
+   acting as the inverse of the decompose() method.
+
+   Any of the inputs may be replaced with None if not needed.
+
+   :param location: The translation component.
+   :type location: Sequence[float] | None
+   :param rotation: The rotation component as a 3x3 matrix, quaternion, euler or None for no rotation.
+   :type rotation: :class:`Matrix` | :class:`Quaternion` | :class:`Euler` | None
+   :param scale: The scale component.
+   :type scale: Sequence[float] | None
+   :return: Combined transformation as a 4x4 matrix. 
+   :rtype: :class:`Matrix`
+
+#### Matrix.OrthoProjection
+.. classmethod:: OrthoProjection(axis, size, /)
+
+   Create a matrix to represent an orthographic projection.
+
+   :param axis: An axis string,
+      where a single axis is for a 2D matrix.
+      Or a vector for an arbitrary axis
+   :type axis: Literal['X', 'Y', 'XY', 'XZ', 'YZ'] | Sequence[float]
+   :param size: The size of the projection matrix to construct [2, 4].
+   :type size: int
+   :return: A new projection matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.Rotation
+.. classmethod:: Rotation(angle, size, axis=None, /)
+
+   Create a matrix representing a rotation.
+
+   :param angle: The angle of rotation desired, in radians.
+   :type angle: float
+   :param size: The size of the rotation matrix to construct [2, 4].
+   :type size: int
+   :param axis: Axis of rotation: a single-character string ('X', 'Y' or 'Z')
+      or a 3D vector. Required for ``size`` 3 or 4. Must be None (or omitted)
+      when ``size`` is 2 - 2D rotation has no axis.
+   :type axis: Literal['X', 'Y', 'Z'] | Sequence[float] | None
+   :return: A new rotation matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.Scale
+.. classmethod:: Scale(factor, size, axis=None, /)
+
+   Create a matrix representing a scaling.
+
+   :param factor: The factor of scaling to apply.
+   :type factor: float
+   :param size: The size of the scale matrix to construct [2, 4].
+   :type size: int
+   :param axis: Direction along which to scale. When None (or omitted),
+      ``factor`` is applied uniformly along all axes.
+   :type axis: Sequence[float] | None
+   :return: A new scale matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.Shear
+.. classmethod:: Shear(plane, size, factor, /)
+
+   Create a matrix to represent a shear transformation.
+
+   :param plane: An axis string,
+      where a single axis is for a 2D matrix only.
+   :type plane: Literal['X', 'Y', 'XY', 'XZ', 'YZ']
+   :param size: The size of the shear matrix to construct [2, 4].
+   :type size: int
+   :param factor: The factor of shear to apply. For a 2 *size* matrix use a single float. For a 3 or 4 *size* matrix pass a pair of floats corresponding with the *plane* axis.
+   :type factor: float | Sequence[float]
+   :return: A new shear matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.Translation
+.. classmethod:: Translation(vector, /)
+
+   Create a matrix representing a translation.
+
+   :param vector: The translation vector.
+   :type vector: Sequence[float]
+   :return: An identity matrix with a translation.
+   :rtype: :class:`Matrix`
+
+#### Matrix.adjugate
+.. method:: adjugate()
+
+   Set the matrix to its adjugate.
+
+   :raises ValueError: if the matrix cannot be adjugated.
+
+   .. seealso:: `Adjugate matrix <https://en.wikipedia.org/wiki/Adjugate_matrix>`__ on Wikipedia.
+
+#### Matrix.adjugated
+.. method:: adjugated()
+
+   Return an adjugated copy of the matrix.
+
+   :return: the adjugated matrix.
+   :rtype: :class:`Matrix`
+   :raises ValueError: if the matrix cannot be adjugated
+
+#### Matrix.col
+Access the matrix by columns (read-only).
+
+:type: :class:`MatrixAccess`
+
+#### Matrix.copy
+.. method:: copy()
+
+   Returns a copy of this matrix.
+
+   :return: A copy of the matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.decompose
+.. method:: decompose()
+
+   Return the translation, rotation, and scale components of this 4x4 matrix.
+
+   :return: Tuple of translation, rotation, and scale.
+   :rtype: tuple[:class:`Vector`, :class:`Quaternion`, :class:`Vector`]
+
+#### Matrix.determinant
+.. method:: determinant()
+
+   Return the determinant of a matrix.
+
+   :return: Return the determinant of a matrix.
+   :rtype: float
+
+   .. seealso:: `Determinant <https://en.wikipedia.org/wiki/Determinant>`__ on Wikipedia.
+
+#### Matrix.freeze
+.. method:: freeze()
+
+   Make this object immutable.
+
+   After this the object can be hashed, used in dictionaries & sets.
+
+   :return: An instance of this object.
+   :rtype: Self
+
+#### Matrix.identity
+.. method:: identity()
+
+   Set the matrix to the identity matrix.
+
+   .. note:: An object with a location and rotation of zero, and a scale of one
+      will have an identity matrix.
+
+   .. seealso:: `Identity matrix <https://en.wikipedia.org/wiki/Identity_matrix>`__ on Wikipedia.
+
+#### Matrix.invert
+.. method:: invert(fallback=None, /)
+
+   Set the matrix to its inverse.
+
+   :param fallback: Set the matrix to this value when the inverse cannot be calculated
+      (instead of raising a :exc:`ValueError` exception).
+   :type fallback: :class:`Matrix` | None
+
+   .. seealso:: `Inverse matrix <https://en.wikipedia.org/wiki/Inverse_matrix>`__ on Wikipedia.
+
+#### Matrix.invert_safe
+.. method:: invert_safe()
+
+   Set the matrix to its inverse, will never error.
+   If degenerated (e.g. zero scale on an axis), add some epsilon to its diagonal, to get an invertible one.
+   If tweaked matrix is still degenerated, set to the identity matrix instead.
+
+   .. seealso:: `Inverse Matrix <https://en.wikipedia.org/wiki/Inverse_matrix>`__ on Wikipedia.
+
+#### Matrix.inverted
+.. method:: inverted(fallback=None, /)
+
+   Return an inverted copy of the matrix.
+
+   :param fallback: return this when the inverse can't be calculated
+      (instead of raising a :exc:`ValueError`).
+   :type fallback: Any
+   :return: The inverted matrix or fallback when given.
+   :rtype: :class:`Matrix` | Any
+
+#### Matrix.inverted_safe
+.. method:: inverted_safe()
+
+   Return an inverted copy of the matrix, will never error.
+   If degenerated (e.g. zero scale on an axis), add some epsilon to its diagonal, to get an invertible one.
+   If tweaked matrix is still degenerated, return the identity matrix instead.
+
+   :return: the inverted matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.is_frozen
+True when this object has been frozen (read-only).
+
+:type: bool
+
+#### Matrix.is_identity
+True if this is an identity matrix (read-only).
+
+:type: bool
+
+#### Matrix.is_negative
+True if this matrix results in a negative scale, 3x3 and 4x4 only, (read-only).
+
+:type: bool
+
+#### Matrix.is_orthogonal
+True if this matrix is orthogonal, 3x3 and 4x4 only, (read-only).
+
+:type: bool
+
+#### Matrix.is_orthogonal_axis_vectors
+True if this matrix has orthogonal axis vectors, 3x3 and 4x4 only, (read-only).
+
+:type: bool
+
+#### Matrix.is_valid
+True when the owner of this data is valid.
+
+:type: bool
+
+#### Matrix.is_wrapped
+True when this object wraps external data (read-only).
+
+:type: bool
+
+#### Matrix.lerp
+.. method:: lerp(other, factor, /)
+
+   Returns the interpolation of two matrices. Uses polar decomposition, see "Matrix Animation and Polar Decomposition", Shoemake and Duff, 1992.
+
+   :param other: value to interpolate with.
+   :type other: :class:`Matrix`
+   :param factor: The interpolation value in [0.0, 1.0].
+   :type factor: float
+   :return: The interpolated matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.median_scale
+The average scale applied to each axis (read-only).
+
+:type: float
+
+#### Matrix.normalize
+.. method:: normalize()
+
+   Normalize each of the matrix columns (3x3 and 4x4 only).
+
+   .. note:: for 4x4 matrices, the 4th column (translation) is left untouched.
+
+#### Matrix.normalized
+.. method:: normalized()
+
+   Return a column normalized matrix (3x3 and 4x4 only).
+
+   :return: a column normalized matrix
+   :rtype: :class:`Matrix`
+
+   .. note:: for 4x4 matrices, the 4th column (translation) is left untouched.
+
+#### Matrix.owner
+The item this is wrapping or None (read-only).
+
+:type: Any
+
+#### Matrix.resize_4x4
+.. method:: resize_4x4()
+
+   Resize the matrix to 4x4.
+
+#### Matrix.rotate
+.. method:: rotate(other, /)
+
+   Rotates the matrix by another mathutils value.
+
+   .. note:: The matrix must be 3x3.
+
+   .. note:: If any of the columns are not unit length this may not have desired results.
+
+   :param other: rotation component of mathutils value
+   :type other: :class:`Euler` | :class:`Quaternion` | :class:`Matrix`
+
+#### Matrix.row
+Access the matrix by rows (default), (read-only).
+
+:type: :class:`MatrixAccess`
+
+#### Matrix.to_2x2
+.. method:: to_2x2()
+
+   Return a 2x2 copy of this matrix.
+
+   :return: a new matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.to_3x3
+.. method:: to_3x3()
+
+   Return a 3x3 copy of this matrix.
+
+   :return: a new matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.to_4x4
+.. method:: to_4x4()
+
+   Return a 4x4 copy of this matrix.
+
+   :return: a new matrix.
+   :rtype: :class:`Matrix`
+
+#### Matrix.to_euler
+.. method:: to_euler(order='XYZ', euler_compat=None, /)
+
+   Return an Euler representation of the rotation matrix
+   (3x3 or 4x4 matrix only).
+
+   :param order: A rotation order string.
+   :type order: Literal['XYZ', 'XZY', 'YXZ', 'YZX', 'ZXY', 'ZYX']
+   :param euler_compat: Optional euler argument the new euler will be made
+      compatible with (no axis flipping between them).
+      Useful for converting a series of matrices to animation curves.
+   :type euler_compat: :class:`Euler` | None
+   :return: Euler representation of the matrix.
+   :rtype: :class:`Euler`
+
+#### Matrix.to_quaternion
+.. method:: to_quaternion()
+
+   Return a quaternion representation of the rotation matrix.
+
+   :return: Quaternion representation of the rotation matrix.
+   :rtype: :class:`Quaternion`
+
+#### Matrix.to_scale
+.. method:: to_scale()
+
+   Return the scale part of a 3x3 or 4x4 matrix.
+
+   :return: Return the scale of a matrix.
+   :rtype: :class:`Vector`
+
+   .. note:: This method does not return a negative scale on any axis because it is not possible to obtain this data from the matrix alone.
+
+#### Matrix.to_translation
+.. method:: to_translation()
+
+   Return the translation part of a 4x4 matrix.
+
+   :return: Return the translation of a matrix.
+   :rtype: :class:`Vector`
+
+#### Matrix.translation
+The translation component of the matrix.
+
+:type: :class:`Vector`
+
+#### Matrix.transpose
+.. method:: transpose()
+
+   Set the matrix to its transpose.
+
+   .. seealso:: `Transpose <https://en.wikipedia.org/wiki/Transpose>`__ on Wikipedia.
+
+#### Matrix.transposed
+.. method:: transposed()
+
+   Return a new, transposed matrix.
+
+   :return: a transposed matrix
+   :rtype: :class:`Matrix`
+
+#### Matrix.zero
+.. method:: zero()
+
+   Set all the matrix values to zero.
+
+### mathutils.Euler
+.. class:: Euler(angles=(0.0, 0.0, 0.0), order='XYZ', /)
+
+   This object gives access to Eulers in Blender.
+
+   .. seealso:: `Euler angles <https://en.wikipedia.org/wiki/Euler_angles>`__ on Wikipedia.
+
+   :param angles: (X, Y, Z) angles in radians.
+   :type angles: Sequence[float]
+   :param order: Euler rotation order.
+   :type order: Literal['XYZ', 'XZY', 'YXZ', 'YZX', 'ZXY', 'ZYX']
+#### Euler.copy
+.. method:: copy()
+
+   Returns a copy of this euler.
+
+   :return: A copy of the euler.
+   :rtype: :class:`Euler`
+
+   .. note:: use this to get a copy of a wrapped euler with
+      no reference to the original data.
+
+#### Euler.freeze
+.. method:: freeze()
+
+   Make this object immutable.
+
+   After this the object can be hashed, used in dictionaries & sets.
+
+   :return: An instance of this object.
+   :rtype: Self
+
+#### Euler.is_frozen
+True when this object has been frozen (read-only).
+
+:type: bool
+
+#### Euler.is_valid
+True when the owner of this data is valid.
+
+:type: bool
+
+#### Euler.is_wrapped
+True when this object wraps external data (read-only).
+
+:type: bool
+
+#### Euler.make_compatible
+.. method:: make_compatible(other, /)
+
+   Make this euler compatible with another,
+   so interpolating between them works as intended.
+
+   :param other: Other euler rotation.
+   :type other: :class:`Euler`
+
+   .. note:: the rotation order is not taken into account for this function.
+
+#### Euler.order
+Euler rotation order.
+
+:type: Literal['XYZ', 'XZY', 'YXZ', 'YZX', 'ZXY', 'ZYX']
+
+#### Euler.owner
+The item this is wrapping or None (read-only).
+
+:type: Any
+
+#### Euler.rotate
+.. method:: rotate(other, /)
+
+   Rotates the euler by another mathutils value.
+
+   :param other: rotation component of mathutils value
+   :type other: :class:`Euler` | :class:`Quaternion` | :class:`Matrix`
+
+#### Euler.rotate_axis
+.. method:: rotate_axis(axis, angle, /)
+
+   Rotates the euler a certain amount, wrapping the result to produce
+   a unique euler rotation (no 720 degree pitches).
+
+   :param axis: An axis string.
+   :type axis: Literal['X', 'Y', 'Z']
+   :param angle: angle in radians.
+   :type angle: float
+
+#### Euler.to_matrix
+.. method:: to_matrix()
+
+   Return a matrix representation of the euler.
+
+   :return: A 3x3 rotation matrix representation of the euler.
+   :rtype: :class:`Matrix`
+
+#### Euler.to_quaternion
+.. method:: to_quaternion()
+
+   Return a quaternion representation of the euler.
+
+   :return: Quaternion representation of the euler.
+   :rtype: :class:`Quaternion`
+
+#### Euler.x
+Euler axis angle in radians.
+
+:type: float
+
+#### Euler.y
+Euler axis angle in radians.
+
+:type: float
+
+#### Euler.z
+Euler axis angle in radians.
+
+:type: float
+
+#### Euler.zero
+.. method:: zero()
+
+   Set all values to zero.
+
+### mathutils.Quaternion
+.. class:: Quaternion(seq=(1.0, 0.0, 0.0, 0.0), angle=0.0, /)
+
+   This object gives access to Quaternions in Blender.
+
+   :param seq: A (w, x, y, z) quaternion, a 3D exponential map vector,
+      or a 3D axis vector (when *angle* is also provided).
+   :type seq: Sequence[float]
+   :param angle: rotation angle, in radians
+   :type angle: float
+
+   The constructor takes arguments in various forms:
+
+   (), *no args*
+      Create an identity quaternion
+   (*wxyz*)
+      Create a quaternion from a ``(w, x, y, z)`` vector.
+   (*exponential_map*)
+      Create a quaternion from a 3d exponential map vector.
+
+      .. seealso:: :meth:`to_exponential_map`
+   (*axis, angle*)
+      Create a quaternion representing a rotation of *angle* radians over *axis*.
+
+      .. seealso:: :meth:`to_axis_angle`
+#### Quaternion.angle
+Angle of the quaternion.
+
+:type: float
+
+#### Quaternion.axis
+Quaternion axis as a vector.
+
+:type: :class:`Vector`
+
+#### Quaternion.conjugate
+.. method:: conjugate()
+
+   Set the quaternion to its conjugate (negate x, y, z).
+
+#### Quaternion.conjugated
+.. method:: conjugated()
+
+   Return a new conjugated quaternion.
+
+   :return: a new quaternion.
+   :rtype: :class:`Quaternion`
+
+#### Quaternion.copy
+.. method:: copy()
+
+   Returns a copy of this quaternion.
+
+   :return: A copy of the quaternion.
+   :rtype: :class:`Quaternion`
+
+   .. note:: use this to get a copy of a wrapped quaternion with
+      no reference to the original data.
+
+#### Quaternion.cross
+.. method:: cross(other, /)
+
+   Return the cross product of this quaternion and another.
+
+   :param other: The other quaternion to perform the cross product with.
+   :type other: :class:`Quaternion`
+   :return: The cross product.
+   :rtype: :class:`Quaternion`
+
+#### Quaternion.dot
+.. method:: dot(other, /)
+
+   Return the dot product of this quaternion and another.
+
+   :param other: The other quaternion to perform the dot product with.
+   :type other: :class:`Quaternion`
+   :return: The dot product.
+   :rtype: float
+
+#### Quaternion.freeze
+.. method:: freeze()
+
+   Make this object immutable.
+
+   After this the object can be hashed, used in dictionaries & sets.
+
+   :return: An instance of this object.
+   :rtype: Self
+
+#### Quaternion.identity
+.. method:: identity()
+
+   Set the quaternion to an identity quaternion.
+
+#### Quaternion.invert
+.. method:: invert()
+
+   Set the quaternion to its inverse.
+
+#### Quaternion.inverted
+.. method:: inverted()
+
+   Return a new, inverted quaternion.
+
+   :return: the inverted value.
+   :rtype: :class:`Quaternion`
+
+#### Quaternion.is_frozen
+True when this object has been frozen (read-only).
+
+:type: bool
+
+#### Quaternion.is_valid
+True when the owner of this data is valid.
+
+:type: bool
+
+#### Quaternion.is_wrapped
+True when this object wraps external data (read-only).
+
+:type: bool
+
+#### Quaternion.magnitude
+Size of the quaternion (read-only).
+
+:type: float
+
+#### Quaternion.make_compatible
+.. method:: make_compatible(other, /)
+
+   Make this quaternion compatible with another,
+   so interpolating between them works as intended.
+
+   :param other: The reference quaternion to make this one compatible with.
+   :type other: :class:`Quaternion`
+
+#### Quaternion.negate
+.. method:: negate()
+
+   Set the quaternion to its negative.
+
+#### Quaternion.normalize
+.. method:: normalize()
+
+   Normalize the quaternion.
+
+#### Quaternion.normalized
+.. method:: normalized()
+
+   Return a new normalized quaternion.
+
+   :return: a normalized copy.
+   :rtype: :class:`Quaternion`
+
+#### Quaternion.owner
+The item this is wrapping or None (read-only).
+
+:type: Any
+
+#### Quaternion.rotate
+.. method:: rotate(other, /)
+
+   Rotates the quaternion by another mathutils value.
+
+   :param other: rotation component of mathutils value
+   :type other: :class:`Euler` | :class:`Quaternion` | :class:`Matrix`
+
+#### Quaternion.rotation_difference
+.. method:: rotation_difference(other, /)
+
+   Returns a quaternion representing the rotational difference.
+
+   :param other: second quaternion.
+   :type other: :class:`Quaternion`
+   :return: the rotational difference between the two quat rotations.
+   :rtype: :class:`Quaternion`
+
+#### Quaternion.slerp
+.. method:: slerp(other, factor, /)
+
+   Returns the interpolation of two quaternions.
+
+   :param other: value to interpolate with.
+   :type other: :class:`Quaternion`
+   :param factor: The interpolation value in [0.0, 1.0].
+   :type factor: float
+   :return: The interpolated rotation.
+   :rtype: :class:`Quaternion`
+
+#### Quaternion.to_axis_angle
+.. method:: to_axis_angle()
+
+   Return the axis, angle representation of the quaternion.
+
+   :return: Axis, angle.
+   :rtype: tuple[:class:`Vector`, float]
+
+#### Quaternion.to_euler
+.. method:: to_euler(order='XYZ', euler_compat=None, /)
+
+   Return Euler representation of the quaternion.
+
+   :param order: Rotation order.
+   :type order: Literal['XYZ', 'XZY', 'YXZ', 'YZX', 'ZXY', 'ZYX']
+   :param euler_compat: Optional euler argument the new euler will be made
+      compatible with (no axis flipping between them).
+      Useful for converting a series of quaternions to animation curves.
+   :type euler_compat: :class:`Euler` | None
+   :return: Euler representation of the quaternion.
+   :rtype: :class:`Euler`
+
+#### Quaternion.to_exponential_map
+.. method:: to_exponential_map()
+
+   Return the exponential map representation of the quaternion.
+
+   This representation consists of the rotation axis multiplied by the rotation angle.
+   Such a representation is useful for interpolation between multiple orientations.
+
+   :return: 3D exponential map.
+   :rtype: :class:`Vector`
+
+   To convert back to a quaternion, pass it to the :class:`Quaternion` constructor.
+
+#### Quaternion.to_matrix
+.. method:: to_matrix()
+
+   Return a matrix representation of the quaternion.
+
+   :return: A 3x3 rotation matrix representation of the quaternion.
+   :rtype: :class:`Matrix`
+
+#### Quaternion.to_swing_twist
+.. method:: to_swing_twist(axis, /)
+
+   Split the rotation into a swing quaternion with the specified
+   axis fixed at zero, and the remaining twist rotation angle.
+
+   :param axis: Twist axis as a string.
+   :type axis: Literal['X', 'Y', 'Z']
+   :return: Swing, twist angle.
+   :rtype: tuple[:class:`Quaternion`, float]
+
+#### Quaternion.w
+Quaternion component value.
+
+:type: float
+
+#### Quaternion.x
+Quaternion component value.
+
+:type: float
+
+#### Quaternion.y
+Quaternion component value.
+
+:type: float
+
+#### Quaternion.z
+Quaternion component value.
+
+:type: float
+
+### mathutils.geometry
+#### geometry.area_tri
+.. function:: area_tri(v1, v2, v3, /)
+
+   Returns the area of the 2D or 3D triangle defined.
+
+   :param v1: Point1
+   :type v1: :class:`mathutils.Vector`
+   :param v2: Point2
+   :type v2: :class:`mathutils.Vector`
+   :param v3: Point3
+   :type v3: :class:`mathutils.Vector`
+   :return: The area of the triangle.
+   :rtype: float
+
+#### geometry.barycentric_transform
+.. function:: barycentric_transform(point, tri_a1, tri_a2, tri_a3, tri_b1, tri_b2, tri_b3, /)
+
+   Return a transformed point, the transformation is defined by 2 triangles.
+
+   :param point: The point to transform.
+   :type point: :class:`mathutils.Vector`
+   :param tri_a1: source triangle vertex.
+   :type tri_a1: :class:`mathutils.Vector`
+   :param tri_a2: source triangle vertex.
+   :type tri_a2: :class:`mathutils.Vector`
+   :param tri_a3: source triangle vertex.
+   :type tri_a3: :class:`mathutils.Vector`
+   :param tri_b1: target triangle vertex.
+   :type tri_b1: :class:`mathutils.Vector`
+   :param tri_b2: target triangle vertex.
+   :type tri_b2: :class:`mathutils.Vector`
+   :param tri_b3: target triangle vertex.
+   :type tri_b3: :class:`mathutils.Vector`
+   :return: The transformed point
+   :rtype: :class:`mathutils.Vector`
+
+#### geometry.box_fit_2d
+.. function:: box_fit_2d(points, /)
+
+   Returns an angle that best fits the points to an axis aligned rectangle
+
+   :param points: Sequence of 2D points.
+   :type points: Sequence[Sequence[float]]
+   :return: The rotation angle in radians for the best axis-aligned bounding box fit.
+   :rtype: float
+
+#### geometry.box_pack_2d
+.. function:: box_pack_2d(boxes, /)
+
+   Returns a tuple with the width and height of the packed bounding box.
+
+   :param boxes: list of boxes, each box is a list where the first 4 items are [X, Y, width, height, ...] other items are ignored. The X & Y values in this list are modified to set the packed positions.
+   :type boxes: list[list[float]]
+   :return: The width and height of the packed bounding box.
+   :rtype: tuple[float, float]
+
+#### geometry.closest_point_on_tri
+.. function:: closest_point_on_tri(pt, tri_p1, tri_p2, tri_p3, /)
+
+   Takes 4 vectors: one is the point and the next 3 define the triangle.
+
+   :param pt: Point
+   :type pt: :class:`mathutils.Vector`
+   :param tri_p1: First point of the triangle
+   :type tri_p1: :class:`mathutils.Vector`
+   :param tri_p2: Second point of the triangle
+   :type tri_p2: :class:`mathutils.Vector`
+   :param tri_p3: Third point of the triangle
+   :type tri_p3: :class:`mathutils.Vector`
+   :return: The closest point of the triangle.
+   :rtype: :class:`mathutils.Vector`
+
+#### geometry.convex_hull_2d
+.. function:: convex_hull_2d(points, /)
+
+   Returns the indices of the points forming the convex hull, in counter-clockwise order.
+
+   :param points: Sequence of 2D points.
+   :type points: Sequence[Sequence[float]]
+   :return: Indices of convex hull vertices in counter-clockwise order.
+   :rtype: list[int]
+
+#### geometry.delaunay_2d_cdt
+.. function:: delaunay_2d_cdt(vert_coords, edges, faces, output_type, epsilon, need_ids=True, /)
+
+   Computes the Constrained Delaunay Triangulation of a set of vertices,
+   with edges and faces that must appear in the triangulation.
+   Some triangles may be eaten away, or combined with other triangles,
+   according to output type.
+   The returned verts may be in a different order from input verts, may be moved
+   slightly, and may be merged with other nearby verts.
+   The three returned orig lists give, for each of verts, edges, and faces, the list of
+   input element indices corresponding to the positionally same output element.
+   For edges, the orig indices start with the input edges and then continue
+   with the edges implied by each of the faces (n of them for an n-gon).
+   If the need_ids argument is supplied, and False, then the code skips the preparation
+   of the orig arrays, which may save some time.
+
+   :param vert_coords: Vertex coordinates (2d)
+   :type vert_coords: Sequence[:class:`mathutils.Vector`]
+   :param edges: Edges, as pairs of indices in ``vert_coords``
+   :type edges: Sequence[tuple[int, int]]
+   :param faces: Faces, each sublist is a face, as indices in ``vert_coords`` (CCW oriented).
+   :type faces: Sequence[Sequence[int]]
+   :param output_type: What output looks like. 0 => triangles with convex hull. 1 => triangles inside constraints. 2 => the input constraints, intersected. 3 => like 2 but detect holes and omit them from output. 4 => like 2 but with extra edges to make valid BMesh faces. 5 => like 4 but detect holes and omit them from output.
+   :type output_type: int
+   :param epsilon: For nearness tests; should not be zero
+   :type epsilon: float
+   :param need_ids: are the orig output arrays needed?
+   :type need_ids: bool
+   :return: Output tuple, (vert_coords, edges, faces, orig_verts, orig_edges, orig_faces)
+   :rtype: tuple[list[:class:`mathutils.Vector`], list[tuple[int, int]], list[list[int]], list[list[int]], list[list[int]], list[list[int]]]
+
+#### geometry.distance_point_to_plane
+.. function:: distance_point_to_plane(pt, plane_co, plane_no, /)
+
+   Returns the signed distance between a point and a plane (negative when below the normal).
+
+   :param pt: Point
+   :type pt: :class:`mathutils.Vector`
+   :param plane_co: A point on the plane
+   :type plane_co: :class:`mathutils.Vector`
+   :param plane_no: The direction the plane is facing
+   :type plane_no: :class:`mathutils.Vector`
+   :return: The signed distance.
+   :rtype: float
+
+#### geometry.interpolate_bezier
+.. function:: interpolate_bezier(knot1, handle1, handle2, knot2, resolution, /)
+
+   Interpolate a bezier spline segment.
+
+   :param knot1: First bezier spline point.
+   :type knot1: :class:`mathutils.Vector`
+   :param handle1: First bezier spline handle.
+   :type handle1: :class:`mathutils.Vector`
+   :param handle2: Second bezier spline handle.
+   :type handle2: :class:`mathutils.Vector`
+   :param knot2: Second bezier spline point.
+   :type knot2: :class:`mathutils.Vector`
+   :param resolution: Number of points to return.
+   :type resolution: int
+   :return: The interpolated points.
+   :rtype: list[:class:`mathutils.Vector`]
+
+#### geometry.intersect_line_line
+.. function:: intersect_line_line(v1, v2, v3, v4, /)
+
+   Returns a tuple with the points on each line respectively closest to the other.
+
+   :param v1: First point of the first line
+   :type v1: :class:`mathutils.Vector`
+   :param v2: Second point of the first line
+   :type v2: :class:`mathutils.Vector`
+   :param v3: First point of the second line
+   :type v3: :class:`mathutils.Vector`
+   :param v4: Second point of the second line
+   :type v4: :class:`mathutils.Vector`
+   :return: The intersection on each line or None when the lines are parallel.
+   :rtype: tuple[:class:`mathutils.Vector`, :class:`mathutils.Vector`] | None
+
+#### geometry.intersect_line_line_2d
+.. function:: intersect_line_line_2d(lineA_p1, lineA_p2, lineB_p1, lineB_p2, /)
+
+   Takes 2 segments (defined by 4 vectors) and returns a vector for their point of intersection or None.
+
+   .. warning:: Despite its name, this function works on segments, and not on lines.
+
+   :param lineA_p1: First point of the first segment
+   :type lineA_p1: :class:`mathutils.Vector`
+   :param lineA_p2: Second point of the first segment
+   :type lineA_p2: :class:`mathutils.Vector`
+   :param lineB_p1: First point of the second segment
+   :type lineB_p1: :class:`mathutils.Vector`
+   :param lineB_p2: Second point of the second segment
+   :type lineB_p2: :class:`mathutils.Vector`
+   :return: The point of intersection or None when not found
+   :rtype: :class:`mathutils.Vector` | None
+
+#### geometry.intersect_line_plane
+.. function:: intersect_line_plane(line_a, line_b, plane_co, plane_no, no_flip=False, /)
+
+   Calculate the intersection between a line (as 2 vectors) and a plane.
+   Returns a vector for the intersection or None.
+
+   :param line_a: First point of the line
+   :type line_a: :class:`mathutils.Vector`
+   :param line_b: Second point of the line
+   :type line_b: :class:`mathutils.Vector`
+   :param plane_co: A point on the plane
+   :type plane_co: :class:`mathutils.Vector`
+   :param plane_no: The direction the plane is facing
+   :type plane_no: :class:`mathutils.Vector`
+   :param no_flip: Currently ignored.
+   :type no_flip: bool
+   :return: The point of intersection or None when not found
+   :rtype: :class:`mathutils.Vector` | None
+
+#### geometry.intersect_line_sphere
+.. function:: intersect_line_sphere(line_a, line_b, sphere_co, sphere_radius, clip=True, /)
+
+   Takes a line (as 2 points) and a sphere (as a point and a radius) and
+   returns the intersection
+
+   :param line_a: First point of the line
+   :type line_a: :class:`mathutils.Vector`
+   :param line_b: Second point of the line
+   :type line_b: :class:`mathutils.Vector`
+   :param sphere_co: The center of the sphere
+   :type sphere_co: :class:`mathutils.Vector`
+   :param sphere_radius: Radius of the sphere
+   :type sphere_radius: float
+   :param clip: When False, don't restrict the intersection to the line segment.
+   :type clip: bool
+   :return: The intersection points as a pair of vectors (each is None when not found).
+   :rtype: tuple[:class:`mathutils.Vector` | None, :class:`mathutils.Vector` | None]
+
+#### geometry.intersect_line_sphere_2d
+.. function:: intersect_line_sphere_2d(line_a, line_b, sphere_co, sphere_radius, clip=True, /)
+
+   Takes a line (as 2 points) and a circle (as a point and a radius) and
+   returns the intersection
+
+   :param line_a: First point of the line
+   :type line_a: :class:`mathutils.Vector`
+   :param line_b: Second point of the line
+   :type line_b: :class:`mathutils.Vector`
+   :param sphere_co: The center of the circle
+   :type sphere_co: :class:`mathutils.Vector`
+   :param sphere_radius: Radius of the circle
+   :type sphere_radius: float
+   :param clip: When False, don't restrict the intersection to the line segment.
+   :type clip: bool
+   :return: The intersection points as a pair of vectors (each is None when not found).
+   :rtype: tuple[:class:`mathutils.Vector` | None, :class:`mathutils.Vector` | None]
+
+#### geometry.intersect_plane_plane
+.. function:: intersect_plane_plane(plane_a_co, plane_a_no, plane_b_co, plane_b_no, /)
+
+   Return the intersection between two planes
+
+   :param plane_a_co: Point on the first plane
+   :type plane_a_co: :class:`mathutils.Vector`
+   :param plane_a_no: Normal of the first plane
+   :type plane_a_no: :class:`mathutils.Vector`
+   :param plane_b_co: Point on the second plane
+   :type plane_b_co: :class:`mathutils.Vector`
+   :param plane_b_no: Normal of the second plane
+   :type plane_b_no: :class:`mathutils.Vector`
+   :return: The line of the intersection represented as a point and a vector or None if the intersection can't be calculated
+   :rtype: tuple[:class:`mathutils.Vector`, :class:`mathutils.Vector`] | tuple[None, None]
+
+#### geometry.intersect_point_line
+.. function:: intersect_point_line(pt, line_p1, line_p2, /)
+
+   Takes a point and a line and returns the closest point on the line and its parametric distance from the first point of the line. A value of 0.0 is the first point, 1.0 is the second, values outside [0, 1] are extrapolated.
+
+   :param pt: Point
+   :type pt: :class:`mathutils.Vector`
+   :param line_p1: First point of the line
+   :type line_p1: :class:`mathutils.Vector`
+   :param line_p2: Second point of the line
+   :type line_p2: :class:`mathutils.Vector`
+   :return: The closest point on the line and its parametric distance from the first point.
+   :rtype: tuple[:class:`mathutils.Vector`, float]
+
+#### geometry.intersect_point_line_segment
+.. function:: intersect_point_line_segment(pt, seg_p1, seg_p2, /)
+
+   Takes a point and a segment and returns the closest point on the segment and the distance to the segment.
+
+   :param pt: Point
+   :type pt: :class:`mathutils.Vector`
+   :param seg_p1: First point of the segment
+   :type seg_p1: :class:`mathutils.Vector`
+   :param seg_p2: Second point of the segment
+   :type seg_p2: :class:`mathutils.Vector`
+   :return: The closest point on the segment and the distance to the segment.
+   :rtype: tuple[:class:`mathutils.Vector`, float]
+
+#### geometry.intersect_point_quad_2d
+.. function:: intersect_point_quad_2d(pt, quad_p1, quad_p2, quad_p3, quad_p4, /)
+
+   Takes 5 vectors (using only the x and y coordinates): one is the point and the next 4 define the quad,
+   only the x and y are used from the vectors. Returns a non-zero value if the point is within the quad, otherwise 0.
+   Works only with convex quads without singular edges.
+
+   :param pt: Point
+   :type pt: :class:`mathutils.Vector`
+   :param quad_p1: First point of the quad
+   :type quad_p1: :class:`mathutils.Vector`
+   :param quad_p2: Second point of the quad
+   :type quad_p2: :class:`mathutils.Vector`
+   :param quad_p3: Third point of the quad
+   :type quad_p3: :class:`mathutils.Vector`
+   :param quad_p4: Fourth point of the quad
+   :type quad_p4: :class:`mathutils.Vector`
+   :return: 1 if inside with CCW winding, -1 if inside with CW winding, otherwise 0.
+   :rtype: int
+
+#### geometry.intersect_point_tri
+.. function:: intersect_point_tri(pt, tri_p1, tri_p2, tri_p3, /)
+
+   Takes 4 vectors: one is the point and the next 3 define the triangle. Projects the point onto the triangle plane and checks if it is within the triangle.
+
+   :param pt: Point
+   :type pt: :class:`mathutils.Vector`
+   :param tri_p1: First point of the triangle
+   :type tri_p1: :class:`mathutils.Vector`
+   :param tri_p2: Second point of the triangle
+   :type tri_p2: :class:`mathutils.Vector`
+   :param tri_p3: Third point of the triangle
+   :type tri_p3: :class:`mathutils.Vector`
+   :return: Point on the triangle's plane or None if it's outside the triangle
+   :rtype: :class:`mathutils.Vector` | None
+
+#### geometry.intersect_point_tri_2d
+.. function:: intersect_point_tri_2d(pt, tri_p1, tri_p2, tri_p3, /)
+
+   Takes 4 vectors (using only the x and y coordinates): one is the point and the next 3 define the triangle. Returns a non-zero value if the point is within the triangle, otherwise 0.
+
+   :param pt: Point
+   :type pt: :class:`mathutils.Vector`
+   :param tri_p1: First point of the triangle
+   :type tri_p1: :class:`mathutils.Vector`
+   :param tri_p2: Second point of the triangle
+   :type tri_p2: :class:`mathutils.Vector`
+   :param tri_p3: Third point of the triangle
+   :type tri_p3: :class:`mathutils.Vector`
+   :return: 1 if inside with CCW winding, -1 if inside with CW winding, otherwise 0.
+   :rtype: int
+
+#### geometry.intersect_ray_tri
+.. function:: intersect_ray_tri(v1, v2, v3, ray, orig, clip=True, /)
+
+   Returns the intersection between a ray and a triangle, if possible, returns None otherwise.
+
+   :param v1: Point1
+   :type v1: :class:`mathutils.Vector`
+   :param v2: Point2
+   :type v2: :class:`mathutils.Vector`
+   :param v3: Point3
+   :type v3: :class:`mathutils.Vector`
+   :param ray: Direction of the ray
+   :type ray: :class:`mathutils.Vector`
+   :param orig: Origin
+   :type orig: :class:`mathutils.Vector`
+   :param clip: When False, don't restrict the intersection to the area of the triangle, use the infinite plane defined by the triangle.
+   :type clip: bool
+   :return: The point of intersection or None if no intersection is found
+   :rtype: :class:`mathutils.Vector` | None
+
+#### geometry.intersect_sphere_sphere_2d
+.. function:: intersect_sphere_sphere_2d(p_a, radius_a, p_b, radius_b, /)
+
+   Returns the 2 intersection points of two circles.
+
+   :param p_a: Center of the first circle
+   :type p_a: :class:`mathutils.Vector`
+   :param radius_a: Radius of the first circle
+   :type radius_a: float
+   :param p_b: Center of the second circle
+   :type p_b: :class:`mathutils.Vector`
+   :param radius_b: Radius of the second circle
+   :type radius_b: float
+   :return: The 2 intersection points or None when there is no intersection.
+   :rtype: tuple[:class:`mathutils.Vector`, :class:`mathutils.Vector`] | tuple[None, None]
+
+#### geometry.intersect_tri_tri_2d
+.. function:: intersect_tri_tri_2d(tri_a1, tri_a2, tri_a3, tri_b1, tri_b2, tri_b3, /)
+
+   Check if two 2D triangles intersect.
+
+   :param tri_a1: First vertex of the first triangle.
+   :type tri_a1: :class:`mathutils.Vector`
+   :param tri_a2: Second vertex of the first triangle.
+   :type tri_a2: :class:`mathutils.Vector`
+   :param tri_a3: Third vertex of the first triangle.
+   :type tri_a3: :class:`mathutils.Vector`
+   :param tri_b1: First vertex of the second triangle.
+   :type tri_b1: :class:`mathutils.Vector`
+   :param tri_b2: Second vertex of the second triangle.
+   :type tri_b2: :class:`mathutils.Vector`
+   :param tri_b3: Third vertex of the second triangle.
+   :type tri_b3: :class:`mathutils.Vector`
+   :return: True if the triangles intersect.
+   :rtype: bool
+
+#### geometry.normal
+.. function:: normal(*vectors)
+
+   Returns the normal of a 3D polygon.
+
+   :param vectors: 3 or more vectors to calculate normals.
+   :type vectors: Sequence[Sequence[float]]
+   :return: The normal vector.
+   :rtype: :class:`mathutils.Vector`
+
+#### geometry.points_in_planes
+.. function:: points_in_planes(planes, epsilon_coplanar=1e-4, epsilon_isect=1e-6, /)
+
+   Returns a list of points inside all planes given and a list of index values for the planes used.
+
+   :param planes: List of planes (4D vectors).
+   :type planes: list[:class:`mathutils.Vector`]
+   :param epsilon_coplanar: Epsilon value for interpreting plane pairs as co-planar.
+   :type epsilon_coplanar: float
+   :param epsilon_isect: Epsilon value for intersection.
+   :type epsilon_isect: float
+   :return: Two lists, one containing the 3D coordinates inside the planes, another containing the plane indices used.
+   :rtype: tuple[list[:class:`mathutils.Vector`], list[int]]
+
+#### geometry.tessellate_polygon
+.. function:: tessellate_polygon(polylines, /)
+
+   Takes a list of polylines (each point a pair or triplet of numbers) and returns the point indices for a polyline filled with triangles. Does not handle degenerate geometry (such as zero-length lines due to consecutive identical points).
+
+   :param polylines: Polygons where each polygon is a sequence of 2D or 3D points.
+   :type polylines: Sequence[Sequence[Sequence[float]]]
+   :return: A list of triangles.
+   :rtype: list[tuple[int, int, int]]
+
+#### geometry.volume_tetrahedron
+.. function:: volume_tetrahedron(v1, v2, v3, v4, /)
+
+   Return the absolute (unsigned) volume formed by a tetrahedron (points can be in any order).
+
+   :param v1: Point1
+   :type v1: :class:`mathutils.Vector`
+   :param v2: Point2
+   :type v2: :class:`mathutils.Vector`
+   :param v3: Point3
+   :type v3: :class:`mathutils.Vector`
+   :param v4: Point4
+   :type v4: :class:`mathutils.Vector`
+   :return: The volume of the tetrahedron.
+   :rtype: float
+
+### mathutils.bvhtree
+### mathutils.kdtree
+#### kdtree.KDTree
+.. class:: KDTree(size, *, dimensions=3)
+
+   A KD-tree initialized to hold up to ``size`` items.
+
+   :param size: Maximum number of items.
+   :type size: int
+   :param dimensions: The dimensions of the tree (2 or 3).
+   :type dimensions: int
+
+   .. note::
+
+      :meth:`KDTree.balance` must have been called before using any of the ``find`` methods.
+
+### mathutils.noise
+#### noise.cell
+.. function:: cell(position, /)
+
+   Returns cell noise value at the specified position.
+
+   :param position: The position to evaluate the cell noise at.
+   :type position: :class:`mathutils.Vector`
+   :return: The cell noise value.
+   :rtype: float
+
+#### noise.cell_vector
+.. function:: cell_vector(position, /)
+
+   Returns cell noise vector at the specified position.
+
+   :param position: The position to evaluate the cell noise at.
+   :type position: :class:`mathutils.Vector`
+   :return: The cell noise vector.
+   :rtype: :class:`mathutils.Vector`
+
+#### noise.fractal
+.. function:: fractal(position, H, lacunarity, octaves, /, *, noise_basis='PERLIN_ORIGINAL')
+
+   Returns the fractal Brownian motion (fBm) noise value from the noise basis at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param H: The fractal increment parameter.
+   :type H: float
+   :param lacunarity: The gap between successive frequencies.
+   :type lacunarity: float
+   :param octaves: The number of different noise frequencies used.
+   :type octaves: float
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :return: The fractal Brownian motion noise value.
+   :rtype: float
+
+#### noise.hetero_terrain
+.. function:: hetero_terrain(position, H, lacunarity, octaves, offset, /, *, noise_basis='PERLIN_ORIGINAL')
+
+   Returns the heterogeneous terrain value from the noise basis at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param H: The fractal dimension of the roughest areas.
+   :type H: float
+   :param lacunarity: The gap between successive frequencies.
+   :type lacunarity: float
+   :param octaves: The number of different noise frequencies used.
+   :type octaves: float
+   :param offset: The height of the terrain above 'sea level'.
+   :type offset: float
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :return: The heterogeneous terrain value.
+   :rtype: float
+
+#### noise.hybrid_multi_fractal
+.. function:: hybrid_multi_fractal(position, H, lacunarity, octaves, offset, gain, /, *, noise_basis='PERLIN_ORIGINAL')
+
+   Returns hybrid multifractal value from the noise basis at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param H: The fractal dimension of the roughest areas.
+   :type H: float
+   :param lacunarity: The gap between successive frequencies.
+   :type lacunarity: float
+   :param octaves: The number of different noise frequencies used.
+   :type octaves: float
+   :param offset: The height of the terrain above 'sea level'.
+   :type offset: float
+   :param gain: Scaling applied to the values.
+   :type gain: float
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :return: The hybrid multifractal value.
+   :rtype: float
+
+#### noise.multi_fractal
+.. function:: multi_fractal(position, H, lacunarity, octaves, /, *, noise_basis='PERLIN_ORIGINAL')
+
+   Returns multifractal noise value from the noise basis at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param H: Determines the highest fractal dimension.
+   :type H: float
+   :param lacunarity: The gap between successive frequencies.
+   :type lacunarity: float
+   :param octaves: The number of different noise frequencies used.
+   :type octaves: float
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :return: The multifractal noise value.
+   :rtype: float
+
+#### noise.noise
+.. function:: noise(position, /, *, noise_basis='PERLIN_ORIGINAL')
+
+   Returns noise value from the noise basis at the position specified.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :return: The noise value.
+   :rtype: float
+
+#### noise.noise_vector
+.. function:: noise_vector(position, /, *, noise_basis='PERLIN_ORIGINAL')
+
+   Returns the noise vector from the noise basis at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :return: The noise vector.
+   :rtype: :class:`mathutils.Vector`
+
+#### noise.random
+.. function:: random()
+
+   Returns a random number in the range [0, 1).
+
+   :return: The random number.
+   :rtype: float
+
+#### noise.random_unit_vector
+.. function:: random_unit_vector(*, size=3)
+
+   Returns a unit vector with random entries.
+
+   :param size: The size of the vector to be produced, in the range [2, 4].
+   :type size: int
+   :return: The random unit vector.
+   :rtype: :class:`mathutils.Vector`
+
+#### noise.random_vector
+.. function:: random_vector(*, size=3)
+
+   Returns a vector with random entries in the range (-1, 1).
+
+   :param size: The size of the vector to be produced, must be 2 or greater.
+   :type size: int
+   :return: The random vector.
+   :rtype: :class:`mathutils.Vector`
+
+#### noise.ridged_multi_fractal
+.. function:: ridged_multi_fractal(position, H, lacunarity, octaves, offset, gain, /, *, noise_basis='PERLIN_ORIGINAL')
+
+   Returns ridged multifractal value from the noise basis at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param H: The fractal dimension of the roughest areas.
+   :type H: float
+   :param lacunarity: The gap between successive frequencies.
+   :type lacunarity: float
+   :param octaves: The number of different noise frequencies used.
+   :type octaves: float
+   :param offset: The height of the terrain above 'sea level'.
+   :type offset: float
+   :param gain: Scaling applied to the values.
+   :type gain: float
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :return: The ridged multifractal value.
+   :rtype: float
+
+#### noise.seed_set
+.. function:: seed_set(seed, /)
+
+   Sets the random seed used for random_unit_vector, random_vector, and random.
+
+   :param seed: Seed used for the random generator.
+      When seed is zero, the current time will be used instead.
+   :type seed: int
+
+#### noise.turbulence
+.. function:: turbulence(position, octaves, hard, /, *, noise_basis='PERLIN_ORIGINAL', amplitude_scale=0.5, frequency_scale=2.0)
+
+   Returns the turbulence value from the noise basis at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param octaves: The number of different noise frequencies used.
+   :type octaves: int
+   :param hard: Specifies whether returned turbulence is hard (sharp transitions) or soft (smooth transitions).
+   :type hard: bool
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :param amplitude_scale: The amplitude scaling factor.
+   :type amplitude_scale: float
+   :param frequency_scale: The frequency scaling factor.
+   :type frequency_scale: float
+   :return: The turbulence value.
+   :rtype: float
+
+#### noise.turbulence_vector
+.. function:: turbulence_vector(position, octaves, hard, /, *, noise_basis='PERLIN_ORIGINAL', amplitude_scale=0.5, frequency_scale=2.0)
+
+   Returns the turbulence vector from the noise basis at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param octaves: The number of different noise frequencies used.
+   :type octaves: int
+   :param hard: Specifies whether returned turbulence is hard (sharp transitions) or soft (smooth transitions).
+   :type hard: bool
+   :param noise_basis: A noise basis string.
+   :type noise_basis: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :param amplitude_scale: The amplitude scaling factor.
+   :type amplitude_scale: float
+   :param frequency_scale: The frequency scaling factor.
+   :type frequency_scale: float
+   :return: The turbulence vector.
+   :rtype: :class:`mathutils.Vector`
+
+#### noise.variable_lacunarity
+.. function:: variable_lacunarity(position, distortion, /, *, noise_type1='PERLIN_ORIGINAL', noise_type2='PERLIN_ORIGINAL')
+
+   Returns variable lacunarity noise value, a distorted variety of noise, from noise type 1 distorted by noise type 2 at the specified position.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param distortion: The amount of distortion.
+   :type distortion: float
+   :param noise_type1: A noise type string.
+   :type noise_type1: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :param noise_type2: A noise type string.
+   :type noise_type2: Literal['BLENDER', 'PERLIN_ORIGINAL', 'PERLIN_NEW', 'VORONOI_F1', 'VORONOI_F2', 'VORONOI_F3', 'VORONOI_F4', 'VORONOI_F2F1', 'VORONOI_CRACKLE', 'CELLNOISE']
+   :return: The variable lacunarity noise value.
+   :rtype: float
+
+#### noise.voronoi
+.. function:: voronoi(position, /, *, distance_metric='DISTANCE', exponent=2.5)
+
+   Returns a list of distances to the four closest features and their locations.
+
+   :param position: The position to evaluate the selected noise function.
+   :type position: :class:`mathutils.Vector`
+   :param distance_metric: A distance metric string.
+   :type distance_metric: Literal['DISTANCE', 'DISTANCE_SQUARED', 'MANHATTAN', 'CHEBYCHEV', 'MINKOVSKY', 'MINKOVSKY_HALF', 'MINKOVSKY_FOUR']
+   :param exponent: The exponent for Minkowski distance metric.
+   :type exponent: float
+   :return: A list of distances to the four closest features and their locations.
+   :rtype: list[list[float] | list[:class:`mathutils.Vector`]]
+

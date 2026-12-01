@@ -57,7 +57,7 @@ fn walk_baked(dir: &Dir<'_>, exts: &[String], out: &mut Vec<Doc>) {
 /// Extensions that are indexed unless `--ext` says otherwise.
 pub const DEFAULT_EXTS: &[&str] = &[
     "md", "markdown", "txt", "rst", "adoc", "org", "tex", "scad", "json", "yaml", "yml", "toml",
-    "csv", "tsv",
+    "csv", "tsv", "py",
 ];
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 const MAX_DEPTH: usize = 8;
