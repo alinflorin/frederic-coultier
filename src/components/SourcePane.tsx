@@ -3,10 +3,11 @@ import { ActionIcon, Box, Group, Menu, Stack, Text, TextInput, Tooltip } from "@
 import { useTranslation } from "react-i18next";
 import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { javascript } from "@codemirror/lang-javascript";
+import { python } from "@codemirror/lang-python";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { basicSetup } from "codemirror";
-import { openscadLanguage } from "./openscad";
+import { openscadLanguage, tokenHighlighting } from "./openscad";
 import { Icon } from "./Icon";
 import { ParamsPanel } from "./ParamsPanel";
 import { ENGINES, canUseAssets, partColor, engineOf, languageOf, mentionsAsset, nameProblem, withAssetLine, type SourceEngine } from "../files";
@@ -72,7 +73,7 @@ const theme = EditorView.theme({
 
 const languageFor = (name: string): Extension => {
   const l = languageOf(name);
-  return l === "scad" ? openscadLanguage : l === "js" ? javascript() : [];
+  return l === "scad" ? openscadLanguage : l === "js" ? javascript() : l === "py" ? [python(), tokenHighlighting] : [];
 };
 
 export function SourcePane({

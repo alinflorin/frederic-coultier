@@ -67,4 +67,6 @@ const highlight = HighlightStyle.define([
   { tag: t.operator, color: "var(--muted)" },
 ]);
 
+export const tokenHighlighting = syntaxHighlighting(highlight);
+
 export const openscadLanguage = [openscad, syntaxHighlighting(highlight)];
