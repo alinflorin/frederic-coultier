@@ -75,13 +75,13 @@ export function SettingsDialog({
   const [report, setReport] = useState<MeshReport | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
-  const analyze = async () => {
+  const analyze = async (deep: boolean) => {
     setAnalyzing(true);
     setReportError(null);
     try {
       setReport(
         await meshReport(project.files, s.optimization.simplify ? { keepPercent: s.optimization.keepPercent, maxVolumeChange: s.optimization.maxVolumeChange } : undefined,
-          tab === "checks" ? { minWall: s.printing.minWall, minGap: 0.3, casting: s.material.process === "casting" } : undefined,
+          deep ? { minWall: s.printing.minWall, minGap: 0.3, casting: s.material.process === "casting" } : undefined,
           tab === "checks" ? extraChecks({ ...project, settings: s }) : undefined,
           s.printing.printerDef.bed,
         ),
@@ -371,7 +371,10 @@ export function SettingsDialog({
 
         <Tabs.Panel value="checks" style={PANEL}>
           <Text c="dimmed" mb={6}>{t("settings.checksIntro")}</Text>
-          <Button variant="default" size="xs" disabled={analyzing} onClick={analyze}>{analyzing ? "…" : t("settings.analyze")}</Button>
+          <Group gap={6}>
+            <Button variant="default" size="xs" disabled={analyzing} onClick={() => analyze(false)}>{analyzing ? "…" : t("settings.analyze")}</Button>
+            <Button variant="default" size="xs" disabled={analyzing} title={t("settings.analyzeDeepHint")} onClick={() => analyze(true)}>{t("settings.analyzeDeep")}</Button>
+          </Group>
           {reportError && <Text c="var(--bad)" role="alert" mt={6}>{reportError}</Text>}
           {report && (
             <>
