@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Box, Group, Menu, Stack, Text, TextInput, Tooltip } from "@mantine/core";
+import { ActionIcon, Box, Button, Group, Menu, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { javascript } from "@codemirror/lang-javascript";
@@ -204,6 +204,13 @@ export function SourcePane({
   };
   const problem = renaming ? nameProblem(files, renaming.value, renaming.name) : null;
   const params = file && languageOf(file.name) !== "text" && !isTestFile(file.name);
+  // Parameters and tests share one place, one at a time, like in Owl: tabs appear when both have something to show
+  const [panelTab, setPanelTab] = useState<"params" | "tests">("params");
+  const [paramCount, setParamCount] = useState(0);
+  const [hasTests, setHasTests] = useState(false);
+  const paramsOn = !!params && paramCount > 0;
+  const both = paramsOn && hasTests;
+  const shownTab = both ? panelTab : paramsOn ? "params" : "tests";
   const testable = file ? testNameOf(file.name) : undefined;
 
   return (
@@ -340,8 +347,21 @@ export function SourcePane({
           </ActionIcon>
         </Tooltip>
       </Group>
-      {params && <ParamsPanel source={source} py={file ? languageOf(file.name) === "py" : false} onChange={(text) => onChange(active, text)} />}
-      <TestsPanel files={files} onOpen={onSelect} />
+      {both && (
+        <Group gap={4} px={10} py={4} wrap="nowrap" style={{ flex: "none", borderBottom: "1px solid var(--hairline)" }} role="tablist">
+          {(["params", "tests"] as const).map((id) => (
+            <Button key={id} variant={shownTab === id ? "light" : "subtle"} color="gray" size="compact-xs" role="tab" aria-selected={shownTab === id} onClick={() => setPanelTab(id)}>
+              {id === "params" ? t("params.title") : t("tests.title")}
+            </Button>
+          ))}
+        </Group>
+      )}
+      <Box style={{ display: shownTab === "params" ? "flex" : "none", flexDirection: "column", flex: "0 1 auto", minHeight: 0 }}>
+        {params && <ParamsPanel source={source} py={file ? languageOf(file.name) === "py" : false} onChange={(text) => onChange(active, text)} onCount={setParamCount} />}
+      </Box>
+      <Box style={{ display: shownTab === "tests" ? "flex" : "none", flexDirection: "column", flex: "0 1 auto", minHeight: 0 }}>
+        <TestsPanel files={files} onOpen={onSelect} onPresent={setHasTests} />
+      </Box>
       <Box ref={host} style={{ flex: 1, minHeight: 160, overflow: "hidden" }} />
     </Stack>
   );

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionIcon, Box, Checkbox, Group, NumberInput, Slider, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { humanize, parseParams, setParam, splitUnit } from "../params";
@@ -6,7 +6,7 @@ import { getPref, setPref } from "../prefs";
 import { Icon } from "./Icon";
 
 /** Sliders for the numeric parameters at the top of the source. Dragging rewrites the number in place. */
-export function ParamsPanel({ source, py, onChange }: { source: string; py?: boolean; onChange: (source: string) => void }) {
+export function ParamsPanel({ source, py, onChange, onCount }: { source: string; py?: boolean; onChange: (source: string) => void; onCount?: (n: number) => void }) {
   const { t } = useTranslation();
   // A guessed range (no hint in the source) is worked out from the value, so it would grow with the
   // value on every drag. Fix it the first time it is seen and only widen it to hold the value.
@@ -29,6 +29,8 @@ export function ParamsPanel({ source, py, onChange }: { source: string; py?: boo
   for (const p of params) if (!initial.current.has(p.name)) initial.current.set(p.name, p.value);
   for (const n of [...initial.current.keys()]) if (!names.has(n)) initial.current.delete(n);
   const [open, setOpen] = useState(() => getPref<boolean>("paramsOpen") !== false);
+  const count = params.length;
+  useEffect(() => onCount?.(count), [count, onCount]);
   if (params.length === 0) return null;
   const toggle = () => {
     setPref("paramsOpen", !open);

@@ -22,7 +22,7 @@ const keyOf = (file: string, name: string) => `${file}\0${name}`;
  * The unit tests of the parts (the NAME.test.<ending> files): run them all, a file or one test and see what passed.
  * They run in the backend; a test file never takes part in the model, so editing one does not re-render it.
  */
-export function TestsPanel({ files, onOpen }: { files: SourceFile[]; onOpen: (name: string) => void }) {
+export function TestsPanel({ files, onOpen, onPresent }: { files: SourceFile[]; onOpen: (name: string) => void; onPresent?: (on: boolean) => void }) {
   const { t } = useTranslation();
   const key = fullKey(files);
   const [listing, setListing] = useState<TestListing[]>([]);
@@ -50,7 +50,9 @@ export function TestsPanel({ files, onOpen }: { files: SourceFile[]; onOpen: (na
     };
   }, [key]);
 
-  if (listing.length === 0 && !running) return null;
+  const present = listing.length > 0 || !!running;
+  useEffect(() => onPresent?.(present), [present, onPresent]);
+  if (!present) return null;
 
   const busy = !!running;
   const run = (filter: Filter = {}) => {
