@@ -31,23 +31,30 @@ pub struct Cmd {
 
 /// How the command line works and what the model is: what the agent needs besides the commands.
 const CONCEPTS: &str = "\
+## Code mode: the `code` tool (preferred)
+
+`code` takes JavaScript, the body of an async function (top-level `await` works), and runs your fc commands inside it. Loops, conditions and filters then cost one call instead of one round trip per command.
+
+- `await fc(command, {stdin?, images?})` runs one command line (several may be joined with `&&`) and returns its text. It **throws an Error** with the message and the usage when the command fails. `await fc.safe(command)` never throws and returns `{ok, text}`. `fc.q(value)` quotes a value as one word of a command (`await fc('measure --wall ' + fc.q(name))`).
+- **Source files are read and changed only here, like Claude Code's Read/Edit/Write.** `await fc.read(file?, {offset?, limit?})` prints numbered lines (the same as `src cat`). `await fc.edit(file, oldText, newText, {all?, wait?})` replaces exact text copied from what you read: it must occur once (add surrounding lines to make it unique) unless `all`. `await fc.write(file, content, {wait?})` writes a whole file: a new name needs an engine ending (`stone.occt.js`) and creates the file; an existing file with code must have been read first. **A file must have been read (`fc.read` or `src cat`) and be unchanged since** to be edited or overwritten; if the user (or a `set` of a parameter) changed it meanwhile, read it again. The texts are plain JS strings: nothing to quote or escape, never paste code into a command line. Every change returns the changed lines and the build result (`wait: false` skips waiting for the render); fix `render: FAILED` before anything else. `file` is a file name, or `null` for the first file that makes geometry.
+- `print(...)` or `console.log(...)` and the `return` value are the **only output**: a command's text is shown only if you print or return it. Pictures from `shot`, `render`, `diff-shot` and `img view|mask|compare` are attached to the result in order (`images: false` drops them).
+- Commands run one at a time, in order. The script has no network, files or timers; 60 s of computing without a command stops it, the output is cut at 60000 characters, and Stop ends it.
+
+```js
+await fc.read('band.scad');
+await fc.edit('band.scad', 'band_w = 4;', 'band_w = 5;');
+for (const view of ['front', 'top']) await fc('shot --view ' + view);
+print(await fc('check'));
+```
+
 ## Running commands
 
-- `exec_fc` takes the command line without the leading `fc`: `status`, `src cat 1:40`.
+- `exec_fc` runs one command line (without the leading `fc`: `status`, `src cat 1:40`); `code` runs the same commands from JavaScript. Source files can **not** be changed from `exec_fc`.
 - It only looks like a shell: there are no variables, globs or pipes.
 - Join commands with `&&`, `;` or a new line. They run in order and **stop at the first error**; with several, each output is labelled `$ command`.
 - Quotes: `'single'` is literal; `\"double\"` understands `\\n`, `\\t`, `\\\"` and `\\\\`.
 - Options go anywhere after the command: `--zoom 2`, `--zoom=2`, `-C 3`. A number starting with `-` is a value, not an option.
-- **Multi-line text goes in a here-document**: end the command line with `<<EOF` and close it with a line containing only `EOF`. Nothing inside is interpreted, so no escaping is needed. More commands may follow the closing line.
 - Errors start with `fc:` and end with the usage of the command.
-
-```
-src insert 12 <<EOF
-module bezel(r) {
-  difference() { cylinder(r = r, h = 2); cylinder(r = r - 0.4, h = 3); }
-}
-EOF
-```
 
 ## The model
 
@@ -73,7 +80,7 @@ EOF
 - **Model coordinates** are the coordinates in the source, before the piece is tilted for printing. Support and sprue positions are always in model coordinates.
 - The **print scene** is the piece as it will be printed: mirrored, turned about Z and scaled (`printing.mirror`, `printing.spin`, `printing.scale`), tilted about X by `printing.tilt` degrees, lifted off the plate and offset (`place`), with supports, raft and sprue; a `cut` leaves out one side of a plane. The **model scene** is the piece as modelled.
 
-A normal loop: `src cat`, `src edit`, read the render result the edit prints, `shot` to look, repeat.";
+A normal loop: `fc.read`, `fc.edit`, read the render result the edit prints, `shot` to look, repeat.";
 
 fn flag_label(c: &Cmd, part: &str, arg: &str) -> String {
     let short = c
@@ -331,10 +338,10 @@ mod tests {
             { "path": "material.metal", "values": "silver925, gold18y", "now": "silver925", "text": "the metal" }
         ]);
         println!(
-            "{}\n\n=========== help ===========\n{}\n\n=========== help src edit ===========\n{}",
+            "{}\n\n=========== help ===========\n{}\n\n=========== help src cat ===========\n{}",
             full(Some(&rows)),
             overview(),
-            entries("src edit").unwrap()
+            entries("src cat").unwrap()
         );
     }
 }

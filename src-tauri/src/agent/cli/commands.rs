@@ -19,8 +19,32 @@ const SLOW: Duration = Duration::from_secs(180);
 /// How long an edit waits for the preview to re-render before reporting back.
 const RENDER_WAIT_MS: u64 = 20_000;
 
+/// What the agent has read of each project file (name -> text as read), for the rule that a file is only
+/// changed after it was read and while it is unchanged since. Forgotten when another project opens.
+#[derive(Default)]
+pub struct Seen(std::sync::Mutex<std::collections::HashMap<String, String>>);
+
+impl Seen {
+    fn map(&self) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, String>> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn set(&self, name: &str, text: &str) {
+        self.map().insert(name.to_string(), text.to_string());
+    }
+
+    fn get(&self, name: &str) -> Option<String> {
+        self.map().get(name).cloned()
+    }
+
+    pub fn clear(&self) {
+        self.map().clear();
+    }
+}
+
 pub struct Ctx<'a> {
     pub bridge: &'a dyn Bridge,
+    pub seen: &'a Seen,
     /// The pictures of the conversation (`img`).
     pub pics: &'a crate::img::Pictures,
     pub kb: &'a super::kb::Source,
@@ -64,7 +88,7 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
     if stdin.is_some()
         && !matches!(
             name.as_str(),
-            "src edit" | "src insert" | "src replace" | "src write" | "src new"
+            "src new"
         )
     {
         return Err(format!(
@@ -95,11 +119,6 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "restore" => restore(c, args).await,
         "src cat" => src_cat(c, args).await,
         "src grep" => src_grep(c, args).await,
-        "src edit" => src_edit(c, args, stdin).await,
-        "src insert" => src_insert(c, args, stdin).await,
-        "src replace" => src_replace(c, args, stdin).await,
-        "src delete" => src_delete(c, args).await,
-        "src write" => src_write(c, args, stdin).await,
         "src ls" => src_ls(c, args).await,
         "src new" => src_new(c, args, stdin).await,
         "src rm" => src_rm(c, args).await,
@@ -146,6 +165,9 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "help" => help(args),
         other => return Err(format!("unknown command {other:?}; try: help")),
     };
+    if result.is_ok() && matches!(name.as_str(), "new-project" | "open-project") {
+        c.seen.clear();
+    }
     result.map_err(|e| match COMMANDS.iter().find(|c| c.name == name) {
         Some(cmd) => format!("{e}\nusage: {}", cmd.usage),
         None => e,
@@ -898,7 +920,9 @@ async fn src_cat(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
         }
         _ => return Err("one range at most".into()),
     };
-    say(text::read(&source(c, p.value("file")).await?, offset, limit)?)
+    let (name, src, _) = current(c, p.value("file")).await?;
+    c.seen.set(&name, &src);
+    say(text::read(&src, offset, limit)?)
 }
 
 // ---- knowledge base ----
@@ -996,33 +1020,78 @@ async fn src_grep(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     say(text::search(&source(c, p.value("file")).await?, pattern, o)?)
 }
 
-/// Reads the source, applies `change`, writes it back; retries when the user typed in between.
-async fn edit_source(
-    c: &Ctx<'_>,
-    file: Option<&str>,
-    retry: bool,
-    wait_render: bool,
-    change: impl Fn(&str) -> Result<text::Edited, String>,
-    snippet: bool,
-) -> Result<Out, String> {
-    for attempt in 0..3 {
-        let cur = c.op("source.get", json!({ "file": file })).await?;
-        let src = cur["source"]
-            .as_str()
-            .ok_or("unexpected reply from the app")?;
-        let rev = cur["rev"].as_u64().ok_or("unexpected reply from the app")?;
-        let e = change(src)?;
-        let set = json!({ "file": file, "source": e.source, "expectRev": rev });
-        match c.op("source.set", set).await {
-            Ok(_) => return edit_report(c, &e, wait_render, snippet).await,
-            Err(m) if m.starts_with("conflict") && attempt < 2 && retry => continue,
-            Err(m) if m.starts_with("conflict") => {
-                return Err("the source changed while you were editing (the user may be typing); read it again with `src cat` and redo the edit".into());
-            }
-            Err(m) => return Err(m),
-        }
+/// A project file as the app has it: its name, text and revision.
+async fn current(c: &Ctx<'_>, file: Option<&str>) -> Result<(String, String, u64), String> {
+    let cur = c.op("source.get", json!({ "file": file })).await?;
+    let src = cur["source"].as_str().ok_or("unexpected reply from the app")?;
+    let name = cur["file"].as_str().or(file).unwrap_or("").to_string();
+    Ok((name, src.to_string(), cur["rev"].as_u64().unwrap_or(0)))
+}
+
+/// Claude Code's rule for changing a file: it must have been read, and be unchanged since.
+fn check_seen(c: &Ctx<'_>, name: &str, now: &str, what: &str) -> Result<(), String> {
+    let shown = if name.is_empty() { "the source".to_string() } else { format!("{name:?}") };
+    match c.seen.get(name) {
+        None => Err(format!("{shown} has not been read yet: read it with `src cat` (fc.read) first, then {what} it")),
+        Some(seen) if seen != now => Err(format!(
+            "{shown} changed since you read it (the user, or a `set param.*`, changed it): read it again with `src cat` (fc.read), then redo the change"
+        )),
+        Some(_) => Ok(()),
     }
-    Err("the source kept changing; try again".into())
+}
+
+async fn save_source(c: &Ctx<'_>, file: Option<&str>, name: &str, e: &text::Edited, rev: u64) -> Result<(), String> {
+    match c.op("source.set", json!({ "file": file, "source": e.source, "expectRev": rev })).await {
+        Ok(_) => {
+            c.seen.set(name, &e.source);
+            Ok(())
+        }
+        Err(m) if m.starts_with("conflict") => Err("the source changed while you were editing (the user may be typing): read it again with `src cat` (fc.read) and redo the change".into()),
+        Err(m) => Err(m),
+    }
+}
+
+/// `fc.edit`: replaces exact text. OLD must occur once (or `all`), the file must have been read and not changed since.
+pub(super) async fn edit_file(c: &Ctx<'_>, file: Option<&str>, old: &str, new: &str, all: bool, wait: bool) -> Result<Out, String> {
+    let (name, src, rev) = current(c, file).await?;
+    check_seen(c, &name, &src, "edit")?;
+    let e = text::edit(&src, old, new, all)?;
+    save_source(c, file, &name, &e, rev).await?;
+    edit_report(c, &e, wait, true).await
+}
+
+/// `fc.write`: writes a whole file. A new name creates it (it needs an engine ending); an existing file with
+/// code in it must have been read and not changed since.
+pub(super) async fn write_file(c: &Ctx<'_>, file: Option<&str>, content: &str, wait: bool) -> Result<Out, String> {
+    let mut t = content.to_string();
+    if !t.is_empty() && !t.ends_with('\n') {
+        t.push('\n');
+    }
+    let (name, src, rev) = match current(c, file).await {
+        Ok(found) => found,
+        Err(_) if file.is_some() => {
+            let name = file.unwrap_or_default();
+            let v = c.op("files.add", json!({ "name": name, "text": t })).await?;
+            let made = v["name"].as_str().unwrap_or(name).to_string();
+            c.seen.set(&made, &t);
+            return say(format!(
+                "ok: created {made} ({})",
+                v["engine"].as_str().unwrap_or("no engine: not compiled")
+            ));
+        }
+        Err(e) => return Err(e),
+    };
+    if !src.trim().is_empty() {
+        check_seen(c, &name, &src, "overwrite")?;
+    }
+    let e = text::Edited {
+        delta: text::write(&src, &t),
+        first_line: 1,
+        last_line: text::line_count(&t).max(1),
+        source: t,
+    };
+    save_source(c, file, &name, &e, rev).await?;
+    edit_report(c, &e, wait, false).await
 }
 
 async fn edit_report(
@@ -1103,8 +1172,6 @@ pub(super) const WAIT: &[Flag] = &[switch("no-wait")];
 /// `--file NAME`: which project file a `src` command is about (default: the first that makes geometry).
 const FILE: Flag = short(opt("file"), 'f');
 pub(super) const SRC_CAT_FLAGS: &[Flag] = &[FILE];
-pub(super) const SRC_WAIT: &[Flag] = &[switch("no-wait"), FILE];
-pub(super) const EDIT_FLAGS: &[Flag] = &[switch("no-wait"), switch("all"), FILE];
 pub(super) const NEW_FLAGS: &[Flag] = &[switch("sample"), switch("discard")];
 pub(super) const OPEN_FLAGS: &[Flag] = &[switch("discard")];
 pub(super) const SAVE_FLAGS: &[Flag] = &[switch("overwrite")];
@@ -1164,105 +1231,6 @@ fn text_arg(p: &Parsed, at: usize, stdin: Option<&str>) -> Result<String, String
             "no text given: pass it as an argument or as a here-document (<<EOF ... EOF)".into(),
         ),
     }
-}
-
-async fn src_edit(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<Out, String> {
-    let p = options(args, EDIT_FLAGS)?;
-    let (all, wait) = (p.has("all"), !p.has("no-wait"));
-    match (stdin, p.pos.as_slice()) {
-        (Some(body), []) => {
-            let blocks = text::parse_blocks(body)?;
-            let single = blocks.len() == 1;
-            edit_source(
-                c,
-                p.value("file"),
-                true,
-                wait,
-                |s| text::edit_blocks(s, &blocks, all),
-                single,
-            )
-            .await
-        }
-        (None, [old, new]) => {
-            edit_source(c, p.value("file"), true, wait, |s| text::edit(s, old, new, all), true).await
-        }
-        (Some(_), _) => Err("with a here-document, give no OLD/NEW arguments".into()),
-        _ => Err(
-            "give OLD and NEW as two arguments, or SEARCH/REPLACE blocks as a here-document".into(),
-        ),
-    }
-}
-
-async fn src_insert(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<Out, String> {
-    let p = options(args, SRC_WAIT)?;
-    let line: usize = p
-        .pos
-        .first()
-        .and_then(|l| l.parse().ok())
-        .ok_or("give the line to insert after (0 = at the start)")?;
-    let t = text_arg(&p, 1, stdin)?;
-    edit_source(
-        c,
-        p.value("file"),
-        false,
-        !p.has("no-wait"),
-        |s| text::insert(s, line, &t),
-        true,
-    )
-    .await
-}
-
-async fn src_replace(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<Out, String> {
-    let p = options(args, SRC_WAIT)?;
-    let (a, b) = parse::range(p.pos.first().ok_or("give the line range to replace")?)?;
-    let t = text_arg(&p, 1, stdin)?;
-    edit_source(
-        c,
-        p.value("file"),
-        false,
-        !p.has("no-wait"),
-        |s| text::replace_lines(s, a, b.unwrap_or_else(|| text::line_count(s)), &t),
-        true,
-    )
-    .await
-}
-
-async fn src_delete(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
-    let p = options(args, SRC_WAIT)?;
-    let (a, b) = parse::range(p.pos.first().ok_or("give the line range to delete")?)?;
-    edit_source(
-        c,
-        p.value("file"),
-        false,
-        !p.has("no-wait"),
-        |s| text::replace_lines(s, a, b.unwrap_or_else(|| text::line_count(s)), ""),
-        false,
-    )
-    .await
-}
-
-async fn src_write(c: &Ctx<'_>, args: &[String], stdin: Option<&str>) -> Result<Out, String> {
-    let p = options(args, SRC_WAIT)?;
-    let mut t = text_arg(&p, 0, stdin)?;
-    if !t.is_empty() && !t.ends_with('\n') {
-        t.push('\n');
-    }
-    edit_source(
-        c,
-        p.value("file"),
-        false,
-        !p.has("no-wait"),
-        |s| {
-            Ok(text::Edited {
-                delta: text::write(s, &t),
-                first_line: 1,
-                last_line: text::line_count(&t).max(1),
-                source: t.clone(),
-            })
-        },
-        false,
-    )
-    .await
 }
 
 // ---- project files ----
@@ -2493,7 +2461,7 @@ mod tests {
     /// A fake app: a source string with a revision, canned answers for the rest.
     struct App {
         mock: Arc<Mock>,
-        pics: Arc<crate::img::Pictures>,
+        cli: Cli,
         source: Arc<Mutex<(String, u64)>>,
     }
 
@@ -2603,19 +2571,21 @@ mod tests {
             "export.run" => Ok(json!({ "supportsBakedIn": true })),
             other => Err(format!("unexpected op {other}")),
         });
+        let pics: Arc<crate::img::Pictures> = Arc::default();
         App {
+            cli: Cli::new(mock.clone()).with_pictures(pics.clone()),
             mock,
             source,
-            pics: Arc::default(),
         }
     }
 
     impl App {
         async fn fc(&self, input: &str) -> Run {
-            Cli::new(self.mock.clone())
-                .with_pictures(self.pics.clone())
-                .run(input)
-                .await
+            self.cli.run(input).await
+        }
+
+        async fn edit(&self, old: &str, new: &str, all: bool) -> Run {
+            self.cli.edit_file(None, old, new, all, true).await
         }
 
         async fn ok(&self, input: &str) -> String {
@@ -2674,86 +2644,99 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn edit_with_arguments_reports_snippet_and_render() {
+    async fn a_file_must_be_read_before_it_is_edited() {
         let a = app("a = 1;\nb = 2;\n");
-        let out = a.ok("src edit 'b = 2;' 'b = 3;'").await;
+        let e = a.edit("b = 2;", "b = 3;", false).await;
+        assert!(e.error.unwrap().contains("has not been read yet"), "{}", e.out.text);
+        assert_eq!(a.src(), "a = 1;\nb = 2;\n");
+        a.ok("src cat").await;
+        let r = a.edit("b = 2;", "b = 3;", false).await;
+        assert!(r.error.is_none(), "{}", r.out.text);
         assert_eq!(a.src(), "a = 1;\nb = 3;\n");
-        assert!(out.starts_with("ok: +1 −1 lines, now lines 2–2"), "{out}");
+        assert!(r.out.text.starts_with("ok: +1 −1 lines, now lines 2–2"), "{}", r.out.text);
         assert!(
-            out.contains("b = 3;") && out.contains("render: ok, 120 triangles, 10×10×5 mm, 7 ms"),
-            "{out}"
+            r.out.text.contains("b = 3;") && r.out.text.contains("render: ok, 120 triangles, 10×10×5 mm, 7 ms"),
+            "{}",
+            r.out.text
         );
-        let out = a.ok("src edit 'a = 1;' 'a = 9;' --no-wait").await;
-        assert!(!out.contains("render:"), "{out}");
+        // the edit leaves the file known: a second edit needs no new read
+        assert!(a.edit("a = 1;", "a = 9;", false).await.error.is_none());
+        assert_eq!(a.src(), "a = 9;\nb = 3;\n");
     }
 
     #[tokio::test]
-    async fn edit_with_blocks() {
-        let a = app("a = 1;\nb = 2;\nc = 3;\n");
-        let out = a.ok("src edit <<EOF\n<<<<<<< SEARCH\na = 1;\n=======\na = 10;\n>>>>>>> REPLACE\n<<<<<<< SEARCH\nc = 3;\n=======\nc = 30;\n>>>>>>> REPLACE\nEOF").await;
-        assert_eq!(a.src(), "a = 10;\nb = 2;\nc = 30;\n");
-        assert!(out.starts_with("ok: +2 −2 lines"), "{out}");
-        // a failing block changes nothing and is named
-        let e = a.err("src edit <<EOF\n<<<<<<< SEARCH\na = 10;\n=======\nx\n>>>>>>> REPLACE\n<<<<<<< SEARCH\nnope\n=======\ny\n>>>>>>> REPLACE\nEOF").await;
-        assert!(e.contains("block 2") && e.contains("not found"), "{e}");
-        assert_eq!(a.src(), "a = 10;\nb = 2;\nc = 30;\n");
+    async fn a_file_changed_since_the_read_must_be_read_again() {
+        let a = app("a = 1;\n");
+        a.ok("src cat").await;
+        a.source.lock().unwrap().0 = "a = 2;\n".into(); // the user typed
+        let r = a.edit("a = 2;", "a = 3;", false).await;
+        assert!(r.error.unwrap().contains("changed since you read it"), "{}", r.out.text);
+        assert_eq!(a.src(), "a = 2;\n");
+        a.ok("src cat").await;
+        assert!(a.edit("a = 2;", "a = 3;", false).await.error.is_none());
     }
 
     #[tokio::test]
-    async fn edit_errors_carry_the_usage() {
-        let a = app("x;\nx;\n");
-        let e = a.err("src edit x y").await;
-        assert!(
-            e.contains("2 places") && e.contains("usage: src edit"),
-            "{e}"
-        );
-        assert!(a.err("src edit onlyone").await.contains("OLD and NEW"));
-        assert!(
-            a.err("src edit 'x;' 'y;' --bogus")
-                .await
-                .contains("unknown option --bogus")
-        );
-        assert_eq!(a.src(), "x;\nx;\n");
+    async fn edits_need_exact_text_once_or_all() {
+        let a = app("x;\nx;\ny;\n");
+        a.ok("src cat").await;
+        let r = a.edit("x;", "z;", false).await;
+        assert!(r.out.text.contains("2 places"), "{}", r.out.text);
+        assert!(a.edit("nope", "z;", false).await.error.is_some());
+        assert_eq!(a.src(), "x;\nx;\ny;\n");
+        assert!(a.edit("x;", "z;", true).await.error.is_none());
+        assert_eq!(a.src(), "z;\nz;\ny;\n");
+        let no_wait = Cli::new(a.mock.clone()).edit_file(None, "y;", "w;", false, false).await;
+        assert!(no_wait.error.unwrap().contains("not been read"), "a new Cli has read nothing");
+        let r = a.cli.edit_file(None, "y;", "w;", false, false).await;
+        assert!(!r.out.text.contains("render:"), "{}", r.out.text);
     }
 
     #[tokio::test]
-    async fn line_commands() {
-        let a = app("l1;\nl2;\nl3;\n");
-        a.ok("src insert 1 <<EOF\nnew1;\nnew2;\nEOF").await;
-        assert_eq!(a.src(), "l1;\nnew1;\nnew2;\nl2;\nl3;\n");
-        a.ok("src replace 2:3 'only;'").await;
-        assert_eq!(a.src(), "l1;\nonly;\nl2;\nl3;\n");
-        a.ok("src delete 2").await;
-        assert_eq!(a.src(), "l1;\nl2;\nl3;\n");
-        a.ok("src delete 3:").await;
-        assert_eq!(a.src(), "l1;\nl2;\n");
-        let out = a.ok("src write <<EOF\ncube(5);\nEOF").await;
+    async fn whole_file_writes_follow_the_same_rule() {
+        let a = app("cube(1);\n");
+        let r = a.cli.write_file(None, "cube(5);", true).await;
+        assert!(r.error.unwrap().contains("not been read"), "code must be read before it is overwritten");
+        a.ok("src cat").await;
+        let r = a.cli.write_file(None, "cube(5);", true).await;
+        assert!(r.error.is_none(), "{}", r.out.text);
         assert_eq!(a.src(), "cube(5);\n");
-        assert!(out.contains("render: ok"));
-        assert!(a.err("src insert 9 x").await.contains("past the end"));
-        assert!(a.err("src insert 1").await.contains("no text given"));
-        assert!(
-            a.err("src insert 1 'a' <<EOF\nb\nEOF")
-                .await
-                .contains("not both")
-        );
+        assert!(r.out.text.contains("render: ok"));
+        // an empty file may be filled without a read
+        a.source.lock().unwrap().0 = String::new();
+        assert!(a.cli.write_file(None, "x;\n", true).await.error.is_none());
+        assert_eq!(a.src(), "x;\n");
     }
 
     #[tokio::test]
-    async fn line_edits_do_not_retry_on_conflict() {
+    async fn a_new_project_forgets_what_was_read() {
+        let a = app("a;\n");
+        a.ok("src cat").await;
+        a.ok("new-project").await;
+        assert!(a.edit("a;", "b;", false).await.error.unwrap().contains("not been read"));
+    }
+
+    #[tokio::test]
+    async fn the_source_commands_for_editing_are_gone() {
+        let a = app("a;\n");
+        for c in ["src edit a b", "src insert 0 x", "src replace 1 x", "src delete 1", "src write x"] {
+            assert!(a.err(c).await.contains("unknown command"), "{c}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_edit_that_loses_the_race_says_to_read_again() {
         let a = app("a;\nb;\n");
-        let s = a.source.clone();
-        // the user types between our read and our write
-        let stale = Mock::new(move |op, args| match op {
-            "source.get" => Ok(json!({ "source": "a;\nb;\n", "rev": 1 })),
-            "source.set" => {
-                s.lock().unwrap().1 = 2;
-                Err(format!("conflict: {args}"))
-            }
+        let stale = Mock::new(move |op, _| match op {
+            "source.get" => Ok(json!({ "file": "m.scad", "source": "a;\nb;\n", "rev": 1 })),
+            "source.set" => Err("conflict: changed".into()),
             _ => Ok(json!({})),
         });
-        let r = Cli::new(stale).run("src insert 1 x").await;
+        let cli = Cli::new(stale);
+        cli.run("src cat").await;
+        let r = cli.edit_file(None, "a;", "x;", false, false).await;
         assert!(r.out.text.contains("read it again"), "{}", r.out.text);
+        drop(a);
     }
 
     #[tokio::test]

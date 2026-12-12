@@ -55,7 +55,7 @@ export function PreferencesDialog({
   const { t, i18n } = useTranslation();
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const [allTools, setAllTools] = useState(() => getPref<boolean>("chatAllTools") === true);
-  const [codeMode, setCodeMode] = useState(() => getPref<boolean>("chatCodeMode") === true);
+  const [codeMode, setCodeMode] = useState(() => getPref<boolean>("chatCodeMode") !== false);
   // someone may have signed in since the app started
   useEffect(() => {
     onRefreshEngines();

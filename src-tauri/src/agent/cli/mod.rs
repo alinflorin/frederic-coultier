@@ -4,6 +4,7 @@
 //! by a reference that is generated from the command catalog.
 
 mod catalog;
+pub mod code;
 mod commands;
 mod images;
 pub mod kb;
@@ -79,6 +80,8 @@ pub struct Cli {
     kb: kb::Source,
     /// The pictures of the conversation, shared with the chat panel that registers what the user sends.
     pics: Arc<crate::img::Pictures>,
+    /// What was read of the project's files (shared by the clones of this `Cli`).
+    seen: Arc<commands::Seen>,
 }
 
 impl Cli {
@@ -87,6 +90,7 @@ impl Cli {
             bridge,
             kb: kb::baked(),
             pics: crate::img::shared(),
+            seen: Arc::default(),
         }
     }
 
@@ -136,20 +140,62 @@ impl Cli {
         }
     }
 
+    fn ctx(&self) -> commands::Ctx<'_> {
+        commands::Ctx {
+            bridge: self.bridge.as_ref(),
+            seen: &self.seen,
+            kb: &self.kb,
+            pics: &self.pics,
+        }
+    }
+
+    /// The outcome of one file operation, as a run.
+    fn file_run(result: Result<Out, String>) -> Run {
+        match result {
+            Ok(out) => Run { out, error: None },
+            Err(e) => Run {
+                out: Out {
+                    text: format!("fc: {e}"),
+                    images: Vec::new(),
+                },
+                error: Some(e),
+            },
+        }
+    }
+
+    /// `fc.edit`: replaces exact text in a file (the main one if `None`). The old text must occur once, or
+    /// `all` is set; the file must have been read (`src cat`) and be unchanged since.
+    pub async fn edit_file(&self, file: Option<&str>, old: &str, new: &str, all: bool, wait: bool) -> Run {
+        Self::file_run(commands::edit_file(&self.ctx(), file, old, new, all, wait).await)
+    }
+
+    /// `fc.write`: writes a whole file. A new name creates it; an existing file with code must have been read
+    /// and be unchanged since.
+    pub async fn write_file(&self, file: Option<&str>, content: &str, wait: bool) -> Run {
+        Self::file_run(commands::write_file(&self.ctx(), file, content, wait).await)
+    }
+
     /// Runs the commands in `input` in order and stops at the first one that fails.
     pub async fn run(&self, input: &str) -> Run {
-        let commands = match parse::parse(input) {
+        self.run_stdin(input, None).await
+    }
+
+    /// Like [`Cli::run`], with the text of a here-document given directly (for one command only).
+    pub async fn run_stdin(&self, input: &str, stdin: Option<String>) -> Run {
+        let mut commands = match parse::parse(input) {
             Ok(c) => c,
             Err(e) => return fail(format!("fc: {e}")),
         };
+        if let Some(text) = stdin {
+            match commands.as_mut_slice() {
+                [only] if only.stdin.is_none() => only.stdin = Some(text),
+                _ => return fail("fc: text for a here-document needs exactly one command".into()),
+            }
+        }
         if commands.is_empty() {
             return fail("fc: no command given; try `help`".into());
         }
-        let ctx = commands::Ctx {
-            bridge: self.bridge.as_ref(),
-            kb: &self.kb,
-            pics: &self.pics,
-        };
+        let ctx = self.ctx();
         let several = commands.len() > 1;
         let (mut text, mut images) = (Vec::new(), Vec::new());
         for inv in &commands {
@@ -246,7 +292,7 @@ mod tests {
         let cli = Cli::new(Mock::new(|_, _| Err("no window".into())));
         let text = cli.instructions().await;
         assert!(
-            text.contains("### `src edit`") && text.contains("settings list is unavailable"),
+            text.contains("### `src cat`") && text.contains("settings list is unavailable"),
             "{text}"
         );
     }

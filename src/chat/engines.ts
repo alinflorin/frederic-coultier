@@ -64,7 +64,7 @@ export const sendToEngine = (
 ) =>
   invoke<Reply>("chat_send", {
     engineId, prompt, files, session, model, effort, allTools: getPref<boolean>("chatAllTools") === true,
-    codeMode: getPref<boolean>("chatCodeMode") === true,
+    codeMode: getPref<boolean>("chatCodeMode") !== false,
   });
 
 export const stopEngine = () => invoke("chat_cancel");

@@ -17,12 +17,6 @@ const FILE_DOC: Opt = o(
     "the project file to read or change (default: the first file that makes geometry; see `src ls`)",
 );
 
-const WAIT_DOC: Opt = o(
-    "no-wait",
-    "",
-    "do not wait for the render result (default: wait up to 20 s and report it)",
-);
-
 pub const COMMANDS: &[Cmd] = &[
     // ---- Knowledge base ----
     Cmd {
@@ -367,7 +361,7 @@ pub const COMMANDS: &[Cmd] = &[
         name: "src cat",
         usage: "src cat [RANGE] [--file NAME]",
         summary: "show a source file with line numbers",
-        details: "Prints a source file with line numbers, 2000 lines at most. RANGE is `N`, `N:M`, `N:` or `:M` (1-based, inclusive). Without `--file` it is the first file that makes geometry; `src ls` lists the files.",
+        details: "Prints a source file with line numbers, 2000 lines at most (in `code`, `fc.read(file?, {offset?, limit?})` is the same). **Reading a file is what allows changing it:** source files are only changed with `fc.edit(file, oldText, newText, {all?, wait?})` and `fc.write(file, content, {wait?})` inside the `code` tool, which need the file to have been read and not changed since. RANGE is `N`, `N:M`, `N:` or `:M` (1-based, inclusive). Without `--file` it is the first file that makes geometry; `src ls` lists the files.",
         flags: SRC_CAT_FLAGS,
         opts: &[FILE_DOC],
         examples: &["src cat", "src cat 20:45", "src cat --file stone.manifold.js"],
@@ -390,63 +384,6 @@ pub const COMMANDS: &[Cmd] = &[
             FILE_DOC,
         ],
         examples: &["src grep cylinder", "src grep -E -i -C 2 'ring_(r|d)'"],
-    },
-    Cmd {
-        group: "Source",
-        name: "src edit",
-        usage: "src edit OLD NEW [--all] [--no-wait] [--file NAME]\nsrc edit [--all] [--no-wait] [--file NAME] <<EOF   (SEARCH/REPLACE blocks)",
-        summary: "replace exact text",
-        details: "Replaces exact text. OLD must match **exactly once**, indentation included; if it matches more than once the error lists the line numbers, so add surrounding text to make it unique.\nEvery edit prints how many lines changed, the changed lines with their numbers, and whether the model still renders (`render: ok, 12340 triangles, 18.2×18.2×9.4 mm` or `render: FAILED at line 13, column 5: ...`). Fix a failure before doing anything else.\n\nFor several changes at once, or text with quotes and newlines, give SEARCH/REPLACE blocks in a here-document. Blocks apply in order; if one fails **nothing** is changed and the error names the block. To delete text leave the part after `=======` empty. If the user types at the same moment, `src edit` retries by itself.",
-        flags: EDIT_FLAGS,
-        opts: &[
-            o("all", "", "replace every match, not just a unique one"),
-            WAIT_DOC,
-            FILE_DOC,
-        ],
-        examples: &[
-            "src edit 'radius = 5;' 'radius = 6;'",
-            "src edit <<EOF\n<<<<<<< SEARCH\nring_r = 8.5;\n=======\nring_r = 9;\n>>>>>>> REPLACE\n<<<<<<< SEARCH\n  cylinder(r = ring_r, h = 2);\n=======\n  cylinder(r = ring_r, h = 2.5);\n>>>>>>> REPLACE\nEOF",
-        ],
-    },
-    Cmd {
-        group: "Source",
-        name: "src insert",
-        usage: "src insert LINE [TEXT] [--file NAME] [--no-wait]",
-        summary: "insert text after a line (0 = start)",
-        details: "Inserts text after line LINE: `0` puts it at the start, the last line number appends. The text is TEXT or a here-document.",
-        flags: SRC_WAIT,
-        opts: &[WAIT_DOC, FILE_DOC],
-        examples: &["src insert 0 '$fn = 64;'"],
-    },
-    Cmd {
-        group: "Source",
-        name: "src replace",
-        usage: "src replace RANGE [TEXT] [--file NAME] [--no-wait]",
-        summary: "replace a range of lines",
-        details: "Replaces the lines in RANGE with the text (TEXT or a here-document). Line numbers shift after every edit, so read again before the next one.",
-        flags: SRC_WAIT,
-        opts: &[WAIT_DOC, FILE_DOC],
-        examples: &["src replace 12:14 'cube(2);'"],
-    },
-    Cmd {
-        group: "Source",
-        name: "src delete",
-        usage: "src delete RANGE [--no-wait] [--file NAME]",
-        summary: "delete a range of lines",
-        details: "Deletes the lines in RANGE.",
-        flags: SRC_WAIT,
-        opts: &[WAIT_DOC, FILE_DOC],
-        examples: &["src delete 30:"],
-    },
-    Cmd {
-        group: "Source",
-        name: "src write",
-        usage: "src write [TEXT] [--file NAME] [--no-wait]",
-        summary: "replace the whole source",
-        details: "Replaces the **whole** source with TEXT or a here-document. Only for starting over; prefer `src edit`.",
-        flags: SRC_WAIT,
-        opts: &[WAIT_DOC, FILE_DOC],
-        examples: &[],
     },
     Cmd {
         group: "Source",
@@ -1095,6 +1032,6 @@ pub const COMMANDS: &[Cmd] = &[
         details: "Lists the commands, or shows one in detail: `help shot`. A family works too: `help src`, `help supports`. `read_instructions` has everything at once.",
         flags: NO_FLAGS,
         opts: &[],
-        examples: &["help", "help src edit"],
+        examples: &["help", "help src cat"],
     },
 ];

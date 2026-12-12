@@ -50,12 +50,13 @@ read and edit the open project, take pictures of the preview, run checks and man
   (for example `0.0.0.0`) exposes the app to the network without a password; Preferences warns about it.
 - Inspector: `npx @modelcontextprotocol/inspector`, transport Streamable HTTP, the URL above.
 
-It exposes just two tools, to keep the agent's context small:
+It exposes just three tools, to keep the agent's context small:
 
 - `read_instructions` returns the user's own notes followed by the reference of `fc`, a command line that exists only inside the app.
-  Agents are told, in the server instructions and in both tool descriptions, to read it before anything else, and `exec_fc`
-  refuses to run until it has been read (once per app start: stateless clients can't be told apart per session).
-- `exec_fc` runs `fc` commands (`args` is the command line without the leading `fc`), e.g. `src cat 1:40`, `shot --view top`, `check --deep`.
+  Agents are told, in the server instructions and in both tool descriptions, to read it before anything else, and `code` and `exec_fc`
+  refuse to run until it has been read (once per app start: stateless clients can't be told apart per session).
+- `code` (preferred) runs JavaScript, the body of an async function, in a sandbox (QuickJS: no files, network or timers, memory limit, 60 s of computing without a command stops it, Stop ends it). `await fc(cmd, {stdin?, images?})` runs a command line and returns its text (it throws with the message and usage when the command fails), `fc.safe`, `fc.q`, `print`/`console.log` and the return value are the only output, and the pictures of `shot`/`render`/`diff-shot`/`img` are attached in order. **Source files are changed only here**: `fc.read`, `fc.edit(file, old, new, {all?, wait?})` and `fc.write(file, content, {wait?})` follow Claude Code's Read/Edit/Write rules (exact text, must occur once unless `all`, the file must have been read and be unchanged since). The sandbox is `src-tauri/src/agent/cli/code.rs` (`run_code`), usable by any caller.
+- `exec_fc` runs one `fc` command line (`args` without the leading `fc`), e.g. `src cat 1:40`, `shot --view top`, `check --deep`.
 - Pictures are numbered per conversation: what the user attaches in the chat and every picture a command returns (`shot`, `img view`) get a number (`img ls`). The `img` commands (`img view N --grid --crop X,Y,W,H --enhance --edges`, `img mask`, `img contour`, `img colors`, `img scale`, `img measure --circle`, `img compare N --view front`) let the agent study a reference photo in original pixels and compare the model's silhouette with it (IoU, per-band widths, red/blue difference picture). All image processing is native Rust in `src-tauri/src/img` (the `image` crate only decodes and encodes). `shot --turnaround` already returns the six views as one labelled 3 × 2 sheet.
 
 **Your notes are [`src-tauri/docs/fc-cli.md`](src-tauri/docs/fc-cli.md)**: write whatever the agent should know or follow. They come
@@ -63,5 +64,5 @@ first in `read_instructions`; `<!-- comments -->` are not sent. In debug builds 
 show up without a rebuild; release builds embed it. The command reference below them is generated from the code
 (`src-tauri/src/agent/cli/catalog.rs`), so it cannot go out of date.
 
-Code: `src-tauri/src/agent/` (`cli/` parser and commands, `server.rs`, `tools.rs`, `text.rs` source editing) and
+Code: `src-tauri/src/agent/` (`cli/` parser and commands, `server.rs`, `tools.rs`, `text.rs` exact-text edits and reads, `cli/code.rs` the code sandbox) and
 `src/agent/` (what each operation does in the app: it works on the live project, so the user sees changes as they happen).

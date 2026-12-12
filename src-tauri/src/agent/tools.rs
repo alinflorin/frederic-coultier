@@ -1,5 +1,6 @@
-//! The MCP surface: two tools. `read_instructions` returns the manual of `fc`, a command line
-//! that lives inside the app, and `exec_fc` runs it. Everything the app can do is a command, so
+//! The MCP surface: three tools. `read_instructions` returns the manual of `fc`, a command line
+//! that lives inside the app, `code` runs JavaScript that drives it (the preferred way, and the only
+//! one that changes source files) and `exec_fc` runs a single command line. Everything the app can do is a command, so
 //! the agent's tool list stays tiny whatever the app learns to do.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,30 +19,48 @@ use serde::Deserialize;
 
 use super::bridge::Bridge;
 use super::cli::Cli;
+use super::cli::code::run_code;
 
-/// Shown to the agent when it connects, before anything else. The rule at the end is the one that matters.
+/// Shown to the agent when it connects, before anything else. The rule in the middle is the one that matters.
 const INSTRUCTIONS: &str = "\
-A desktop CAD app for jewellery. The user has a project open: through the `fc` command line you read and edit its \
-OpenSCAD model, look at it, check it for printing, manage supports and the casting sprue, and export it.
+A desktop CAD app for jewellery. The open project is a set of source files, each built by an engine chosen by its \
+ending (OpenSCAD is the favourite; also manifold, occt, truck and brepkit JavaScript, and FreeCAD, Blender or Rhino \
+Python when that program is installed). Through the `fc` command line you read and edit the sources, look at the model \
+(`shot`, and the `img` tools on the user's pictures), run checks and the parts' unit tests (`test`), manage supports \
+(placed by the slicer engine) and the casting sprue, plan the plate (`place`, `arrange`, `cut`, zones, `layers`), \
+slice to the printer's file, and export.
 
 IMPORTANT, BEFORE ANYTHING ELSE: call `read_instructions` and read the whole result. It holds the user's own \
-instructions and the full reference of `fc`. Do this before your first `exec_fc` call, even for a simple question; \
-`exec_fc` refuses to run until you have.
+instructions and the full reference of `fc`. Do this before your first `code` or `exec_fc` call, even for a simple \
+question; both refuse to run until you have.
+
+Prefer the `code` tool: JavaScript that runs fc commands (`await fc('status')`), so loops and many steps take one \
+call, and it is the only way to change source files (`fc.edit`, `fc.write`). `exec_fc` runs a single command line.
 
 When you finish a long piece of work, or need the user's answer and they may be looking elsewhere, run `chime` \
 (an `fc` command) once to play a short sound for them.";
 
 /// For the agent of the chat panel, whose context already holds the manual (there is no `read_instructions` for it).
 const EMBEDDED_INSTRUCTIONS: &str = "\
-A desktop CAD app for jewellery. The user has a project open: through the `fc` command line (the `exec_fc` tool) you \
-read and edit its OpenSCAD model, look at it, check it for printing, manage supports and the casting sprue, and \
-export it. The complete manual is in your instructions; follow it. The app chimes by itself when a long reply ends; \
-run `chime` only to get the user's attention earlier, for instance when you need an answer.";
+A desktop CAD app for jewellery. The open project is a set of source files, each built by an engine chosen by its \
+ending (OpenSCAD is the favourite; also manifold, occt, truck and brepkit JavaScript, and FreeCAD, Blender or Rhino \
+Python when that program is installed). Through the `fc` command line you read and edit the sources, look at the model \
+(`shot`, and the `img` tools on the user's pictures), run checks and the parts' unit tests (`test`), manage supports \
+(placed by the slicer engine) and the casting sprue, plan the plate (`place`, `arrange`, `cut`, zones, `layers`), \
+slice to the printer's file, and export. The complete manual is in your instructions; follow it.
 
-const EMBEDDED_EXEC: &str = "Run fc commands, e.g. `status` or `src cat 1:40`, as described in your instructions. Give the command line without the leading `fc`; join several with && or newlines; multi-line text goes in a here-document (<<EOF). Returns text, and a picture for `shot`.";
+Prefer the `code` tool: JavaScript that runs fc commands (`await fc('status')`), so loops and many steps take one \
+call, and it is the only way to change source files (`fc.edit`, `fc.write`). `exec_fc` runs a single command line. \
+The app chimes by itself when a long reply ends; run `chime` only to get the user's attention earlier, for instance \
+when you need an answer.";
 
-/// What `exec_fc` says until the instructions have been read.
-const READ_FIRST: &str = "You have not read the instructions yet. Call read_instructions now and read the whole result: it holds the user's own instructions and the reference of every fc command. Then run this command again; nothing was done.";
+const EMBEDDED_EXEC: &str = "Run a single fc command, e.g. `status` or `src cat 1:40`, as described in your instructions (the `code` tool is preferred for anything with several steps). Give the command line without the leading `fc`; join several with && or newlines. Returns text, and a picture for `shot`.";
+
+/// What `code` is, for both doors.
+const CODE_DESCRIPTION: &str = "PREFERRED way to use fc. Runs JavaScript (the body of an async function, top-level `await` works) that drives the fc commands, so loops, conditions and many steps take one call. In scope: `await fc(command, {stdin?, images?})` runs one command line (several may be joined with &&) and returns its text; it throws an Error with the message and usage when the command fails. `await fc.safe(command)` never throws and returns {ok, text}. `fc.q(value)` quotes a value as one word of a command. Source files are changed ONLY here, like Claude Code's Read/Edit/Write: `await fc.read(file?, {offset?, limit?})` (numbered lines), `await fc.edit(file, oldText, newText, {all?, wait?})` (exact text, must occur once unless all; the file must have been read and not changed since, also not by the user or a parameter change) and `await fc.write(file, content, {wait?})` (whole file; a new name needs an engine ending and creates it; an existing file with code must have been read first). The texts are plain JS strings: nothing to quote or escape. Each change returns the changed lines and the build report. `print(...)`/`console.log` and the `return` value are the only output: a command's text is shown only if you print or return it. Pictures from shot, render, diff-shot and img commands are attached to the result in order (`images: false` drops them). Commands run one at a time, in order. No network, files or timers in the script; 60 s of computing without a command stops it. `print(await fc('help'))` lists the commands.";
+
+/// What `exec_fc` and `code` say until the instructions have been read.
+const READ_FIRST: &str = "You have not read the instructions yet. Call read_instructions now and read the whole result: it holds the user's own instructions and the reference of every fc command. Then run this again; nothing was done.";
 
 /// What agents have done since the app started. It is shared by all connections: a client that
 /// speaks the stateless protocol gets a fresh handler per request, so the server cannot tell its
@@ -104,6 +123,42 @@ struct ExecArgs {
     args: String,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct CodeArgs {
+    /// JavaScript, the body of an async function, e.g. `print(await fc('status'))`. Use fc(...) to run commands.
+    code: String,
+}
+
+/// Sets its flag when dropped, so a script stops when its tool call is abandoned.
+#[derive(Default)]
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// What a tool call returns for a finished run: text, pictures, and whether it failed.
+fn result(run: super::cli::Run) -> CallToolResult {
+    let mut content = Vec::new();
+    if !run.out.text.is_empty() || run.out.images.is_empty() {
+        let text = if run.out.text.is_empty() {
+            "(no output)".to_string()
+        } else {
+            run.out.text
+        };
+        content.push(ContentBlock::text(text));
+    }
+    for (data, mime) in run.out.images {
+        content.push(ContentBlock::image(data, mime));
+    }
+    match run.error {
+        None => CallToolResult::success(content),
+        Some(_) => CallToolResult::error(content),
+    }
+}
+
 #[derive(Clone)]
 pub struct AppTools {
     cli: Cli,
@@ -138,7 +193,7 @@ impl AppTools {
 #[tool_router]
 impl AppTools {
     #[tool(
-        description = "REQUIRED FIRST STEP, before anything else. Returns the user's own instructions and the complete reference of `fc`, the command line through which you read and edit the model and use every feature of this app. Read all of it. exec_fc refuses to run until you have."
+        description = "REQUIRED FIRST STEP, before anything else. Returns the user's own instructions and the complete reference of `fc`, the command line through which you read and edit the project, look at the model and use every feature of this app. Read all of it. `code` and `exec_fc` refuse to run until you have."
     )]
     async fn read_instructions(&self) -> ToolResult {
         let text = self.cli.instructions().await;
@@ -147,31 +202,27 @@ impl AppTools {
         Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
     }
 
+    #[tool(description = CODE_DESCRIPTION)]
+    async fn code(&self, Parameters(a): Parameters<CodeArgs>) -> ToolResult {
+        self.gate.called();
+        if !self.embedded && !self.gate.read.load(Ordering::Relaxed) {
+            return Ok(CallToolResult::error(vec![ContentBlock::text(READ_FIRST)]));
+        }
+        // dropping this future (the client gave up) stops the script
+        let stop = StopOnDrop::default();
+        let run = run_code(&self.cli, &a.code, stop.0.clone()).await;
+        Ok(result(run))
+    }
+
     #[tool(
-        description = "Run fc commands, e.g. `status` or `src cat 1:40`. Only after you have read read_instructions. Give the command line without the leading `fc`; join several with && or newlines; multi-line text goes in a here-document (<<EOF). Returns text, and a picture for `shot`."
+        description = "Run a single fc command, e.g. `status` or `src cat 1:40`; the `code` tool is preferred for anything with several steps and is the only way to change source files. Only after you have read read_instructions. Give the command line without the leading `fc`; join several with && or newlines. Returns text, and a picture for `shot`."
     )]
     async fn exec_fc(&self, Parameters(a): Parameters<ExecArgs>) -> ToolResult {
         self.gate.called();
         if !self.embedded && !self.gate.read.load(Ordering::Relaxed) {
             return Ok(CallToolResult::error(vec![ContentBlock::text(READ_FIRST)]));
         }
-        let run = self.cli.run(&a.args).await;
-        let mut content = Vec::new();
-        if !run.out.text.is_empty() || run.out.images.is_empty() {
-            let text = if run.out.text.is_empty() {
-                "(no output)".to_string()
-            } else {
-                run.out.text
-            };
-            content.push(ContentBlock::text(text));
-        }
-        for (data, mime) in run.out.images {
-            content.push(ContentBlock::image(data, mime));
-        }
-        Ok(match run.error {
-            None => CallToolResult::success(content),
-            Some(_) => CallToolResult::error(content),
-        })
+        Ok(result(self.cli.run(&a.args).await))
     }
 }
 

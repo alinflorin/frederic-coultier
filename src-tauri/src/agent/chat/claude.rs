@@ -32,6 +32,9 @@ fn message(turn: &Turn) -> Result<String, String> {
     Ok(json!({ "type": "user", "message": { "role": "user", "content": content } }).to_string() + "\n")
 }
 
+/// Added to the manual when Claude Code's own Code Mode is on: its tool list is then a single REPL.
+const CODE_MODE_NOTE: &str = "\n\n---\n\n# Your tools in this session\n\nYou run in Claude Code's Code Mode: your tools are called from the `REPL` tool as JavaScript functions, and the `fc` server's tools show up there too (`mcp__fc__code`, `mcp__fc__exec_fc`). Call fc from the REPL. Prefer `mcp__fc__code`, whose script receives the `fc(...)` function described in the reference above, and use `mcp__fc__exec_fc` for a single command. Source files can only be changed with `fc.edit` and `fc.write` inside `mcp__fc__code`.\n";
+
 impl Engine for Claude {
     fn id(&self) -> &'static str {
         "claude"
@@ -89,7 +92,11 @@ impl Engine for Claude {
             .map_err(|e| format!("could not write {}: {e}", config.display()))?;
         // the manual, as part of the system prompt, rewritten every time so it is never stale
         let manual = dir.join("instructions.md");
-        std::fs::write(&manual, turn.instructions)
+        let mut text = turn.instructions.to_string();
+        if turn.code_mode {
+            text.push_str(CODE_MODE_NOTE);
+        }
+        std::fs::write(&manual, text)
             .map_err(|e| format!("could not write {}: {e}", manual.display()))?;
 
         let mut args: Vec<String> = [
@@ -103,7 +110,7 @@ impl Engine for Claude {
             "summarized",
             "--setting-sources",
             "",
-            "--allowedTools=mcp__fc__exec_fc",
+            "--allowedTools=mcp__fc__code,mcp__fc__exec_fc",
             "--mcp-config",
         ]
         .map(String::from)

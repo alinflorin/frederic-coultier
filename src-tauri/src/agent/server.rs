@@ -196,12 +196,12 @@ mod tests {
         let tools = list["result"]["tools"].as_array().expect("tools");
         let mut names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
         names.sort();
-        assert_eq!(names, ["exec_fc", "read_instructions"]);
+        assert_eq!(names, ["code", "exec_fc", "read_instructions"]);
         let exec = tools.iter().find(|t| t["name"] == "exec_fc").unwrap();
         assert_eq!(exec["inputSchema"]["required"], json!(["args"]));
         // the whole tool list is small: that is the point
         assert!(
-            list.to_string().len() < 2000,
+            list.to_string().len() < 3500,
             "tool list is {} bytes",
             list.to_string().len()
         );
@@ -217,7 +217,7 @@ mod tests {
         .await;
         let text = manual["result"]["content"][0]["text"].as_str().unwrap();
         assert!(
-            text.contains("# fc reference") && text.contains("### `src edit`"),
+            text.contains("# fc reference") && text.contains("### `src cat`"),
             "{manual}"
         );
 
@@ -256,6 +256,21 @@ mod tests {
             .1
             .clone();
         assert_eq!(sent, json!({ "view": "top", "zoom": 2.0 }));
+
+        let (_, _, scripted) = rpc(
+            &app,
+            Some(&sid),
+            None,
+            call(
+                9,
+                "code",
+                json!({ "code": "print(await fc('src cat')); for (const v of ['top']) await fc('shot --view ' + v);" }),
+            ),
+        )
+        .await;
+        let content = scripted["result"]["content"].as_array().unwrap();
+        assert!(content[0]["text"].as_str().unwrap().contains("1\tcube(2);"), "{scripted}");
+        assert_eq!(content[1]["type"], "image", "{scripted}");
 
         let (_, _, bad) = rpc(
             &app,
@@ -472,8 +487,9 @@ mod tests {
         )
         .await;
         let tools = list["result"]["tools"].as_array().expect("tools");
-        let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
-        assert_eq!(names, ["exec_fc"]);
+        let mut names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["code", "exec_fc"]);
         assert!(
             !tools[0]["description"]
                 .as_str()

@@ -89,10 +89,12 @@ fn trimmed(parts: Vec<Part>) -> Vec<Part> {
         .collect()
 }
 
-/// How a tool's arguments read in the chat: `exec_fc`'s command line as it is, anything else as JSON.
+/// How a tool's arguments read in the chat: `exec_fc`'s command line and `code`'s JavaScript as they are,
+/// anything else as JSON.
 pub(crate) fn input_text(args: &serde_json::Value) -> String {
-    match args.get("args").and_then(|a| a.as_str()) {
-        Some(a) if args.as_object().is_some_and(|o| o.len() == 1) => a.to_string(),
+    let single = |key: &str| args.get(key).and_then(|a| a.as_str()).filter(|_| args.as_object().is_some_and(|o| o.len() == 1));
+    match single("args").or_else(|| single("code")) {
+        Some(a) => a.to_string(),
         _ if args.is_null() || args.as_object().is_some_and(|o| o.is_empty()) => String::new(),
         _ => args.to_string(),
     }
@@ -654,7 +656,7 @@ pub async fn chat_send(
         session: session.as_deref(),
         mcp_url: &url,
         all_tools: all_tools.unwrap_or(false),
-        code_mode: code_mode.unwrap_or(false),
+        code_mode: code_mode.unwrap_or(true),
     };
     let result = run(e.as_ref(), &turn, &paths, &cancel, &emit).await;
     *running.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
@@ -720,6 +722,14 @@ pub(crate) fn subdir(paths: &Paths, name: &str) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tool_input_shows_the_command_or_the_code() {
+        assert_eq!(input_text(&serde_json::json!({ "args": "status" })), "status");
+        assert_eq!(input_text(&serde_json::json!({ "code": "print(1)" })), "print(1)");
+        assert_eq!(input_text(&serde_json::json!({ "code": "x", "y": 1 })), r#"{"code":"x","y":1}"#);
+        assert_eq!(input_text(&serde_json::Value::Null), "");
+    }
+
     #[test]
     fn attachments_are_sorted_by_what_they_are() {
         let a = |name: &str, mime: &str, bytes: &[u8]| {
@@ -790,12 +800,12 @@ mod tests {
                 model: None,
                 effort: None,
                 instructions: "The secret code in these instructions is ZEBRA42.",
-                prompt: "Remember the word PINEAPPLE. Call exec_fc with args \"help\" once, then reply with just OK. Do not call anything else.",
+                prompt: "Remember the word PINEAPPLE. Call the fc tool named code once with the JavaScript print(await fc('help')), then reply with just OK. Do not call anything else.",
                 files: &[],
                 session: None,
                 mcp_url: &url,
                 all_tools: true,
-                code_mode: false,
+                code_mode: true,
             };
             let r1 = run(e.as_ref(), &first, &paths, &cancel, &say)
                 .await
@@ -815,7 +825,7 @@ mod tests {
                 session: r1.session.as_deref(),
                 mcp_url: &url,
                 all_tools: true,
-                code_mode: false,
+                code_mode: true,
             };
             let r2 = run(e.as_ref(), &second, &paths, &cancel, &say)
                 .await

@@ -50,7 +50,7 @@ fn eval_options(name: &str) -> EvalOptions {
 }
 
 /// `(line, column)` of the first stack frame in the user's script, if any.
-pub(super) fn script_position(stack: &str) -> Option<(usize, Option<usize>)> {
+pub(crate) fn script_position(stack: &str) -> Option<(usize, Option<usize>)> {
     for frame in stack.lines() {
         if let Some(at) = frame.find("script:") {
             let rest = &frame[at + "script:".len()..];
