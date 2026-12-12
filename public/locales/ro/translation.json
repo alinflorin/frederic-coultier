@@ -213,6 +213,10 @@
     "autosave": "Modificările se aplică proiectului; salvează pentru a le păstra.",
     "name": "Nume",
     "notes": "Note",
+    "units": "Unități",
+    "unitsHint": "Lungimi în previzualizare și în ce îți spune agentul; modelul în sine rămâne în milimetri.",
+    "unitsMm": "Milimetri (mm)",
+    "unitsIn": "Inci (in)",
     "materialTitle": "Material",
     "renderTitle": "Randare",
     "metal": "Metal",
@@ -339,6 +343,7 @@
   },
   "metal": {
     "silver925": "Argint 925",
+    "gold14": "Aur 14k",
     "gold18y": "Aur 18k galben",
     "gold18r": "Aur 18k roz",
     "gold18w": "Aur 18k alb",

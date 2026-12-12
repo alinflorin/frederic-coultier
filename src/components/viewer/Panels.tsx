@@ -5,13 +5,15 @@ import { findingText } from "../../findings";
 import type { Measurement } from "./measure";
 import type { Probe } from "./Viewer";
 import { Icon } from "../Icon";
+import { lengthText, type Units } from "../../units";
 
 const card = { className: "glass", style: { borderRadius: 12, zIndex: 5, pointerEvents: "auto" as const } };
 const num = (n: number, d = 2) => n.toFixed(d);
 
 /** The numbers under the pointer: where, how much metal is behind, which way the surface faces. */
-export function Readout({ probe, minWall, overhangAngle }: { probe: Probe; minWall: number; overhangAngle: number }) {
+export function Readout({ probe, minWall, overhangAngle, units }: { probe: Probe; minWall: number; overhangAngle: number; units: Units }) {
   const { t } = useTranslation();
+  const len = (mm: number) => lengthText(mm, units);
   const [x, y, z] = probe.model;
   // 180° is a flat ceiling; within `overhangAngle` of it needs support
   const ceiling = 180 - probe.incline;
@@ -23,14 +25,14 @@ export function Readout({ probe, minWall, overhangAngle }: { probe: Probe; minWa
         <Text inherit c="dimmed">{t("analysis.supportPart")}</Text>
       ) : (
         <>
-          <div>X {num(x)}  Y {num(y)}  Z {num(z)} mm</div>
+          <div>X {len(x)}  Y {len(y)}  Z {len(z)} {units}</div>
           <div>
             {t("analysis.wallThickness")}{" "}
             {probe.thickness === null ? (
               "—"
             ) : (
               <Text span inherit fw={700} c={probe.thickness < minWall ? "var(--bad)" : undefined}>
-                {num(probe.thickness)} mm{probe.thickness < minWall ? ` < ${num(minWall, 1)}` : ""}
+                {len(probe.thickness)} {units}{probe.thickness < minWall ? ` < ${lengthText(minWall, units, 1)}` : ""}
               </Text>
             )}
           </div>
@@ -45,8 +47,9 @@ export function Readout({ probe, minWall, overhangAngle }: { probe: Probe; minWa
 }
 
 /** What the picked points say: distances, the angle at the middle one, the circle through three. */
-export function MeasurePanel({ points, m, onClear, onClose }: { points: number; m: Measurement | null; onClear: () => void; onClose: () => void }) {
+export function MeasurePanel({ points, m, units, onClear, onClose }: { points: number; m: Measurement | null; units: Units; onClear: () => void; onClose: () => void }) {
   const { t } = useTranslation();
+  const len = (mm: number) => lengthText(mm, units);
   const d = m?.circle ? m.circle.radius * 2 : null;
   return (
     <Stack data-vp-ui gap={2} pos="absolute" top={92} left={12} px={10} py={6} fz={12} ff="monospace" {...card} style={{ ...card.style, lineHeight: 1.55, maxWidth: 280 }} onPointerDown={(e) => e.stopPropagation()}>
@@ -61,12 +64,12 @@ export function MeasurePanel({ points, m, onClear, onClose }: { points: number; 
         <Text inherit c="dimmed" ff="sans-serif">{points === 0 ? t("analysis.measureStart") : t("analysis.measureNext")}</Text>
       ) : (
         <>
-          <div>{t("analysis.distance")} <b>{num(m.distance)} mm</b></div>
-          <div style={{ opacity: 0.75 }}>Δ {num(m.delta[0])}, {num(m.delta[1])}, {num(m.delta[2])}</div>
+          <div>{t("analysis.distance")} <b>{len(m.distance)} {units}</b></div>
+          <div style={{ opacity: 0.75 }}>Δ {len(m.delta[0])}, {len(m.delta[1])}, {len(m.delta[2])}</div>
           {m.angle !== undefined && <div>{t("analysis.angle")} <b>{num(m.angle, 1)}°</b></div>}
           {d !== null && m.circle && m.circle.radius < 500 && (
             <div>
-              {t("analysis.circle")} Ø <b>{num(d)} mm</b> · R {num(m.circle.radius)}
+              {t("analysis.circle")} Ø <b>{len(d)} {units}</b> · R {len(m.circle.radius)}
               <div style={{ opacity: 0.75 }}>{t("analysis.ringSize", { eu: num(d * Math.PI, 1) })}</div>
             </div>
           )}

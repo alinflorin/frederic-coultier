@@ -17,6 +17,7 @@ import { NumberTween } from "./NumberTween";
 import { partColor } from "../files";
 import { getPref, setPref } from "../prefs";
 import { orientOf, upOf } from "../printFrame";
+import { lengthText } from "../units";
 
 const MODES: ShadingMode[] = ["shaded", "edges", "wireframe", "xray"];
 const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
@@ -394,7 +395,8 @@ export function PreviewPane({
     else if (k === "g") setGrid((g) => !g);
   };
 
-  const dims = stats?.size.map((n) => n.toFixed(1)).join(" × ");
+  const units = project.settings.general.units;
+  const dims = stats?.size.map((n) => lengthText(n, units, 1)).join(" × ");
   const grams = stats ? (stats.metalVolumeMm3 / 1000) * DENSITY[material.metal] : 0;
 
   const tool = (on: boolean) => ({
@@ -446,8 +448,8 @@ export function PreviewPane({
         <Box ref={host} pos="absolute" inset={0} />
         <Gizmo viewer={viewer} />
         {annotate && onAnnotated && <Annotator viewer={viewer} onSend={onAnnotated} onClose={() => setAnnotate(false)} />}
-        {probeOn && readout && !measuring && !locating && <Readout probe={readout} minWall={pr.minWall} overhangAngle={project.settings.printing.supports.overhangAngle} />}
-        {measuring && <MeasurePanel points={mPoints.length} m={measurement} onClear={() => setMPoints([])} onClose={() => setEditMode(null)} />}
+        {probeOn && readout && !measuring && !locating && <Readout probe={readout} minWall={pr.minWall} overhangAngle={project.settings.printing.supports.overhangAngle} units={units} />}
+        {measuring && <MeasurePanel points={mPoints.length} m={measurement} units={units} onClear={() => setMPoints([])} onClose={() => setEditMode(null)} />}
         {locating && (
           <LocateCard
             hits={located.hits}
@@ -486,7 +488,7 @@ export function PreviewPane({
           {render.status === "rendering" && <span className="chip glass" style={{ color: "var(--accent)" }}>{t("preview.rendering")}</span>}
           {render.status === "error" && <span className="chip glass" style={{ color: "var(--bad)" }}><Icon name="warn" size={12} /> {t("preview.failed")}</span>}
           {render.status === "ok" && <span className="chip glass" style={{ color: "var(--ok)" }}><Icon name="check" size={12} /> {t("preview.rendered", { ms: render.ms })}</span>}
-          {dims && <span className="chip glass"><b>{dims}</b> mm</span>}
+          {dims && <span className="chip glass"><b>{dims}</b> {units}</span>}
           {stats && <span className="chip glass"><b><NumberTween value={stats.tris} format={(n) => Math.round(n).toLocaleString()} /></b> {t("preview.tris")}</span>}
           {stats && <span className="chip glass">{t("preview.volume")} <b><NumberTween value={stats.metalVolumeMm3 / 1000} format={(n) => n.toFixed(2)} /></b> cm³</span>}
           {stats && <span className="chip glass">{t("preview.weight")} ≈ <b><NumberTween value={grams} format={(n) => n.toFixed(1)} /></b> g</span>}

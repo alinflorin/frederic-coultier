@@ -201,6 +201,7 @@ const OPS: Record<string, Handler> = {
       name: api.docName(),
       path: api.path(),
       unsavedChanges: api.dirty(),
+      units: p.settings.general.units,
       sourceLines: p.files.reduce((n, f) => n + lineCount(f.text), 0),
       files: p.files.map((f) => ({ name: f.name, lines: lineCount(f.text), engine: engineOf(f.name)?.label ?? null })),
       preview: sameFiles(r.files, p.files) ? r.status : r.status === "idle" ? "idle" : "rendering",
@@ -342,7 +343,8 @@ const OPS: Record<string, Handler> = {
       extraChecks(p),
     );
     return {
-      units: "mm, mm², mm³",
+      units: "mm, mm², mm³", // the numbers are always millimetres; `userUnits` is what the user reads
+      userUnits: s.general.units,
       ...report,
       metalGrams: +((report.stats.volume / 1000) * DENSITY[s.material.metal]).toFixed(3),
       metal: s.material.metal,

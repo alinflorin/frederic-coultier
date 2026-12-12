@@ -213,6 +213,10 @@
     "autosave": "Changes apply to this project; save to keep them.",
     "name": "Name",
     "notes": "Notes",
+    "units": "Units",
+    "unitsHint": "Lengths in the preview and in what the agent tells you; the model itself stays in millimetres.",
+    "unitsMm": "Millimetres (mm)",
+    "unitsIn": "Inches (in)",
     "materialTitle": "Material",
     "renderTitle": "Render",
     "metal": "Metal",
@@ -339,6 +343,7 @@
   },
   "metal": {
     "silver925": "Silver 925",
+    "gold14": "Gold 14k",
     "gold18y": "Gold 18k yellow",
     "gold18r": "Gold 18k rose",
     "gold18w": "Gold 18k white",

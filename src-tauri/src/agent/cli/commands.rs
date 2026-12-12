@@ -322,9 +322,10 @@ async fn status(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
             ),
         },
         format!(
-            "material: {} ({})",
+            "material: {} ({}); units: {}",
             v["material"]["metal"].as_str().unwrap_or("?"),
-            v["material"]["process"].as_str().unwrap_or("?")
+            v["material"]["process"].as_str().unwrap_or("?"),
+            v["units"].as_str().unwrap_or("mm")
         ),
         format!("tilt: {}°", n(sup["tilt"].as_f64().unwrap_or(0.0))),
         format!(
@@ -2504,7 +2505,7 @@ mod tests {
                 "projectResinMissing": ["printing.resin.name"]
             })),
             "project.info" => Ok(json!({
-                "open": true, "name": "ring", "path": "/tmp/ring.fc", "unsavedChanges": true, "sourceLines": 3, "preview": "ok",
+                "open": true, "name": "ring", "path": "/tmp/ring.fc", "unsavedChanges": true, "units": "in", "sourceLines": 3, "preview": "ok",
                 "material": { "metal": "silver925", "process": "casting" },
                 "supports": { "enabled": true, "total": 4, "auto": 3, "manual": 1, "tilt": 30 },
                 "sprue": { "enabled": false }, "hollow": { "enabled": false }, "notes": "EU 54"
@@ -2746,6 +2747,7 @@ mod tests {
         for want in [
             "project: ring (unsaved changes)  /tmp/ring.fc",
             "source: 3 lines, preview ok",
+            "material: silver925 (casting); units: in",
             "supports: on, 4 (3 auto, 1 manual)",
             "zones: none",
             "sprue: off",

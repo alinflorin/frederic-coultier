@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { FcProject, Finish, Metal, ProjectSettings, Support, SupportsData, Zone } from "../types";
 import { arrangePrint, autoSupports, extraChecks, type PrintLayout, meshReport, printParams, suggestTilt, type MeshReport, type TiltRow } from "../api";
 import { DENSITY } from "../materials";
+import { UNITS } from "../units";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { settingsSchema } from "../validation";
@@ -18,7 +19,7 @@ export type Tab = "general" | "material" | "printing" | "optimization" | "checks
 /** Each tab scrolls on its own, so the tab list stays put. */
 const PANEL = { flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto", paddingRight: 4 } as const;
 const TABS: Tab[] = ["general", "material", "printing", "optimization", "checks"];
-const METALS: Metal[] = ["silver925", "gold18y", "gold18r", "gold18w", "platinum", "resin"];
+const METALS: Metal[] = ["silver925", "gold14", "gold18y", "gold18r", "gold18w", "platinum", "resin"];
 const FINISHES: Finish[] = ["polished", "satin", "matte"];
 
 export function SettingsDialog({
@@ -168,6 +169,7 @@ export function SettingsDialog({
         </Tabs.List>
 
         <Tabs.Panel value="general" style={PANEL}>
+          <SelectField control={control} name="general.units" label={t("settings.units")} hint={t("settings.unitsHint")} data={UNITS.map((u) => ({ value: u, label: t(u === "mm" ? "settings.unitsMm" : "settings.unitsIn") }))} />
           <Field label={t("settings.notes")}>
             <Controller control={control} name="general.notes" render={({ field }) => <Textarea rows={4} flex={1} {...field} value={field.value ?? ""} />} />
           </Field>

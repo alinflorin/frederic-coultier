@@ -3,9 +3,11 @@
 
 import type { PrinterDef } from "./print/printer";
 import type { Resin } from "./print/resin";
+import type { Units } from "./units";
 
 export type Metal =
   | "silver925"
+  | "gold14"
   | "gold18y"
   | "gold18r"
   | "gold18w"
@@ -37,6 +39,8 @@ export interface ProjectSettings {
   general: {
     name: string;
     notes: string;
+    /** The unit lengths are shown and talked about in; the model itself stays in mm. */
+    units: Units;
   };
   material: {
     metal: Metal;

@@ -5,7 +5,7 @@ import sampleScad from "./sample.scad?raw";
 import sampleTestScad from "./sample.test.scad?raw";
 
 export const DEFAULT_SETTINGS: FcProject["settings"] = {
-  general: { name: "Untitled", notes: "" },
+  general: { name: "Untitled", notes: "", units: "mm" },
   material: { metal: "silver925", process: "casting" },
   render: {
     metalColor: "#cfd2d6",
@@ -65,7 +65,7 @@ export function sampleProject(): FcProject {
     ...emptyProject("Solitaire ring"),
     settings: {
       ...DEFAULT_SETTINGS,
-      general: { name: "Solitaire ring", notes: "EU 54, 5 mm centre stone." },
+      general: { ...DEFAULT_SETTINGS.general, name: "Solitaire ring", notes: "EU 54, 5 mm centre stone." },
     },
     files: [
       { name: "model.scad", text: sampleScad },

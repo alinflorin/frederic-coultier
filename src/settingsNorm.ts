@@ -2,7 +2,9 @@ import { DEFAULT_SETTINGS } from "./defaults";
 import { findPrinter, findResin } from "./print/library";
 import { printerDefSchema, type PrinterDef } from "./print/printer";
 import { DEFAULT_RESIN, type Resin } from "./print/resin";
+import { DENSITY } from "./materials";
 import type { ProjectSettings } from "./types";
+import { isUnits } from "./units";
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -42,5 +44,8 @@ export function normalizeSettings(raw: unknown): ProjectSettings {
   const named = typeof loaded.printer === "string" ? findPrinter(loaded.printer) : undefined;
   const printerDef: PrinterDef = parsed.success ? parsed.data : (named ?? base.printing.printerDef);
   const resin = isObject(loaded.resin) ? readResin(loaded.resin) : (typeof loaded.resin === "string" && findResin(loaded.resin)) || { ...DEFAULT_RESIN };
-  return { ...merged, printing: { ...merged.printing, printer: printerDef.id, printerDef, resin } };
+  // a value a newer or hand-edited file made up falls back to the default
+  const general = { ...merged.general, units: isUnits(merged.general.units) ? merged.general.units : base.general.units };
+  const material = { ...merged.material, metal: merged.material.metal in DENSITY ? merged.material.metal : base.material.metal };
+  return { ...merged, general, material, printing: { ...merged.printing, printer: printerDef.id, printerDef, resin } };
 }

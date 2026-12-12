@@ -3,6 +3,7 @@ import type { Finish, Metal } from "./types";
 /** g/cm³ */
 export const DENSITY: Record<Metal, number> = {
   silver925: 10.36,
+  gold14: 13.07,
   gold18y: 15.5,
   gold18r: 15.0,
   gold18w: 14.7,

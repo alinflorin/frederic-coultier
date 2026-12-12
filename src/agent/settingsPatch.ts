@@ -1,6 +1,7 @@
 import { DENSITY, ROUGHNESS } from "../materials";
 import { findPrinter, findResin, getLibrary } from "../print/library";
 import type { ProjectSettings } from "../types";
+import { UNITS } from "../units";
 
 /** Allowed values, mirroring the inputs in the settings dialog. */
 const RANGES: Record<string, [number, number]> = {
@@ -34,6 +35,7 @@ const RANGES: Record<string, [number, number]> = {
 };
 
 const ENUMS: Record<string, string[]> = {
+  "general.units": [...UNITS],
   "material.metal": Object.keys(DENSITY),
   "material.process": ["direct", "casting"],
   "render.finish": Object.keys(ROUGHNESS),
@@ -145,6 +147,7 @@ function check(path: string, old: unknown, value: unknown): unknown {
 // --- the settings reference shown to the agent, built from the same tables that validate ---
 
 const DESCRIPTIONS: Record<string, string> = {
+  "general.units": "the unit the user reads lengths in; the model, every command and every number you give stays in mm, convert only when you talk to the user",
   "general.notes": "free-text notes about the piece",
   "material.metal": "the metal; sets the density, so the weight",
   "material.process": "`casting`: the print is a master for casting; `direct`: printed directly in the final material",

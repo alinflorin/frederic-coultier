@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "./defaults";
 import { applyPatch } from "./agent/settingsPatch";
+import { DENSITY } from "./materials";
 import { normalizeSettings } from "./settingsNorm";
 
 describe("opening project settings", () => {
@@ -45,5 +46,18 @@ describe("set", () => {
     expect(applyPatch(DEFAULT_SETTINGS, { printing: { spin: 45, scale: 1.5, mirror: true, place: { x: 3 } } }).next.printing).toMatchObject({ spin: 45, scale: 1.5, mirror: true, place: { x: 3, y: 0 } });
     expect(() => applyPatch(DEFAULT_SETTINGS, { printing: { scale: 0 } })).toThrow(/between/);
     expect(() => applyPatch(DEFAULT_SETTINGS, { printing: { cut: null } })).toThrow(/cut/);
+  });
+  it("units: new projects use mm, the agent may set in, a made-up value falls back", () => {
+    expect(DEFAULT_SETTINGS.general.units).toBe("mm");
+    expect(applyPatch(DEFAULT_SETTINGS, { general: { units: "in" } }).next.general.units).toBe("in");
+    expect(() => applyPatch(DEFAULT_SETTINGS, { general: { units: "yd" } })).toThrow(/mm, in/);
+    const old = { ...DEFAULT_SETTINGS, general: { name: "x", notes: "" } };
+    expect(normalizeSettings(old).general.units).toBe("mm");
+    expect(normalizeSettings({ ...DEFAULT_SETTINGS, general: { ...DEFAULT_SETTINGS.general, units: "yd" } }).general.units).toBe("mm");
+  });
+  it("14k gold: density 13.07, settable by the agent", () => {
+    expect(DENSITY.gold14).toBe(13.07);
+    expect(applyPatch(DEFAULT_SETTINGS, { material: { metal: "gold14" } }).next.material.metal).toBe("gold14");
+    expect(normalizeSettings({ ...DEFAULT_SETTINGS, material: { metal: "unobtainium", process: "casting" } }).material.metal).toBe("silver925");
   });
 });

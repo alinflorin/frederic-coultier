@@ -1,5 +1,8 @@
 import type { TFunction } from "i18next";
 import { z } from "zod";
+import { DENSITY } from "./materials";
+import type { Metal } from "./types";
+import { UNITS } from "./units";
 
 /**
  * Validation rules for the forms of the app. The messages are translated, so each schema is built
@@ -22,6 +25,8 @@ const loose = z.looseObject;
 export function settingsSchema(t: TFunction) {
   const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, { error: t("validation.color") });
   return loose({
+    general: loose({ units: z.enum(UNITS) }),
+    material: loose({ metal: z.enum(Object.keys(DENSITY) as [Metal, ...Metal[]]) }),
     render: loose({ metalColor: hex, previewQuality: range(t, 12, 256, { int: true }) }),
     printing: loose({
       minWall: range(t, 0.2, 3),
