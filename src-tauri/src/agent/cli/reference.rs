@@ -293,6 +293,82 @@ mod tests {
     }
 
     #[test]
+    fn every_catalog_group_and_family_is_in_the_reference() {
+        let text = full(None);
+        let mut groups = std::collections::HashSet::new();
+        for c in COMMANDS {
+            groups.insert(c.group);
+            assert!(
+                text.contains(&format!("### `{}`", c.name)),
+                "{} missing",
+                c.name
+            );
+        }
+        for g in &groups {
+            assert!(text.contains(&format!("## {g}")), "group {g} missing");
+        }
+        // The families of the print and picture workflow must exist and be reachable.
+        for family in [
+            "img ",
+            "test",
+            "library ",
+            "place",
+            "arrange",
+            "cut",
+            "layers",
+            "zone ",
+            "slice",
+            "supports auto",
+            "export",
+        ] {
+            assert!(
+                COMMANDS
+                    .iter()
+                    .any(|c| c.name.starts_with(family.trim_end())),
+                "no command {family}"
+            );
+        }
+        for word in ["fc.read", "fc.edit", "fc.write"] {
+            assert!(text.contains(word), "{word} missing from the reference");
+        }
+        let export = entries("export").unwrap();
+        assert!(
+            export.contains("--no-supports") && export.contains("--no-sprue"),
+            "{export}"
+        );
+    }
+
+    #[test]
+    fn the_manual_names_the_key_tools() {
+        let manual = super::super::notes();
+        for word in [
+            "img",
+            "test",
+            "slice",
+            "library",
+            "zone",
+            "layers",
+            "code",
+            "supports auto",
+            "place",
+            "arrange",
+            "cut",
+            "never invent",
+            "Numbers decide",
+        ] {
+            assert!(
+                manual.contains(word),
+                "the manual does not mention `{word}`"
+            );
+        }
+        assert!(
+            manual.len() <= 11_500,
+            "the manual grew to {} bytes",
+            manual.len()
+        );
+    }
+
+    #[test]
     fn options_render_with_short_forms_and_alternatives() {
         let grep = entries("src grep").unwrap();
         assert!(
