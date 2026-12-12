@@ -144,7 +144,7 @@ function App() {
   });
   const [render, setRender] = useState<RenderState>(IDLE);
   const [layout, setLayout] = useState<PrintLayout | null>(null);
-  const [printView, setPrintView] = useState(true);
+  const [printView, setPrintView] = useState(false);
   /** The statement that makes the spot clicked with the "find in source" tool. */
   const [sourceHit, setSourceHit] = useState<{ file: string; from: number; to: number } | null>(null);
   /** The file shown in the editor. */

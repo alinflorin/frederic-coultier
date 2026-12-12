@@ -251,6 +251,7 @@ export class Viewer {
   private sun = new THREE.DirectionalLight(0xffffff, 1.2);
   private edgeMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 });
   private grid = new THREE.GridHelper(1, 1);
+  private bedSize: P3 | null = null;
   private shadow: THREE.Mesh;
   private boxHelper: THREE.Box3Helper;
   private labels: HTMLElement[] = [];
@@ -794,6 +795,7 @@ export class Viewer {
    * plate's outline is drawn. The plate is centred on the scene's origin.
    */
   setBed(size: P3 | null) {
+    this.bedSize = size;
     this.bedUniforms.uFcBedOn.value = size ? 1 : 0;
     if (size) this.bedUniforms.uFcBed.value.set(size[0] / 2, size[1] / 2, size[2]);
     if (this.bedOutline) {
@@ -811,6 +813,7 @@ export class Viewer {
       this.bedOutline = new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color: 0xd4a24c }));
       this.scene.add(this.bedOutline);
     }
+    this.layoutStage();
     this.dirty = true;
   }
 
@@ -1248,13 +1251,16 @@ export class Viewer {
 
   /** Floor grid, shadow catcher and light follow the model's bounds. */
   private layoutStage() {
-    const span = Math.max(80, Math.ceil((this.radius * 6) / 10) * 10);
+    const bed = this.bedSize;
+    const span = Math.max(80, Math.ceil((this.radius * 6) / 10) * 10, bed ? Math.ceil((Math.max(bed[0], bed[1]) * 1.4) / 10) * 10 : 0);
+    const gx = bed ? 0 : this.center.x;
+    const gy = bed ? 0 : this.center.y;
     const floor = this.box.min.z - 0.02;
     this.scene.remove(this.grid);
     this.grid.geometry.dispose();
     this.grid = new THREE.GridHelper(span, span / 5, 0x888888, 0x888888);
     this.grid.rotation.x = Math.PI / 2;
-    this.grid.position.set(this.center.x, this.center.y, floor);
+    this.grid.position.set(gx, gy, floor);
     const gm = this.grid.material as THREE.LineBasicMaterial;
     gm.transparent = true;
     gm.opacity = 0.35;
@@ -1262,7 +1268,7 @@ export class Viewer {
     this.applyTheme();
 
     this.shadow.scale.set(span, span, 1);
-    this.shadow.position.set(this.center.x, this.center.y, floor);
+    this.shadow.position.set(gx, gy, floor);
 
     const k = Math.max(1, this.radius / 20);
     this.sun.position.copy(this.center).add(new THREE.Vector3(18, -22, 40).multiplyScalar(k));
