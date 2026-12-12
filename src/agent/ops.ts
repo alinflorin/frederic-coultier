@@ -661,7 +661,7 @@ const OPS: Record<string, Handler> = {
     const wasPrintView = api.printView();
     let switched = false;
     if (a.scene) {
-      const wantPrint = a.scene === "print";
+      const wantPrint = wantsPrintScene(a.scene);
       if (wantPrint && !api.layout()) {
         notes.push("No print scene yet (the model has not rendered). Showing the model.");
       } else if (wantPrint !== wasPrintView) {
@@ -743,6 +743,9 @@ const OPS: Record<string, Handler> = {
     }
   },
 };
+
+/** `print` and `supports` both show the piece as printed (with its supports); `model` the piece as modelled. */
+export const wantsPrintScene = (scene: unknown) => scene === "print" || scene === "supports";
 
 const SHEET_VIEWS = ["front", "right", "back", "left", "top", "iso"] as const;
 

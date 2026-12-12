@@ -1403,7 +1403,7 @@ pub(super) fn capture_args(p: &Parsed, a: &mut Map<String, Value>) -> Result<(),
     if let Some(v) = p.value("scene") {
         a.insert(
             "scene".into(),
-            json!(one_of("scene", v, &["model", "print"])?),
+            json!(one_of("scene", v, &["model", "print", "supports"])?),
         );
     }
     if let Some(v) = p.value("cut") {
@@ -2946,6 +2946,9 @@ mod tests {
         assert_eq!(a.last("view.capture"), json!({ "diff": "snap-3" }));
         a.err("diff-shot a b").await;
         a.err("diff-shot --annotate").await; // not an option of diff-shot
+        a.ok("shot --scene supports").await;
+        assert_eq!(a.last("view.capture"), json!({ "scene": "supports" }));
+        a.err("shot --scene bogus").await;
         a.ok("shot --turnaround").await;
         assert_eq!(a.last("view.capture"), json!({ "turnaround": true }));
     }

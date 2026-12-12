@@ -494,7 +494,7 @@ pub const COMMANDS: &[Cmd] = &[
             o(
                 "scene",
                 "S",
-                "`model` (as modelled) or `print` (tilted, with supports, raft and sprue; needs supports or sprue switched on)",
+                "`model` (as modelled), `print` (tilted, with supports, raft and sprue; needs supports or sprue switched on) or `supports` (the print scene, to review the supports)",
             ),
             o(
                 "cut",
@@ -619,7 +619,7 @@ pub const COMMANDS: &[Cmd] = &[
             o("at", "X,Y,Z", "the point to look at (scene coordinates, mm)"),
             o("ortho|persp", "", "orthographic or perspective camera"),
             o("shading", "S", "`shaded` `edges` `wireframe` `xray`"),
-            o("scene", "S", "`model` (default) or `print`"),
+            o("scene", "S", "`model` (default), `print` or `supports`"),
             o("cut", "AXIS:POS[:flip]", "cut the piece open, as in `shot`"),
             o("metal", "COLOR", "metal colour"),
             o("bg", "COLOR", "background; default `white` (a transparent one cannot show a difference)"),
@@ -741,7 +741,7 @@ pub const COMMANDS: &[Cmd] = &[
             o("at", "X,Y,Z", "the point to look at (scene coordinates, mm)"),
             o("ortho|persp", "", "orthographic or perspective camera"),
             o("shading", "S", "`shaded` `edges` `wireframe` `xray`"),
-            o("scene", "S", "`model` (default) or `print`"),
+            o("scene", "S", "`model` (default), `print` or `supports`"),
             o("cut", "AXIS:POS[:flip]", "cut the piece open, as in `shot`"),
             o("metal", "COLOR", "metal colour"),
             o("size", "WxH", "size of the render in pixels, 16-2048 each way"),
