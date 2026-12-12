@@ -5,6 +5,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use rquickjs::context::EvalOptions;
@@ -14,6 +16,19 @@ use crate::render::RenderFailure;
 
 /// Longest a script may run.
 const MAX_TIME: Duration = Duration::from_secs(120);
+
+/// How long a script may run and what can cut it short.
+pub struct Limits {
+    pub max_time: Duration,
+    /// Set from another thread to stop the script at its next step.
+    pub stop: Option<Arc<AtomicBool>>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self { max_time: MAX_TIME, stop: None }
+    }
+}
 /// Memory a script may use.
 const MAX_MEMORY: usize = 1536 * 1024 * 1024;
 /// JS stack, in bytes.
@@ -35,7 +50,7 @@ fn eval_options(name: &str) -> EvalOptions {
 }
 
 /// `(line, column)` of the first stack frame in the user's script, if any.
-fn script_position(stack: &str) -> Option<(usize, Option<usize>)> {
+pub(super) fn script_position(stack: &str) -> Option<(usize, Option<usize>)> {
     for frame in stack.lines() {
         if let Some(at) = frame.find("script:") {
             let rest = &frame[at + "script:".len()..];
@@ -57,11 +72,26 @@ pub fn run<T>(
     install: impl for<'js> FnOnce(&Ctx<'js>) -> rquickjs::Result<()>,
     finish: impl for<'js> FnOnce(&Ctx<'js>, Value<'js>) -> Result<T, String>,
 ) -> Result<(T, Vec<String>), RenderFailure> {
+    run_with(&Limits::default(), source, prelude, install, finish)
+}
+
+/// [`run`] with its own time limit and a stop switch.
+pub fn run_with<T>(
+    limits: &Limits,
+    source: &str,
+    prelude: &str,
+    install: impl for<'js> FnOnce(&Ctx<'js>) -> rquickjs::Result<()>,
+    finish: impl for<'js> FnOnce(&Ctx<'js>, Value<'js>) -> Result<T, String>,
+) -> Result<(T, Vec<String>), RenderFailure> {
     let rt = rquickjs::Runtime::new().map_err(|e| RenderFailure::new(format!("script engine: {e}")))?;
     rt.set_memory_limit(MAX_MEMORY);
     rt.set_max_stack_size(MAX_STACK);
     let started = Instant::now();
-    rt.set_interrupt_handler(Some(Box::new(move || started.elapsed() > MAX_TIME)));
+    let (max_time, stop) = (limits.max_time, limits.stop.clone());
+    rt.set_interrupt_handler(Some(Box::new(move || {
+        started.elapsed() > max_time || stop.as_ref().is_some_and(|s| s.load(Ordering::Relaxed))
+    })));
+    let stopped = limits.stop.clone();
     let cx = rquickjs::Context::full(&rt).map_err(|e| RenderFailure::new(format!("script engine: {e}")))?;
     let echoes: Rc<RefCell<Vec<String>>> = Rc::default();
 
@@ -83,7 +113,11 @@ pub fn run<T>(
                 rquickjs::CaughtError::Error(e) => {
                     let m = e.to_string();
                     if m.contains("interrupted") {
-                        RenderFailure::new(format!("the script ran longer than {} s", MAX_TIME.as_secs()))
+                        if stopped.as_ref().is_some_and(|s| s.load(Ordering::Relaxed)) {
+                            RenderFailure::new("stopped".into())
+                        } else {
+                            RenderFailure::new(format!("the script ran longer than {} s", max_time.as_secs().max(1)))
+                        }
                     } else {
                         RenderFailure::new(m)
                     }

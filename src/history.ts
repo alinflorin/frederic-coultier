@@ -1,4 +1,4 @@
-import { filesKey } from "./files";
+import { fullKey } from "./files";
 import { normalizeSettings } from "./settingsNorm";
 import type { FcProject, SourceFile, Snapshot, SnapshotKind } from "./types";
 
@@ -37,7 +37,7 @@ export function readHistory(raw: unknown): Snapshot[] {
 
 /** Do the two states hold the same design (source, settings and supports)? */
 export function sameDesign(a: Pick<FcProject, "files" | "settings" | "supports">, b: Pick<FcProject, "files" | "settings" | "supports">) {
-  return filesKey(a.files) === filesKey(b.files) && JSON.stringify(a.settings) === JSON.stringify(b.settings) && JSON.stringify(a.supports) === JSON.stringify(b.supports);
+  return fullKey(a.files) === fullKey(b.files) && JSON.stringify(a.settings) === JSON.stringify(b.settings) && JSON.stringify(a.supports) === JSON.stringify(b.supports);
 }
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

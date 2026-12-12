@@ -4,12 +4,14 @@ import {
   exportModel,
   extraChecks,
   layerReport,
+  listTests,
   locateSource,
   meshHealth,
   meshReport,
   printLayout,
   probePoint,
   renderProject,
+  runTests,
   printParams,
   suggestTilt,
   type PrintLayout,
@@ -21,7 +23,7 @@ import { DENSITY } from "../materials";
 import type { ExportFormat, FcProject, Support, Zone } from "../types";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { restoreSnapshot, withSnapshot } from "../history";
-import { engineOf, filesKey, lineCount, mainFile, nameProblem, sameFiles, withText } from "../files";
+import { engineOf, fullKey, isTestFile, testNameOf, lineCount, mainFile, nameProblem, sameFiles, withText } from "../files";
 import { applyPatch, describeSettings } from "./settingsPatch";
 import { chimeOn, playChime } from "../chime";
 import { orientOf, upOf } from "../printFrame";
@@ -511,6 +513,20 @@ const OPS: Record<string, Handler> = {
     return { removed: n, remaining: have.length - n };
   },
 
+  "tests.run": async (api, a) => {
+    const p = open(api);
+    const file = a.file === undefined ? undefined : String(a.file);
+    if (file !== undefined && !p.files.some((f) => f.name === file)) throw new Error(`no file named ${file}; the files are: ${p.files.map((f) => f.name).join(", ")}`);
+    if (file !== undefined && !isTestFile(file)) throw new Error(`${file} is not a test file: tests are named after the part they test, like ${testNameOf(file) ?? "ring.test.scad"}`);
+    const timeout = a.timeout === undefined ? undefined : num(a.timeout, "timeout");
+    const listing = await listTests(p.files);
+    if (a.name !== undefined && !listing.some((l) => (file === undefined || l.file === file) && l.names.includes(String(a.name)))) {
+      throw new Error(`no test named "${String(a.name)}"; ${listing.length ? `the tests are: ${listing.flatMap((l) => l.names.map((n) => `${l.file} > ${n}`)).join("; ")}` : "there are no test files (NAME.test.<ending>)"}`);
+    }
+    const report = await runTests(p.files, file, a.name === undefined ? undefined : String(a.name), timeout);
+    return { ...report, files: listing.map((l) => ({ file: l.file, tests: l.names.length })) };
+  },
+
   "print.layers": async (api, a) => {
     const p = open(api);
     const pr = p.settings.printing;
@@ -701,7 +717,7 @@ const OPS: Record<string, Handler> = {
       if (a.diff) {
         const snap =
           a.diff === true
-            ? [...p.history].reverse().find((h) => filesKey(h.files) !== filesKey(p.files))
+            ? [...p.history].reverse().find((h) => fullKey(h.files) !== fullKey(p.files))
             : p.history.find((h) => h.id === a.diff);
         if (!snap) throw new Error(a.diff === true ? "No earlier version differs from the current source; see history." : `no snapshot ${String(a.diff)}; see history`);
         const old = await renderProject(snap.files).catch(() => null);

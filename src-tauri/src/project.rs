@@ -239,6 +239,7 @@ mod tests {
             files: vec![
                 SourceFile { name: "ring.scad".into(), text: "cube(1);\n// ünïcode ✓\n".into() },
                 SourceFile { name: "stone.manifold.js".into(), text: "return Manifold.cube(1);".into() },
+                SourceFile { name: "stone.test.manifold.js".into(), text: "test('size', () => expect(build().volume).toBeCloseTo(1));".into() },
             ],
             settings: json!({ "general": { "name": "Ring" } }),
             chat: json!([{ "id": "1", "role": "user", "text": "hi" }]),

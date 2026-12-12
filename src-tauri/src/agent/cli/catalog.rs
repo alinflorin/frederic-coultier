@@ -457,6 +457,19 @@ pub const COMMANDS: &[Cmd] = &[
     },
     Cmd {
         group: "Source",
+        name: "test",
+        usage: "test [FILE] [--name TEXT] [--timeout S]",
+        summary: "run the unit tests of the parts (the NAME.test.<ending> files)",
+        details: "A test file is named after the file it tests and ends in an engine's ending: `ring.test.manifold.js` tests `ring.manifold.js` (also `.occt.js`, `.truck.js`, `.brepkit.js`, `.scad`). It makes no part: it is left out of the model, the render and the export, so editing one never rebuilds the model. Create it with `src new`. Prints one PASS/FAIL line per test (failures with the message and line) and a total.\nIn a JavaScript test file register tests with `test(name, () => {...})` (`it` and `describe(name, () => {...})` work too) and read the part with `build(file?, params?)`: it renders the file (default: the file the test is named after) and returns `{ volume (mm³), area, min, max, size, center, triangles, shells, genus, watertight, openEdges, parts: [...] }`; `build('*')` is the whole model with one entry per file in `parts`. `params` overrides the top-level `name = number;` / `const name = number;` lines (the parameters, sliders) for that build only, e.g. `build('ring.manifold.js', { ring_size: 19 })`; an unknown name is an error that lists the real ones. Builds are cached for the run. Check with `expect(x)`: `toBe, toEqual, toBeCloseTo(v, digits), toBeBetween(lo, hi), toBeGreaterThan, toBeGreaterThanOrEqual, toBeLessThan, toBeLessThanOrEqual, toBeTruthy, toBeFalsy, toBeDefined, toBeUndefined, toBeNull, toHaveLength, toContain, toMatch, toThrow`, each also after `.not`. `console.log` lines come back as `log:`. Tests are synchronous (no async/await).\nA `.test.scad` file is plain OpenSCAD: `include <ring.scad>` (the project's own OpenSCAD files and the bundled libraries) and `assert(cond, \"message\");`; it is one test, \"the asserts hold\", and fails when an assert fails or when it runs none.\nWith FILE only that test file runs, with `--name` only the test of that exact name (`describe` names are joined with ` › `). The run stops at `--timeout` seconds (default 120).",
+        flags: TEST_FLAGS,
+        opts: &[
+            o("name", "TEXT", "run only the test with this exact name"),
+            o("timeout", "S", "stop the run after S seconds (default 120)"),
+        ],
+        examples: &["test", "test ring.test.manifold.js", "test ring.test.scad --name 'the asserts hold'"],
+    },
+    Cmd {
+        group: "Source",
         name: "src new",
         usage: "src new NAME [TEXT]",
         summary: "create a source file (TEXT or a here-document, else empty)",

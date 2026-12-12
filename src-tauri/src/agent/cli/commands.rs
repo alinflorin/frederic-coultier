@@ -122,6 +122,7 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "zone add" => zone_add(c, args).await,
         "zone rm" => zone_rm(c, args).await,
         "layers" => layers(c, args).await,
+        "test" => test(c, args).await,
         "place" => place(c, args).await,
         "arrange" => arrange(c, args).await,
         "cut" => cut(c, args).await,
@@ -1108,6 +1109,7 @@ pub(super) const SUPPORTS_RM_FLAGS: &[Flag] = &[switch("auto"), switch("manual")
 pub(super) const ZONE_ADD_FLAGS: &[Flag] = &[switch("block"), switch("force"), opt("radius")];
 pub(super) const ZONE_RM_FLAGS: &[Flag] = &[switch("all")];
 pub(super) const LAYERS_FLAGS: &[Flag] = &[opt("layer")];
+pub(super) const TEST_FLAGS: &[Flag] = &[opt("name"), opt("timeout")];
 pub(super) const PLACE_FLAGS: &[Flag] = &[opt("x"), opt("y"), switch("reset")];
 pub(super) const CUT_FLAGS: &[Flag] = &[opt("axis"), opt("at"), opt("keep"), switch("off")];
 pub(super) const SPRUE_FLAGS: &[Flag] = &[
@@ -1978,6 +1980,56 @@ async fn zone_rm(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     say(format!("ok: removed {}, {} left", v["removed"], v["remaining"]))
 }
 
+/// Runs the unit tests of the parts (the `NAME.test.<ending>` files) in the app and prints one line per test.
+async fn test(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, TEST_FLAGS)?;
+    if p.pos.len() > 1 {
+        return Err(format!("unexpected argument {:?}", p.pos[1]));
+    }
+    let mut a = Map::new();
+    if let Some(f) = p.pos.first() {
+        a.insert("file".into(), json!(f));
+    }
+    if let Some(s) = p.value("name") {
+        a.insert("name".into(), json!(s));
+    }
+    let secs: u64 = match p.value("timeout") {
+        Some(s) => s.parse().ok().filter(|k| *k > 0).ok_or_else(|| format!("--timeout is a number of seconds, not {s:?}"))?,
+        None => 120,
+    };
+    a.insert("timeout".into(), json!(secs));
+    let v = c.bridge.call("tests.run", Value::Object(a), Duration::from_secs(secs + 30)).await?;
+    let tests = v["tests"].as_array().cloned().unwrap_or_default();
+    let mut l: Vec<String> = Vec::new();
+    for t in &tests {
+        let ok = t["ok"].as_bool().unwrap_or(false);
+        l.push(format!(
+            "{} {} > {}  ({} ms)",
+            if ok { "PASS" } else { "FAIL" },
+            t["file"].as_str().unwrap_or("?"),
+            t["name"].as_str().unwrap_or("?"),
+            t["ms"]
+        ));
+        if let Some(e) = t["error"].as_str() {
+            let at = t["line"].as_u64().map(|k| format!(" (line {k})")).unwrap_or_default();
+            l.push(format!("      {}{at}", e.replace('\n', "\n      ")));
+        }
+    }
+    let failed = tests.iter().filter(|t| t["ok"].as_bool() != Some(true)).count();
+    if tests.is_empty() {
+        l.push("no tests ran: a test file is named after the part it tests, e.g. ring.test.manifold.js tests ring.manifold.js (see `help test`)".into());
+    } else {
+        l.push(format!("{} tests, {} passed, {failed} failed ({} ms)", tests.len(), tests.len() - failed, v["ms"]));
+    }
+    if let Some(c) = v["cutShort"].as_str() {
+        l.push(format!("run cut short: {c}"));
+    }
+    for g in v["logs"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        l.push(format!("log: {g}"));
+    }
+    say(l.join("\n"))
+}
+
 async fn layers(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     let p = options(args, LAYERS_FLAGS)?;
     if !p.pos.is_empty() {
@@ -2511,6 +2563,13 @@ mod tests {
             "zones.get" => Ok(json!({ "list": [{ "id": 1, "x": 1.0, "y": 2.0, "z": 3.0, "r": 1.5, "kind": "block" }] })),
             "zones.add" => Ok(json!({ "added": [2, 3], "total": 3 })),
             "zones.remove" => Ok(json!({ "removed": 1, "remaining": 0 })),
+            "tests.run" => {
+                let mut tests = vec![json!({ "file": "ring.test.scad", "name": "the asserts hold", "ok": true, "ms": 4 })];
+                if args["name"] != "skip-failing" {
+                    tests.push(json!({ "file": "ring.test.manifold.js", "name": "size > volume", "ok": false, "ms": 20, "error": "expected 12 to be greater than 30", "line": 7 }));
+                }
+                Ok(json!({ "tests": tests, "logs": ["ring.test.manifold.js: hello"], "ms": 30, "cutShort": null, "files": [] }))
+            }
             "print.layers" => Ok(json!({
                 "layers": 400, "first": 40, "height": 0.05, "supportsOn": true, "tips": 4,
                 "largest": { "layer": 200, "area": 31.5 },
@@ -3256,6 +3315,20 @@ mod tests {
         assert!(outside.error.is_some(), "{}", outside.out.text);
 
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn test_runs_the_unit_tests() {
+        let a = app("");
+        let out = a.ok("test ring.test.manifold.js --name 'size > volume' --timeout 30").await;
+        for want in ["PASS ring.test.scad > the asserts hold  (4 ms)", "FAIL ring.test.manifold.js > size > volume  (20 ms)", "expected 12 to be greater than 30 (line 7)", "2 tests, 1 passed, 1 failed (30 ms)", "log: ring.test.manifold.js: hello"] {
+            assert!(out.contains(want), "{want}\n{out}");
+        }
+        assert_eq!(a.last("tests.run"), json!({ "file": "ring.test.manifold.js", "name": "size > volume", "timeout": 30 }));
+        a.ok("test").await;
+        assert_eq!(a.last("tests.run"), json!({ "timeout": 120 }));
+        assert!(a.err("test --timeout 0").await.contains("seconds"));
+        assert!(a.err("test a b").await.contains("unexpected argument"));
     }
 
     #[tokio::test]

@@ -447,6 +447,42 @@ export interface LayerReport {
 export const layerReport = (files: SourceFile[], print: PrintParams, supports: Support[], height: number, layer?: number) =>
   invoke<LayerReport>("layer_report", { files, print, supports, height, layer: layer ?? null });
 
+/** One unit test of a part, as it ran. */
+export interface TestResult {
+  file: string;
+  name: string;
+  ok: boolean;
+  error?: string;
+  line?: number;
+  ms: number;
+}
+
+export interface TestReport {
+  tests: TestResult[];
+  logs: string[];
+  ms: number;
+  /** Why the run ended before every test ran ("stopped", a time limit), if it did. */
+  cutShort: string | null;
+}
+
+/** The tests a test file registers (an unreadable file gives its error instead). */
+export interface TestListing {
+  file: string;
+  names: string[];
+  error?: string;
+  line?: number;
+}
+
+/** The tests each test file (`NAME.test.<ending>`) has, without running them. */
+export const listTests = (files: SourceFile[]) => invoke<TestListing[]>("list_tests", { files });
+
+/** Runs the unit tests of the parts: all, those of one file, or one test. */
+export const runTests = (files: SourceFile[], file?: string, name?: string, timeoutSecs?: number) =>
+  invoke<TestReport>("run_tests", { files, file: file ?? null, name: name ?? null, timeoutSecs: timeoutSecs ?? null });
+
+/** Stops the tests that are running. */
+export const stopTests = () => invoke<void>("stop_tests");
+
 export interface PrintLayout {
   /** Identifies the model and sprue, so the backend can skip them when unchanged. */
   key: string;

@@ -16,7 +16,7 @@ pub use openrscad_geom::ManifoldKernel as Kernel;
 pub use openrscad_geom::RustManifoldKernel as Kernel;
 
 /// Recursive libraries nest the evaluator deeply, hence a big stack.
-const STACK_BYTES: usize = 256 * 1024 * 1024;
+pub(crate) const STACK_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Diagnostic {
@@ -64,7 +64,8 @@ type CachedMesh = Option<(u64, Arc<Mesh>)>;
 
 fn hash(files: &[SourceFile]) -> u64 {
     let mut h = DefaultHasher::new();
-    for f in files {
+    // test files make no part: editing one must not look like a change of the model
+    for f in files.iter().filter(|f| !engine::is_test_file(&f.name)) {
         f.name.hash(&mut h);
         f.text.hash(&mut h);
     }
@@ -107,7 +108,7 @@ fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
     let mut diagnostics = Vec::new();
     for f in files {
         let Some(engine) = engine::engine_for(&f.name) else { continue };
-        if f.text.trim().is_empty() {
+        if engine::is_test_file(&f.name) || f.text.trim().is_empty() {
             continue;
         }
         match engine.render(&f.text) {

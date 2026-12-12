@@ -323,7 +323,7 @@ async fn locate_source(
         // only OpenSCAD files have statements to point at
         for f in files
             .iter()
-            .filter(|f| engine::engine_for(&f.name).is_some_and(|e| e.id() == "scad"))
+            .filter(|f| !engine::is_test_file(&f.name) && engine::engine_for(&f.name).is_some_and(|e| e.id() == "scad"))
         {
             let (found, cut) = insight::locate(&f.text, point, tol.unwrap_or(0.05))?;
             truncated |= cut;
@@ -488,6 +488,43 @@ async fn layer_report(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The stop switch of the unit tests that are running (see `engine::part_tests`).
+#[derive(Default)]
+struct TestStop(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+/// The tests each test file has, without running them.
+#[tauri::command]
+async fn list_tests(files: Vec<SourceFile>) -> Result<Vec<engine::part_tests::TestListing>, String> {
+    tauri::async_runtime::spawn_blocking(move || engine::part_tests::list_tests(&files))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Runs the unit tests of the parts: all of them, one file's, or one test (`file` and `name`).
+#[tauri::command]
+async fn run_tests(
+    files: Vec<SourceFile>,
+    file: Option<String>,
+    name: Option<String>,
+    timeout_secs: Option<u64>,
+    stop: State<'_, TestStop>,
+) -> Result<engine::part_tests::TestReport, String> {
+    let stop = stop.0.clone();
+    stop.store(false, std::sync::atomic::Ordering::Relaxed);
+    let timeout = timeout_secs.map_or(engine::part_tests::DEFAULT_TIMEOUT, std::time::Duration::from_secs);
+    tauri::async_runtime::spawn_blocking(move || {
+        engine::part_tests::run_tests(&files, &engine::part_tests::TestFilter { file, name }, &stop, timeout)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Stops the unit tests that are running.
+#[tauri::command]
+fn stop_tests(stop: State<'_, TestStop>) {
+    stop.0.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// What the frontend already holds of the last layout: when `key` still matches, the tilted model and
@@ -751,6 +788,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .manage(RenderCache::default())
+        .manage(TestStop::default())
         .setup(|app| {
             agent::start(app.handle());
             agent::chat::manage(app.handle());
@@ -793,6 +831,9 @@ pub fn run() {
             arrange_print,
             auto_supports,
             layer_report,
+            list_tests,
+            run_tests,
+            stop_tests,
             print_layout,
             mesh_report,
             mesh_health,

@@ -30,7 +30,7 @@ import {
 } from "./api";
 import { emptyProject, sampleProject } from "./defaults";
 import { appendSource } from "./importScad";
-import { filesKey, mainFile, uniqueName, withScad, withText } from "./files";
+import { filesKey, fullKey, mainFile, testNameOf, testTemplate, uniqueName, withScad, withText } from "./files";
 import type { SourceEngine } from "./files";
 import { ImportDialog } from "./components/ImportDialog";
 import { SculptDialog } from "./components/SculptDialog";
@@ -164,7 +164,7 @@ function App() {
   const revRef = useRef(0);
   const commit = useCallback((next: FcProject | null) => {
     const prev = projectRef.current;
-    if (!next || !prev || prev.files !== next.files && filesKey(prev.files) !== filesKey(next.files)) revRef.current++;
+    if (!next || !prev || prev.files !== next.files && fullKey(prev.files) !== fullKey(next.files)) revRef.current++;
     projectRef.current = next;
     setProject(next);
   }, []);
@@ -233,7 +233,12 @@ function App() {
   };
 
   // --- rendering: re-render shortly after the source stops changing ---
-  const files = project?.files;
+  // The model does not depend on the test files: editing one keeps the same `files`, so nothing re-renders.
+  const projectFiles = project?.files;
+  const stableFiles = useRef(projectFiles);
+  if (projectFiles === undefined) stableFiles.current = undefined;
+  else if (!stableFiles.current || (stableFiles.current !== projectFiles && filesKey(stableFiles.current) !== filesKey(projectFiles))) stableFiles.current = projectFiles;
+  const files = stableFiles.current;
   const request = useRef(0);
   useEffect(() => {
     if (files === undefined) return;
@@ -673,6 +678,14 @@ function App() {
     edit((p) => ({ ...p, files: [...p.files, { name, text: "" }] }));
     setActiveFile(name);
   };
+  const addTest = (subject: string) => {
+    if (!project) return;
+    const wanted = testNameOf(subject);
+    if (!wanted) return;
+    const name = uniqueName(project.files, wanted);
+    edit((p) => ({ ...p, files: [...p.files, { name, text: testTemplate(subject) }] }));
+    setActiveFile(name);
+  };
   const renameFile = (from: string, to: string) => {
     edit((p) => ({ ...p, files: p.files.map((f) => (f.name === from ? { ...f, name: to } : f)) }));
     if (shownFile === from) setActiveFile(to);
@@ -693,6 +706,7 @@ function App() {
         onSelect={setActiveFile}
         onChange={(name, text) => edit((p) => ({ ...p, files: withText(p.files, name, text) }))}
         onAdd={addFile}
+        onAddTest={addTest}
         onRename={renameFile}
         onRemove={removeFile}
         assetRev={assetRev}

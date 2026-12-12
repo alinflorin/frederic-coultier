@@ -78,7 +78,8 @@
     "files": "sursă",
     "assets": "Mesh-uri importate",
     "assetsHint": "Folosește în {{file}}",
-    "assetsUnsupported": "Acest fișier nu poate folosi mesh-uri (cele OpenSCAD și Manifold pot)"
+    "assetsUnsupported": "Acest fișier nu poate folosi mesh-uri (cele OpenSCAD și Manifold pot)",
+    "addTest": "Test nou pentru {{file}}"
   },
   "chat": {
     "title": "Chat",
@@ -707,5 +708,22 @@
     "reset": "Restaurează lista inclusă",
     "imported": "Importat: {{what}}.",
     "note": "Fișiere: .toml de mașină sau rășină Encrust, .json Owl, .ini PrusaSlicer. Un link se descarcă doar când apeși butonul. Proiectul își păstrează propria copie a imprimantei și rășinii folosite."
+  },
+  "tests": {
+    "title": "Teste",
+    "runAll": "Rulează toate testele",
+    "runFile": "Rulează testele din {{file}}",
+    "runOne": "Rulează „{{name}}”",
+    "stop": "Oprește testele",
+    "running": "rulează…",
+    "count": "{{n}} de rulat",
+    "passed": "{{n}} reușite",
+    "failed": "{{failed}} eșuate, {{passed}} reușite",
+    "stale": "fișierele s-au schimbat de atunci",
+    "notRun": "încă nerulat",
+    "pass": "reușit",
+    "fail": "eșuat",
+    "line": "linia {{n}}",
+    "cut": "Rularea s-a oprit mai devreme: {{why}}"
   }
 }

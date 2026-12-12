@@ -52,6 +52,43 @@ export function engineOf(name: string): SourceEngine | undefined {
   return ENGINES.filter((e) => lower.endsWith(e.ext) && lower.length > e.ext.length).sort((a, b) => b.ext.length - a.ext.length)[0];
 }
 
+const TEST_MARK = ".test";
+
+/** Is it a unit test of a part (`ring.test.manifold.js` tests `ring.manifold.js`)? A test file makes no part: it only runs in the Tests tab. */
+export function isTestFile(name: string): boolean {
+  return testSubject(name) !== undefined;
+}
+
+/** The file a test file tests (`ring.test.scad` -> `ring.scad`), or undefined when it is not a test file. */
+export function testSubject(name: string): string | undefined {
+  const e = engineOf(name);
+  if (!e) return undefined;
+  const cut = name.length - e.ext.length;
+  if (cut <= TEST_MARK.length || name.slice(cut - TEST_MARK.length, cut).toLowerCase() !== TEST_MARK) return undefined;
+  return name.slice(0, cut - TEST_MARK.length) + name.slice(cut);
+}
+
+/** The name a test of `name` gets (`ring.scad` -> `ring.test.scad`). */
+export function testNameOf(name: string): string | undefined {
+  const e = engineOf(name);
+  if (!e || isTestFile(name)) return undefined;
+  const cut = name.length - e.ext.length;
+  return `${name.slice(0, cut)}${TEST_MARK}${name.slice(cut)}`;
+}
+
+/** The text a new test of `subject` starts with. */
+export function testTemplate(subject: string): string {
+  if (engineOf(subject)?.id === "scad") {
+    return `include <${subject}>\n\n// Every assert() must hold. Variables of ${subject} can be checked here.\nassert(true, "replace this with a check");\n`;
+  }
+  return `test("is a closed solid", () => {\n  const m = build(); // measures ${subject}: volume, area, size, min, max, shells, genus, watertight...\n  expect(m.watertight).toBe(true);\n  expect(m.shells).toBe(1);\n});\n`;
+}
+
+/** The files that make the model: an engine, not a test. */
+export const modelFiles = (files: readonly SourceFile[]) => files.filter((f) => engineOf(f.name) && !isTestFile(f.name));
+
+export const testFiles = (files: readonly SourceFile[]) => files.filter((f) => isTestFile(f.name));
+
 /** The editor language of a file: `scad`, `js`, `py` or plain text. */
 export function languageOf(name: string): "scad" | "js" | "py" | "text" {
   const e = engineOf(name);
@@ -85,22 +122,33 @@ export function withText(files: SourceFile[], name: string, text: string): Sourc
 }
 
 /** The first file that has an engine: where imports are appended and what a single-file view shows. */
-export const mainFile = (files: readonly SourceFile[]) => files.find((f) => engineOf(f.name))?.name ?? files[0]?.name;
+export const mainFile = (files: readonly SourceFile[]) => files.find((f) => engineOf(f.name) && !isTestFile(f.name))?.name ?? files[0]?.name;
 
 /** The OpenSCAD file new OpenSCAD code goes into (made if the project has none). */
 export function withScad(files: SourceFile[], change: (text: string) => string): SourceFile[] {
-  const target = files.find((f) => engineOf(f.name)?.id === "scad");
+  const target = files.find((f) => engineOf(f.name)?.id === "scad" && !isTestFile(f.name));
   if (target) return withText(files, target.name, change(target.text));
   return [...files, { name: uniqueName(files, "model.scad"), text: change("") }];
 }
 
 const keys = new WeakMap<readonly SourceFile[], string>();
-/** One string that is equal for equal sets of files (used to tell a fresh render from a stale one). */
+const fullKeys = new WeakMap<readonly SourceFile[], string>();
+/** One string that is equal for equal models (used to tell a fresh render from a stale one): test files are left out, editing one never rebuilds the model. */
 export function filesKey(files: readonly SourceFile[]): string {
   let k = keys.get(files);
   if (k === undefined) {
-    k = files.map((f) => `${f.name}\0${f.text}`).join("\0\0");
+    k = files.filter((f) => !isTestFile(f.name)).map((f) => `${f.name}\0${f.text}`).join("\0\0");
     keys.set(files, k);
+  }
+  return k;
+}
+
+/** Like [`filesKey`] but with the test files too: equal only when nothing at all differs (history, unsaved changes). */
+export function fullKey(files: readonly SourceFile[]): string {
+  let k = fullKeys.get(files);
+  if (k === undefined) {
+    k = files.map((f) => `${f.name}\0${f.text}`).join("\0\0");
+    fullKeys.set(files, k);
   }
   return k;
 }
@@ -122,7 +170,7 @@ export const mentionsAsset = (source: string, asset: string) => ['"', "'", "`"].
 /** Can a file of this name use imported meshes? OpenSCAD can (`import`), so can Manifold (`importStl`); the B-rep kernels cannot sew a mesh into a solid. */
 export function canUseAssets(name: string): boolean {
   const id = engineOf(name)?.id;
-  return id === "scad" || id === "manifold";
+  return (id === "scad" || id === "manifold") && !isTestFile(name);
 }
 
 const meshVar = (asset: string) => {
@@ -156,7 +204,7 @@ export const PART_COLORS = ["#c8ccd2", "#d99a82", "#5ec4d4", "#c45ed4", "#7ed45e
 
 /** The colour of the part a file makes: the files that have an engine and some code count, the first is the metal. */
 export function partColor(files: readonly SourceFile[], name: string, metalColor: string): string | null {
-  const parts = files.filter((f) => engineOf(f.name) && f.text.trim());
+  const parts = files.filter((f) => engineOf(f.name) && !isTestFile(f.name) && f.text.trim());
   const i = parts.findIndex((f) => f.name === name);
   if (i < 0) return null;
   return i === 0 ? metalColor : PART_COLORS[(i - 1) % PART_COLORS.length];

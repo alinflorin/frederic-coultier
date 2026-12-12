@@ -78,7 +78,8 @@
     "files": "source",
     "assets": "Imported meshes",
     "assetsHint": "Use in {{file}}",
-    "assetsUnsupported": "This file cannot use meshes (OpenSCAD and Manifold files can)"
+    "assetsUnsupported": "This file cannot use meshes (OpenSCAD and Manifold files can)",
+    "addTest": "New test for {{file}}"
   },
   "chat": {
     "title": "Chat",
@@ -707,5 +708,22 @@
     "reset": "Restore built-in list",
     "imported": "Imported {{what}}.",
     "note": "Files: Encrust machine or resin .toml, Owl .json, PrusaSlicer .ini. A link is only fetched when you press the button. The project keeps its own copy of the printer and resin it uses."
+  },
+  "tests": {
+    "title": "Tests",
+    "runAll": "Run all tests",
+    "runFile": "Run the tests of {{file}}",
+    "runOne": "Run \"{{name}}\"",
+    "stop": "Stop the tests",
+    "running": "running…",
+    "count": "{{n}} to run",
+    "passed": "{{n}} passed",
+    "failed": "{{failed}} failed, {{passed}} passed",
+    "stale": "the files changed since",
+    "notRun": "not run yet",
+    "pass": "passed",
+    "fail": "failed",
+    "line": "line {{n}}",
+    "cut": "The run ended early: {{why}}"
   }
 }

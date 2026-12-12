@@ -24,6 +24,7 @@ pub mod js;
 pub mod manifold;
 pub mod occt;
 pub mod scad;
+pub mod part_tests;
 pub mod text;
 pub mod truck;
 pub mod weld;
@@ -78,9 +79,50 @@ pub fn engine_for(file: &str) -> Option<&'static dyn Engine> {
         .map(|(_, e)| e)
 }
 
+/// Is `file` a unit test of a part (`ring.test.manifold.js` tests `ring.manifold.js`)? A test file is compiled by
+/// no engine into the model: it only runs through [`part_tests`].
+pub fn is_test_file(file: &str) -> bool {
+    test_subject(file).is_some()
+}
+
+/// The file a test file tests: `ring.test.scad` -> `ring.scad`.
+pub fn test_subject(file: &str) -> Option<String> {
+    let chars: Vec<char> = file.chars().collect();
+    let lower: Vec<char> = file.to_lowercase().chars().collect();
+    if lower.len() != chars.len() {
+        return None; // exotic letters that change length when lower-cased: not an engine file anyway
+    }
+    let ext = engine_for(file)?
+        .extensions()
+        .iter()
+        .filter(|x| file.to_lowercase().ends_with(*x))
+        .map(|x| x.chars().count())
+        .max()?;
+    let cut = chars.len() - ext;
+    let marker = ".test".chars().count();
+    let stem: String = lower[..cut].iter().collect();
+    if cut <= marker || !stem.ends_with(".test") {
+        return None;
+    }
+    Some(chars[..cut - marker].iter().chain(&chars[cut..]).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_files_are_told_apart() {
+        assert!(is_test_file("ring.test.scad"));
+        assert!(is_test_file("Ring.TEST.manifold.js"));
+        assert!(!is_test_file("ring.scad"));
+        assert!(!is_test_file("contest.scad"));
+        assert!(!is_test_file(".test.scad"));
+        assert!(!is_test_file("ring.test.js"));
+        assert_eq!(test_subject("ring.test.occt.js").as_deref(), Some("ring.occt.js"));
+        assert_eq!(test_subject("Ring.Test.SCAD").as_deref(), Some("Ring.SCAD"));
+        assert_eq!(engine_for("ring.test.truck.js").unwrap().id(), "truck");
+    }
 
     #[test]
     fn extension_picks_the_engine() {

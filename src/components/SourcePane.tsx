@@ -10,7 +10,8 @@ import { basicSetup } from "codemirror";
 import { openscadLanguage, tokenHighlighting } from "./openscad";
 import { Icon } from "./Icon";
 import { ParamsPanel } from "./ParamsPanel";
-import { ENGINES, canUseAssets, partColor, engineOf, languageOf, mentionsAsset, nameProblem, withAssetLine, type SourceEngine } from "../files";
+import { TestsPanel } from "./TestsPanel";
+import { ENGINES, canUseAssets, isTestFile, partColor, engineOf, testNameOf, languageOf, mentionsAsset, nameProblem, withAssetLine, type SourceEngine } from "../files";
 import { listAssets, type AssetInfo } from "../api";
 import type { SourceFile } from "../types";
 
@@ -84,6 +85,7 @@ export function SourcePane({
   onSelect,
   onChange,
   onAdd,
+  onAddTest,
   onRename,
   onRemove,
   assetRev,
@@ -99,6 +101,8 @@ export function SourcePane({
   onSelect: (name: string) => void;
   onChange: (name: string, text: string) => void;
   onAdd: (engine: SourceEngine) => void;
+  /** Makes the unit test file of `subject` (`ring.scad` -> `ring.test.scad`). */
+  onAddTest: (subject: string) => void;
   onRename: (from: string, to: string) => void;
   onRemove: (name: string) => void;
   /** Changes whenever the imported meshes do, so the list is read again. */
@@ -199,7 +203,8 @@ export function SourcePane({
     setRenaming(null);
   };
   const problem = renaming ? nameProblem(files, renaming.value, renaming.name) : null;
-  const params = file && languageOf(file.name) !== "text";
+  const params = file && languageOf(file.name) !== "text" && !isTestFile(file.name);
+  const testable = file ? testNameOf(file.name) : undefined;
 
   return (
     <Stack className="pane" component="section" gap={0} aria-label={t("source.title")}>
@@ -278,6 +283,17 @@ export function SourcePane({
                 {e.label} <Text span c="dimmed" ff="monospace" fz={11}>{e.ext}</Text>
               </Menu.Item>
             ))}
+            {file && testable && (
+              <>
+                <Menu.Divider />
+                <Menu.Item
+                  disabled={files.some((f) => f.name === testable)}
+                  onClick={() => onAddTest(file.name)}
+                >
+                  {t("source.addTest", { file: file.name })} <Text span c="dimmed" ff="monospace" fz={11}>{testable}</Text>
+                </Menu.Item>
+              </>
+            )}
           </Menu.Dropdown>
         </Menu>
         {assets.length > 0 && (
@@ -314,6 +330,7 @@ export function SourcePane({
         </Tooltip>
       </Group>
       {params && <ParamsPanel source={source} py={file ? languageOf(file.name) === "py" : false} onChange={(text) => onChange(active, text)} />}
+      <TestsPanel files={files} onOpen={onSelect} />
       <Box ref={host} style={{ flex: 1, minHeight: 160, overflow: "hidden" }} />
     </Stack>
   );

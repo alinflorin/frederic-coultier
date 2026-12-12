@@ -23,6 +23,17 @@ A script is a function body that `return`s a solid or an array of solids; `conso
 names its file and line. `.fc` files store each file as `src/NAME` (format version 2; version 1 files still open).
 The code is in `src-tauri/src/engine/`, each engine with its own JS prelude (`*_prelude.js`) that defines its API.
 
+### Unit tests for parts
+
+A file named `NAME.test.<ending>` tests `NAME.<ending>` (`ring.test.manifold.js` tests `ring.manifold.js`; the same for `.occt.js`,
+`.truck.js`, `.brepkit.js` and `.scad`; the Python engines have none). It makes no part: it is left out of the model, the render, the export
+and the change detection, so editing a test never rebuilds the model. A JavaScript test file registers tests with `test(name, fn)`
+(also `it`, `describe`), builds the part with `build(file?, params?)` (volume, area, min/max/size, center, shells, genus, watertight, parts;
+`params` overrides the top-level `name = number;` sliders of that build only; `build('*')` is the whole model) and checks with `expect` (`toBe`,
+`toEqual`, `toBeCloseTo`, `toBeBetween`, `toBeGreaterThan`..., `toBeTruthy`, `toContain`, `toThrow`, `.not`). A `.test.scad` file `include`s the
+model and `assert()`s. The runner is `src-tauri/src/engine/part_tests.rs` (QuickJS, with a stop switch and a time limit); run it from the **Tests**
+section under the parameters of the source pane (run all, a file, one test, stop) or with `fc`'s `test [FILE] [--name TEXT]`.
+
 **License note:** `brepkit` is AGPL-3.0-only and is included by default (cargo feature `brepkit`). A build that includes it is
 subject to the AGPL unless you hold brepkit's commercial license; `--no-default-features` leaves it out.
 
