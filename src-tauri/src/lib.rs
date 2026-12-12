@@ -670,10 +670,16 @@ async fn export_model(
         if let Some(spec) = simplify {
             mesh = std::sync::Arc::new(meshtools::simplify(&mesh, &spec).0);
         }
-        if let Some(spec) = print.filter(|s| !s.supports.is_empty()) {
-            let baked =
-                supports::bake(&mesh, &spec.supports, &spec.params).ok_or("The model is empty.")?;
-            mesh = std::sync::Arc::new(baked);
+        if let Some(spec) = print {
+            // the orientation always applies; supports and raft are fused in only when there are any
+            let placed = if spec.supports.is_empty() {
+                let (zoff, _) =
+                    supports::frame(&mesh, &spec.params).ok_or("The model is empty.")?;
+                supports::tilted_model(&mesh, &spec.params, zoff)
+            } else {
+                supports::bake(&mesh, &spec.supports, &spec.params).ok_or("The model is empty.")?
+            };
+            mesh = std::sync::Arc::new(placed);
         }
         let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
         let bytes = render::encode(&format, &mesh, name)

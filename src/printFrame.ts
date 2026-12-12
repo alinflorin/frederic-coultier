@@ -14,11 +14,9 @@ export interface Orient {
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
-/** The orientation of a project; without supports the piece stays as modelled (like the tilt). */
-export function orientOf(pr: Printing, on = pr.supports.enabled): Orient {
-  return on
-    ? { tilt: pr.tilt, spin: pr.spin, scale: pr.scale, mirror: pr.mirror, place: pr.place }
-    : { tilt: 0, spin: 0, scale: 1, mirror: false, place: { x: 0, y: 0 } };
+/** The orientation of a project (the print scene does not depend on the supports switch). */
+export function orientOf(pr: Printing): Orient {
+  return { tilt: pr.tilt, spin: pr.spin, scale: pr.scale, mirror: pr.mirror, place: pr.place };
 }
 
 /** A model point in the print frame, without the lift: mirror, turn about Z, scale, tilt about X, then the placing offset. */

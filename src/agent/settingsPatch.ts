@@ -170,7 +170,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "printing.place.y": "where the piece stands on the plate: offset in y (mm)",
   "printing.minWall": "thinnest wall the checks accept (mm)",
   "printing.tilt": "tilt of the piece about X when printing (degrees)",
-  "printing.supports.enabled": "use supports (this also gives the print scene)",
+  "printing.supports.enabled": "use supports (the print scene itself exists without them)",
   "printing.supports.tipRadius": "radius of a support's tip where it touches the piece (mm)",
   "printing.supports.baseRadius": "radius of a support where it meets the plate or raft (mm)",
   "printing.supports.overhangAngle": "faces overhanging more than this need support (degrees)",

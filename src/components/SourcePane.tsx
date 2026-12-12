@@ -208,8 +208,16 @@ export function SourcePane({
 
   return (
     <Stack className="pane" component="section" gap={0} aria-label={t("source.title")}>
-      <Group component="header" className="pane-head" wrap="nowrap" gap={4}>
-        <Group wrap="nowrap" gap={4} style={{ flex: 1, minWidth: 0, overflowX: "auto" }}>
+      <Group component="header" className="pane-head" wrap="nowrap" gap={4} style={{ overflow: "hidden" }}>
+        <Group
+          className="tab-strip"
+          wrap="nowrap"
+          gap={4}
+          style={{ flex: "1 1 0", minWidth: 0 }}
+          onWheel={(ev) => {
+            if (ev.deltaY) ev.currentTarget.scrollLeft += ev.deltaY;
+          }}
+        >
         <Box c="var(--accent)" style={{ display: "flex" }}><Icon name="code" size={15} /></Box>
         {files.map((f) => {
           const on = f.name === active;
@@ -239,6 +247,7 @@ export function SourcePane({
               bg={on ? "var(--surface-2)" : undefined}
               bd={on ? "1px solid var(--border)" : "1px solid transparent"}
               style={{ borderRadius: 7, flex: "none", cursor: "pointer" }}
+              ref={on ? (el: HTMLDivElement | null) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
               onClick={() => onSelect(f.name)}
               onDoubleClick={() => setRenaming({ name: f.name, value: f.name })}
               title={e ? e.label : t("source.noEngine")}

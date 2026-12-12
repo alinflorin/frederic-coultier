@@ -10,6 +10,7 @@ import type { ShadingMode } from "../../types";
 import { measure, type Measurement, type P3 } from "./measure";
 import { BvhBuilder } from "./bvh";
 import { type MeshBuf, shadedMesh } from "./geometry";
+import { panShift } from "./pan";
 import { wheelFactor, zoomToward } from "./zoom";
 import { type OverlayData, angleDelta, ballRings, cutGeometry, ringValue, snap01 } from "./overlay";
 
@@ -385,7 +386,10 @@ export class Viewer {
     this.controls.dampingFactor = 0.12;
     this.controls.screenSpacePanning = true;
     this.controls.autoRotateSpeed = 2.2;
-    this.controls.addEventListener("change", () => (this.dirty = true));
+    this.controls.addEventListener("change", () => {
+      this.dirty = true;
+      this.clampPan();
+    });
     this.renderer.domElement.addEventListener("dblclick", () => this.fit());
 
     const retheme = () => {
@@ -986,6 +990,16 @@ export class Viewer {
     const hit = this.cast(clientX, clientY);
     if (!hit || (hit.object as THREE.Mesh).material === this.supportMat) return;
     this.onPaint?.(this.toModel(hit.point));
+  }
+
+  /** Panning cannot take the model out of view: the orbit target stays within the bounding box grown by one radius. */
+  private clampPan() {
+    if (!this.model || this.box.isEmpty()) return;
+    const t = this.controls.target;
+    const s = panShift([t.x, t.y, t.z], [this.box.min.x, this.box.min.y, this.box.min.z], [this.box.max.x, this.box.max.y, this.box.max.z], this.radius);
+    if (s[0] === 0 && s[1] === 0 && s[2] === 0) return;
+    t.add(new THREE.Vector3(...s));
+    this.camera.position.add(new THREE.Vector3(...s));
   }
 
   /** The wheel zooms towards what is under the cursor (the piece, or else the plane through the orbit target), not the orbit centre. */

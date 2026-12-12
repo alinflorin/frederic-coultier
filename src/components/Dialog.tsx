@@ -35,7 +35,7 @@ export function Dialog({
         body: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", width: "100%" },
       }}
     >
-      <div style={{ flex: 1, minHeight: 0, overflowY: fixed ? "hidden" : "auto" }}>{children}</div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: fixed ? "hidden" : "auto", overflowX: "hidden", overflowWrap: "anywhere" }}>{children}</div>
       {footer && (
         <Group gap="xs" mt="md" wrap="wrap" className="dialog-footer" style={{ flex: "none" }}>
           {footer}

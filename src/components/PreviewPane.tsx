@@ -112,14 +112,14 @@ export function PreviewPane({
   const supTotal = project.supports.list.length;
   const supOn = project.settings.printing.supports.enabled;
   const sprueOn = project.settings.printing.sprue;
-  const showLayout = layout && (!supOn || printView);
+  const showLayout = layout && printView;
   const editSup = !annotate && editMode === "supports" && supOn && printView;
   const editSprue = !annotate && editMode === "sprue" && sprueOn && !!showLayout;
   const measuring = !annotate && editMode === "measure";
   const locating = !annotate && editMode === "locate";
   const pr = project.settings.printing;
   // print view proper: the piece as printed on the plate, where it can be moved, turned and painted on
-  const onPlate = supOn && printView && !!showLayout;
+  const onPlate = printView && !!showLayout;
   const painting = !annotate && onPlate && (editMode === "zoneBlock" || editMode === "zoneForce");
   const zoneKind = editMode === "zoneBlock" ? "block" : "force";
   const paintRef = useRef({ on: false, kind: "block" as "block" | "force", r: 1.5, last: null as P3 | null });
@@ -230,7 +230,7 @@ export function PreviewPane({
 
   // the layer preview: the piece cut the way the printer cuts it, the layer's outline and the islands drawn on it
   const layerKey = JSON.stringify([printParams(pr), supOn, pr.resin.layerHeight, supOn ? project.supports.list : null]);
-  const layerParams = () => (supOn ? printParams(pr) : { ...printParams(pr, false), lift: 0, raft: 0 });
+  const layerParams = () => printParams(pr);
   const layerList = supOn ? project.supports.list : [];
   useEffect(() => {
     if (!layersOn || render.status !== "ok" || !render.mesh || !(pr.resin.layerHeight > 0)) {
@@ -577,11 +577,9 @@ export function PreviewPane({
               ))}
             </Menu.Dropdown>
           </Menu>
-          {supOn && (
-            <ActionIcon {...tool(printView)} onClick={onTogglePrintView} title={t("preview.printView")} aria-label={t("preview.printView")}>
-              <Icon name="supports" size={18} />
-            </ActionIcon>
-          )}
+          <ActionIcon {...tool(printView)} onClick={onTogglePrintView} title={t("preview.printView")} aria-label={t("preview.printView")}>
+            <Icon name="supports" size={18} />
+          </ActionIcon>
           {onPlate && (
             <ActionIcon {...tool(rotateOn)} onClick={() => setRotateOn(!rotateOn)} title={t("preview.rotate")} aria-label={t("preview.rotate")}>
               <Icon name="rotate" size={18} />

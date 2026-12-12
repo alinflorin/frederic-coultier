@@ -52,7 +52,7 @@ export function ExportDialog({
   const checks: { ok: boolean | null; key: string; values?: Record<string, unknown> }[] = [
     { ok: layout ? layout.fits : null, key: "fits", values: { bed } },
     { ok: canSupports, key: "supports", values: { n: project.supports.list.length } },
-    ...(pr.supports.enabled && pr.tilt !== 0 ? [{ ok: true, key: "tilt", values: { tilt: pr.tilt } }] : []),
+    ...(pr.tilt !== 0 ? [{ ok: true, key: "tilt", values: { tilt: pr.tilt } }] : []),
     ...(project.settings.material.process === "casting" ? [{ ok: pick.sprue, key: "sprue" }] : []),
   ];
   const sliceable = !!pr.printerDef.toml;
@@ -92,11 +92,11 @@ export function ExportDialog({
       }
     >
       <Section first>{t("export.printer")}</Section>
-      <Group gap={8} wrap="nowrap">
+      <Group gap={8} wrap="wrap">
         <Text fw={700} fz={13}>{pr.printerDef.name}</Text>
         <Text c="dimmed" fz={13} flex={1}>{bed} mm</Text>
       </Group>
-      <Group gap={8} wrap="nowrap">
+      <Group gap={8} wrap="wrap">
         <Text fw={700} fz={13}>{pr.resin.name || t("library.noResin")}</Text>
         {pr.resin.name && <Text c="dimmed" fz={13}>{pr.resin.layerHeight} mm · {pr.resin.exposure} s</Text>}
       </Group>

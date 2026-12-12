@@ -352,12 +352,12 @@ export interface PrintSpec {
 }
 
 /**
- * What the Rust side needs of a project's print settings. With `oriented` false the piece stays as modelled (no tilt, turn,
- * scale, mirror or offset): the layout then only adds the sprue. The cut applies either way.
+ * What the Rust side needs of a project's print settings. The orientation always applies; the lift and the raft only
+ * exist while supports are enabled (otherwise the piece lies on the plate).
  */
-export function printParams(pr: FcProject["settings"]["printing"], oriented = true): PrintParams {
+export function printParams(pr: FcProject["settings"]["printing"]): PrintParams {
   const s = pr.supports;
-  const o = orientOf(pr, oriented);
+  const o = orientOf(pr);
   return {
     tilt: o.tilt,
     spin: o.spin,
@@ -366,10 +366,10 @@ export function printParams(pr: FcProject["settings"]["printing"], oriented = tr
     place: [o.place.x, o.place.y],
     bed: pr.printerDef.bed,
     cut: pr.cut,
-    lift: s.lift,
+    lift: s.enabled ? s.lift : 0,
     tip: s.tipRadius,
     base: s.baseRadius,
-    raft: s.raftThickness,
+    raft: s.enabled ? s.raftThickness : 0,
     raftRadius: s.raftRadius,
     braceGap: s.braceSpacing,
     braceRadius: s.braceRadius,

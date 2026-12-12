@@ -783,7 +783,7 @@ pub const COMMANDS: &[Cmd] = &[
         name: "supports ls",
         usage: "supports ls",
         summary: "list the supports and whether the piece fits the printer",
-        details: "Supports hold the piece on the printer's plate and exist in the print scene only while `printing.supports.enabled=true`.\nShows whether they are on, the tilt, counts, whether the printed piece fits the printer, and every support as `id x y z source` (model coordinates; source is `auto` or `manual`).",
+        details: "Supports hold the piece on the printer's plate and are drawn in the print scene only while `printing.supports.enabled=true` (the print scene itself, with tilt, spin, scale, mirror and place, exists either way).\nShows whether they are on, the tilt, counts, whether the printed piece fits the printer, and every support as `id x y z source` (model coordinates; source is `auto` or `manual`).",
         flags: NO_FLAGS,
         opts: &[],
         examples: &[],
@@ -909,7 +909,7 @@ pub const COMMANDS: &[Cmd] = &[
         name: "place",
         usage: "place [--x MM] [--y MM] [--reset]",
         summary: "move the piece on the plate",
-        details: "Where the piece stands on the plate: an offset in x and y (mm) added after the tilt. Without flags it shows the offset. Like the tilt, it applies to the print scene (supports on).",
+        details: "Where the piece stands on the plate: an offset in x and y (mm) added after the tilt. Without flags it shows the offset. Like the tilt, it applies to the print scene (whether or not supports are on).",
         flags: PLACE_FLAGS,
         opts: &[
             o("x", "MM", "offset in x"),

@@ -119,7 +119,7 @@ export function TestsPanel({ files, onOpen }: { files: SourceFile[]; onOpen: (na
       </Group>
       {open && (
         <Stack gap={4} px={14} pb={12} style={{ flex: "0 1 auto", minHeight: 0, maxHeight: 280, overflowY: "auto" }}>
-          {problem && <Text fz={11.5} c="red" ff="monospace">{problem}</Text>}
+          {problem && <Text fz={11.5} c="red" ff="monospace" style={{ overflowWrap: "anywhere" }}>{problem}</Text>}
           {cut && !busy && <Text fz={11.5} c="dimmed">{t("tests.cut", { why: cut })}</Text>}
           {listing.map((l) => {
             const names = results[keyOf(l.file, "(file)")] ? [...l.names, "(file)"] : l.names;
@@ -143,7 +143,7 @@ export function TestsPanel({ files, onOpen }: { files: SourceFile[]; onOpen: (na
                   </ActionIcon>
                 </Group>
                 {l.error && (
-                  <Text fz={11.5} c="red" ff="monospace" pl={10} style={{ whiteSpace: "pre-wrap" }}>
+                  <Text fz={11.5} c="red" ff="monospace" pl={10} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                     {l.line ? t("tests.line", { n: l.line }) + ": " : ""}
                     {l.error}
                   </Text>
@@ -177,7 +177,7 @@ export function TestsPanel({ files, onOpen }: { files: SourceFile[]; onOpen: (na
                         </ActionIcon>
                       </Group>
                       {r && !r.ok && (
-                        <Text fz={11.5} c="red" ff="monospace" pl={19} style={{ whiteSpace: "pre-wrap" }}>
+                        <Text fz={11.5} c="red" ff="monospace" pl={19} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                           {r.line ? t("tests.line", { n: r.line }) + ": " : ""}
                           {r.error}
                         </Text>
@@ -189,7 +189,7 @@ export function TestsPanel({ files, onOpen }: { files: SourceFile[]; onOpen: (na
             );
           })}
           {logs.length > 0 && !busy && (
-            <Text fz={11} c="dimmed" ff="monospace" style={{ whiteSpace: "pre-wrap" }}>{logs.slice(-5).join("\n")}</Text>
+            <Text fz={11} c="dimmed" ff="monospace" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{logs.slice(-5).join("\n")}</Text>
           )}
         </Stack>
       )}

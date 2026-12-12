@@ -42,6 +42,9 @@ body { font-feature-settings: "cv11", "ss01", "calt"; }
   border-bottom: 1px solid var(--hairline);
   flex: none; position: relative; z-index: 1;
 }
+/* file tabs: scroll inside their own box, never a scrollbar on the header */
+.tab-strip { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tab-strip::-webkit-scrollbar { display: none; }
 .eyebrow {
   font-size: 10.5px; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted);
 }

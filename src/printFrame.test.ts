@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { printPoint, unprintPoint, upOf, type Orient } from "./printFrame";
+import { orientOf, printPoint, unprintPoint, upOf, type Orient } from "./printFrame";
 
 const o = (v: Partial<Orient> = {}): Orient => ({ tilt: 0, spin: 0, scale: 1, mirror: false, place: { x: 0, y: 0 }, ...v });
 const close = (a: number[], b: number[]) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i]!, 9));
 
 describe("print frame", () => {
+  it("orients the piece whether or not supports are enabled", () => {
+    const pr = { tilt: 20, spin: 10, scale: 1.2, mirror: true, place: { x: 1, y: 2 }, supports: { enabled: false } } as never;
+    expect(orientOf(pr)).toEqual({ tilt: 20, spin: 10, scale: 1.2, mirror: true, place: { x: 1, y: 2 } });
+  });
   it("round-trips points through every part of the orientation", () => {
     const full = o({ tilt: 25, spin: 37, scale: 1.4, mirror: true, place: { x: 4, y: -3 } });
     close(unprintPoint(printPoint([3, -2, 5], full), full), [3, -2, 5]);

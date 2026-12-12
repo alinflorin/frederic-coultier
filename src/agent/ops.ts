@@ -143,7 +143,7 @@ async function settle(api: AgentApi, timeoutMs = 20000) {
 function layoutInputs(p: FcProject) {
   const pr = p.settings.printing;
   const sup = pr.supports;
-  const params = sup.enabled ? printParams(pr) : { ...printParams(pr, false), lift: 0, raft: 0 };
+  const params = printParams(pr);
   const sprue = pr.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined;
   return { params, supports: sup.enabled ? p.supports.list : [], sprue };
 }
@@ -631,7 +631,7 @@ const OPS: Record<string, Handler> = {
     const o = p.settings.optimization;
     const withSupports = (a.supports ?? pr.supports.enabled) && pr.supports.enabled && p.supports.list.length > 0;
     await exportModel(p.files, a.path, a.format as ExportFormat, {
-      print: withSupports ? { params: printParams(pr), supports: p.supports.list } : undefined,
+      print: { params: printParams(pr), supports: withSupports ? p.supports.list : [] },
       cut: pr.cut,
       simplify: (a.simplify ?? o.simplify) ? { keepPercent: o.keepPercent, maxVolumeChange: o.maxVolumeChange } : undefined,
       hollow: (a.hollow ?? pr.hollow.enabled) ? { wall: pr.hollow.wall, drain: pr.hollow.drain, ...(({ tilt, spin, scale, mirror }) => ({ tilt, spin, scale, mirror }))(orientOf(pr)) } : undefined,
@@ -644,7 +644,7 @@ const OPS: Record<string, Handler> = {
     const p = open(api);
     const pr = p.settings.printing;
     const r = await sliceProject(p, a.path, { supports: a.supports ?? true, hollow: a.hollow ?? pr.hollow.enabled }, !!a.overwrite);
-    return { ...r, printer: pr.printerDef.name, resin: pr.resin.name, tilt: pr.supports.enabled ? pr.tilt : 0 };
+    return { ...r, printer: pr.printerDef.name, resin: pr.resin.name, tilt: pr.tilt };
   },
 
   "view.capture": async (api, a) => {
@@ -662,12 +662,9 @@ const OPS: Record<string, Handler> = {
     let switched = false;
     if (a.scene) {
       const wantPrint = a.scene === "print";
-      const supOn = p.settings.printing.supports.enabled;
       if (wantPrint && !api.layout()) {
-        notes.push("No print scene: turn on supports or the sprue to get one. Showing the model.");
-      } else if (!wantPrint && !supOn && api.layout()) {
-        notes.push("With supports off the sprue is part of the scene; showing it.");
-      } else if (supOn && wantPrint !== wasPrintView) {
+        notes.push("No print scene yet (the model has not rendered). Showing the model.");
+      } else if (wantPrint !== wasPrintView) {
         api.setPrintView(wantPrint);
         switched = true;
         await frame();
@@ -698,7 +695,7 @@ const OPS: Record<string, Handler> = {
       }
       for (const k of ["zoom", "azimuth", "elevation"] as const) if (opts[k] !== undefined) num(opts[k], k);
       const lay = api.layout();
-      const showingPrint = !!lay && (!p.settings.printing.supports.enabled || api.printView());
+      const showingPrint = !!lay && api.printView();
 
       // Diagnostics are never part of the picture unless asked for; findings and pins come with a
       // separate copy, so the picture itself stays as rendered.

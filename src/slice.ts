@@ -5,10 +5,8 @@ import type { FcProject } from "./types";
 export function sliceOptions(p: FcProject, pick: { supports: boolean; hollow: boolean }): SliceOptions {
   const pr = p.settings.printing;
   const on = pr.supports.enabled;
-  // supports off: the piece lies on the plate as modelled, no lift
-  const params = on ? printParams(pr) : { ...printParams(pr, false), lift: 0, raft: 0 };
   return {
-    print: { params, supports: on && pick.supports ? p.supports.list : [] },
+    print: { params: printParams(pr), supports: on && pick.supports ? p.supports.list : [] },
     sprue: pr.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined,
     hollow: pick.hollow ? { wall: pr.hollow.wall, drain: pr.hollow.drain } : undefined,
     printer: pr.printerDef,

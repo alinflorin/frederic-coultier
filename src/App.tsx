@@ -277,15 +277,14 @@ function App() {
   const layoutRef = useRef<PrintLayout | null>(null);
   layoutRef.current = layout;
   useEffect(() => {
-    if (!supOpts || !(supOpts.enabled || sprueOn) || !files || render.status !== "ok" || !render.mesh) {
+    if (!supOpts || !files || render.status !== "ok" || !render.mesh) {
       setLayout(null);
       layoutPending.current = false;
       return;
     }
     layoutPending.current = true;
     let live = true;
-    // without supports the piece stays as modelled; the layout then only adds the sprue
-    const params = supOpts.enabled ? printParams(project.settings.printing) : { ...printParams(project.settings.printing, false), lift: 0, raft: 0 };
+    const params = printParams(project.settings.printing);
     printLayout(files, params, supOpts.enabled ? (supList ?? []) : [], sprueOn ? { diameter: sprueD, length: sprueL, at: sprueAt } : undefined, layoutRef.current)
       .then((l) => {
         if (!live) return;
@@ -425,10 +424,7 @@ function App() {
       const pr = project.settings.printing;
       const o = project.settings.optimization;
       await exportModel(project.files, target, format, {
-        print:
-          pick.supports && pr.supports.enabled && project.supports.list.length > 0
-            ? { params: printParams(pr), supports: project.supports.list }
-            : undefined,
+        print: { params: printParams(pr), supports: pick.supports && pr.supports.enabled ? project.supports.list : [] },
         cut: pr.cut,
         simplify: pick.simplify ? { keepPercent: o.keepPercent, maxVolumeChange: o.maxVolumeChange } : undefined,
         hollow: pick.hollow ? { wall: pr.hollow.wall, drain: pr.hollow.drain, ...(({ tilt, spin, scale, mirror }) => ({ tilt, spin, scale, mirror }))(orientOf(pr)) } : undefined,
