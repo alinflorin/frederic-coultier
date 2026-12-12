@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 
 use super::Out;
 use super::catalog::COMMANDS;
+use super::images;
 use super::parse::{self, Flag, Invocation, Parsed, opt, options, short, switch};
 use crate::agent::bridge::Bridge;
 use crate::agent::text;
@@ -20,6 +21,8 @@ const RENDER_WAIT_MS: u64 = 20_000;
 
 pub struct Ctx<'a> {
     pub bridge: &'a dyn Bridge,
+    /// The pictures of the conversation (`img`).
+    pub pics: &'a crate::img::Pictures,
     pub kb: &'a super::kb::Source,
 }
 
@@ -28,12 +31,12 @@ impl Ctx<'_> {
         self.bridge.call(op, args, FAST).await
     }
 
-    async fn slow(&self, op: &'static str, args: Value) -> Result<Value, String> {
+    pub(super) async fn slow(&self, op: &'static str, args: Value) -> Result<Value, String> {
         self.bridge.call(op, args, SLOW).await
     }
 }
 
-fn say(text: impl Into<String>) -> Result<Out, String> {
+pub(super) fn say(text: impl Into<String>) -> Result<Out, String> {
     Ok(Out {
         text: text.into(),
         images: Vec::new(),
@@ -50,7 +53,7 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         return Err("empty command; try: help".into());
     };
     let (name, args) = match first.as_str() {
-        g @ ("src" | "supports" | "kb" | "library" | "zone") => match words.get(1) {
+        g @ ("src" | "supports" | "kb" | "library" | "zone" | "img") => match words.get(1) {
             Some(sub) if !sub.starts_with('-') => (format!("{g} {sub}"), &words[2..]),
             _ => return Err(format!("{g} needs a subcommand; try: help {g}")),
         },
@@ -110,6 +113,14 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "locate" => locate(c, args).await,
         "measure" => measure(c, args).await,
         "diff-shot" => shot_of(c, args, true).await,
+        "img ls" => images::img_ls(c, args).await,
+        "img view" => images::img_view(c, args).await,
+        "img scale" => images::img_scale(c, args).await,
+        "img measure" => images::img_measure(c, args).await,
+        "img mask" => images::img_mask(c, args).await,
+        "img contour" => images::img_contour(c, args).await,
+        "img colors" => images::img_colors(c, args).await,
+        "img compare" => images::img_compare(c, args).await,
         "supports ls" => supports_ls(c, args).await,
         "supports auto" => supports_auto(c, args).await,
         "supports add" => supports_add(c, args).await,
@@ -144,7 +155,7 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
 // ---- formatting helpers ----
 
 /// A number without noise: at most 2 decimals, no trailing zeros.
-fn n(v: f64) -> String {
+pub(super) fn n(v: f64) -> String {
     let s = format!("{v:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
@@ -1376,21 +1387,8 @@ async fn shot(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     shot_of(c, args, false).await
 }
 
-/// `shot`, or with `diff` the same picture next to an earlier version (`diff-shot [ID]`).
-async fn shot_of(c: &Ctx<'_>, args: &[String], diff: bool) -> Result<Out, String> {
-    let p = options(args, if diff { DIFF_FLAGS } else { SHOT_FLAGS })?;
-    let mut a = Map::new();
-    if diff {
-        if p.pos.len() > 1 {
-            return Err(format!("unexpected argument {:?}", p.pos[1]));
-        }
-        a.insert(
-            "diff".into(),
-            p.pos.first().map_or(json!(true), |id| json!(id)),
-        );
-    } else if !p.pos.is_empty() {
-        return Err(format!("unexpected argument {:?}", p.pos[0]));
-    }
+/// The camera, shading, scene, cut and size options of `shot`, as the arguments of `view.capture`.
+pub(super) fn capture_args(p: &Parsed, a: &mut Map<String, Value>) -> Result<(), String> {
     if let Some(v) = p.value("view") {
         a.insert(
             "view".into(),
@@ -1483,6 +1481,25 @@ async fn shot_of(c: &Ctx<'_>, args: &[String], diff: bool) -> Result<Out, String
         a.insert("width".into(), json!(w));
         a.insert("height".into(), json!(h));
     }
+    Ok(())
+}
+
+/// `shot`, or with `diff` the same picture next to an earlier version (`diff-shot [ID]`).
+async fn shot_of(c: &Ctx<'_>, args: &[String], diff: bool) -> Result<Out, String> {
+    let p = options(args, if diff { DIFF_FLAGS } else { SHOT_FLAGS })?;
+    let mut a = Map::new();
+    if diff {
+        if p.pos.len() > 1 {
+            return Err(format!("unexpected argument {:?}", p.pos[1]));
+        }
+        a.insert(
+            "diff".into(),
+            p.pos.first().map_or(json!(true), |id| json!(id)),
+        );
+    } else if !p.pos.is_empty() {
+        return Err(format!("unexpected argument {:?}", p.pos[0]));
+    }
+    capture_args(&p, &mut a)?;
     for flag in ["findings", "annotate", "overhang", "health", "turnaround"] {
         if p.has(flag) {
             a.insert(flag.into(), json!(true));
@@ -2476,6 +2493,7 @@ mod tests {
     /// A fake app: a source string with a revision, canned answers for the rest.
     struct App {
         mock: Arc<Mock>,
+        pics: Arc<crate::img::Pictures>,
         source: Arc<Mutex<(String, u64)>>,
     }
 
@@ -2585,12 +2603,19 @@ mod tests {
             "export.run" => Ok(json!({ "supportsBakedIn": true })),
             other => Err(format!("unexpected op {other}")),
         });
-        App { mock, source }
+        App {
+            mock,
+            source,
+            pics: Arc::default(),
+        }
     }
 
     impl App {
         async fn fc(&self, input: &str) -> Run {
-            Cli::new(self.mock.clone()).run(input).await
+            Cli::new(self.mock.clone())
+                .with_pictures(self.pics.clone())
+                .run(input)
+                .await
         }
 
         async fn ok(&self, input: &str) -> String {
@@ -2879,7 +2904,7 @@ mod tests {
         let a = app("");
         let r = a.fc("shot --view TOP --az 30 --el=-20 --zoom 2 --at 1,2,3 --ortho --shading xray --grid --no-axes --dims --scene print --cut z:0.5:flip --metal #d4af37 --bg white --size 800x600").await;
         assert!(r.error.is_none(), "{}", r.out.text);
-        assert_eq!(r.out.text, "800×600 px. Scene: as modelled.");
+        assert_eq!(r.out.text, "800×600 px. Scene: as modelled.\n(picture #1)");
         assert_eq!(
             r.out.images,
             [("AAAA".to_string(), "image/png".to_string())]

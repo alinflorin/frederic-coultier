@@ -310,7 +310,7 @@ mod tests {
             "{o}"
         );
         // the overview is a map, not the manual
-        assert!(o.len() < 4500, "{} bytes", o.len());
+        assert!(o.len() < 6000, "{} bytes", o.len());
     }
 
     #[test]

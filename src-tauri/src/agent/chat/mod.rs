@@ -621,6 +621,16 @@ pub async fn chat_send(
         }
         *slot = Some(cancel.clone());
     }
+    // the pictures the user sends are numbered for the agent (`img ls`); a new conversation starts the list again
+    let pictures = crate::img::shared();
+    if session.is_none() {
+        pictures.clear();
+    }
+    for f in files.iter().flatten().filter(|f| f.mime.starts_with("image/")) {
+        if let Ok(bytes) = f.bytes() {
+            pictures.add(false, &f.name, bytes);
+        }
+    }
     let emit = |ev: &Event| {
         let wire = match ev {
             Event::Delta(text) => Wire::Delta { text },

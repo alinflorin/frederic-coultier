@@ -7,6 +7,7 @@ mod bvh;
 mod checks;
 mod engine;
 mod hollow;
+mod img;
 mod insight;
 mod layers;
 mod library;

@@ -5,6 +5,7 @@
 
 mod catalog;
 mod commands;
+mod images;
 pub mod kb;
 pub mod parse;
 mod reference;
@@ -76,6 +77,8 @@ fn fail(message: String) -> Run {
 pub struct Cli {
     bridge: Arc<dyn Bridge>,
     kb: kb::Source,
+    /// The pictures of the conversation, shared with the chat panel that registers what the user sends.
+    pics: Arc<crate::img::Pictures>,
 }
 
 impl Cli {
@@ -83,7 +86,15 @@ impl Cli {
         Self {
             bridge,
             kb: kb::baked(),
+            pics: crate::img::shared(),
         }
+    }
+
+    /// Uses its own list of pictures instead of the app's (tests).
+    #[cfg(test)]
+    pub fn with_pictures(mut self, pics: Arc<crate::img::Pictures>) -> Self {
+        self.pics = pics;
+        self
     }
 
     /// Reads the knowledge base from somewhere else than the program (tests).
@@ -110,6 +121,21 @@ impl Cli {
         }
     }
 
+    /// Numbers the pictures a command returned; the note says which numbers they got.
+    fn register(&self, label: &str, images: &[(String, String)]) -> String {
+        use base64::Engine as _;
+        let made: Vec<String> = images
+            .iter()
+            .filter_map(|(data, _)| base64::engine::general_purpose::STANDARD.decode(data).ok())
+            .map(|bytes| format!("#{}", self.pics.add(true, label, bytes)))
+            .collect();
+        match made.len() {
+            0 => String::new(),
+            1 => format!("\n(picture {})", made[0]),
+            _ => format!("\n(pictures {})", made.join(", ")),
+        }
+    }
+
     /// Runs the commands in `input` in order and stops at the first one that fails.
     pub async fn run(&self, input: &str) -> Run {
         let commands = match parse::parse(input) {
@@ -122,6 +148,7 @@ impl Cli {
         let ctx = commands::Ctx {
             bridge: self.bridge.as_ref(),
             kb: &self.kb,
+            pics: &self.pics,
         };
         let several = commands.len() > 1;
         let (mut text, mut images) = (Vec::new(), Vec::new());
@@ -134,7 +161,9 @@ impl Cli {
                 .collect::<Vec<_>>()
                 .join(" ");
             match commands::run(&ctx, inv).await {
-                Ok(out) => {
+                Ok(mut out) => {
+                    // what was shown is a numbered picture of the conversation too (`img ls`)
+                    out.text.push_str(&self.register(&label, &out.images));
                     text.push(if several {
                         format!("$ {label}\n{}", out.text)
                     } else {

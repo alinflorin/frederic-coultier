@@ -56,6 +56,7 @@ It exposes just two tools, to keep the agent's context small:
   Agents are told, in the server instructions and in both tool descriptions, to read it before anything else, and `exec_fc`
   refuses to run until it has been read (once per app start: stateless clients can't be told apart per session).
 - `exec_fc` runs `fc` commands (`args` is the command line without the leading `fc`), e.g. `src cat 1:40`, `shot --view top`, `check --deep`.
+- Pictures are numbered per conversation: what the user attaches in the chat and every picture a command returns (`shot`, `img view`) get a number (`img ls`). The `img` commands (`img view N --grid --crop X,Y,W,H --enhance --edges`, `img mask`, `img contour`, `img colors`, `img scale`, `img measure --circle`, `img compare N --view front`) let the agent study a reference photo in original pixels and compare the model's silhouette with it (IoU, per-band widths, red/blue difference picture). All image processing is native Rust in `src-tauri/src/img` (the `image` crate only decodes and encodes). `shot --turnaround` already returns the six views as one labelled 3 × 2 sheet.
 
 **Your notes are [`src-tauri/docs/fc-cli.md`](src-tauri/docs/fc-cli.md)**: write whatever the agent should know or follow. They come
 first in `read_instructions`; `<!-- comments -->` are not sent. In debug builds the file is read from disk on every call, so changes

@@ -46,6 +46,8 @@ core-document = { git = "https://github.com/vvvlladimir/Encrust", tag = "v0.10.0
 core-edit = { git = "https://github.com/vvvlladimir/Encrust", tag = "v0.10.0" }
 core-volume = { git = "https://github.com/vvvlladimir/Encrust", tag = "v0.10.0" }
 rquickjs = "0.15"
+# decoding and encoding the pictures of the conversation (the `img` commands); the image processing itself is ours
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # the same version openrscad-geom links, so there is a single copy of the C++ library
 manifold-csg = "0.3"
 # OpenCASCADE 8.0.1, downloaded precompiled for every target the app ships on (no OCCT build)

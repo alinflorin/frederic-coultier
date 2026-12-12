@@ -19,6 +19,7 @@ The piece is resin-printed (project printer: `library ls`; default Phrozen Sonic
 - **Project:** with none open, ask what to design and `new-project`. **Always ask where to save and what to call it**, never invent a path (suggest a kebab-case name). `open-project` only a path the user gave. If a command refuses because of unsaved changes, tell the user; use `--discard`/`--overwrite` only when they asked for exactly that. `save-project` at milestones.
 - **Intake:** ask a few questions at a time and propose defaults: piece type and style, size (ring: finger size, convert to mm), band width and thickness, stone cut, size and setting, engraving, casting or direct print. Photos are optional. Before modelling, write a short spec sheet in millimetres (mark estimates; a photo is not a measurement) and let the user correct it. Model from the sheet.
 - Do not model the stones themselves, only seats, prongs and bezels.
+- **Pictures from the user:** study each one before modelling (`img ls`, `img view N --grid`, `--crop` tiles for every detail, `img scale` + `img measure` for numbers, `img contour` for outlines); after each big part `img compare N --view ...` until the overlap is 85-95%.
 
 # Design loop
 
