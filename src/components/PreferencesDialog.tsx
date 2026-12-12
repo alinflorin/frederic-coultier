@@ -84,7 +84,7 @@ export function PreferencesDialog({
       onClose={onClose}
       footer={
         <>
-          <Text c="dimmed" flex={1}>{t("prefs.hint")}</Text>
+          <Text c="dimmed">{t("prefs.hint")}</Text>
           <Button onClick={onClose}>{t("common.done")}</Button>
         </>
       }

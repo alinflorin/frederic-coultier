@@ -155,7 +155,7 @@ export function SettingsDialog({
       onClose={onClose}
       footer={
         <>
-          <Text c="dimmed" flex={1}>{t("settings.autosave")}</Text>
+          <Text c="dimmed">{t("settings.autosave")}</Text>
           <Button onClick={onClose}>{t("common.done")}</Button>
         </>
       }

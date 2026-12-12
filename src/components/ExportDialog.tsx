@@ -73,7 +73,7 @@ export function ExportDialog({
       onClose={onClose}
       footer={
         <>
-          <Text c="dimmed" flex={1}>
+          <Text c="dimmed">
             {triangles ? `${name}.${f.ext} · ${triangles.toLocaleString()} ${t("preview.tris")} · ${size}` : t("export.noModel")}
           </Text>
           <Button variant="default" onClick={onClose}>{t("common.cancel")}</Button>
