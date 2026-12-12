@@ -1028,4 +1028,53 @@ mod tests {
         assert_eq!(r.stats.kept, 1);
         assert!(r.supports.len() > 1 && r.supports[1].id == 10);
     }
+
+    #[test]
+    fn a_sprue_added_after_the_supports_is_held_up_too() {
+        // a ball hangs over the plate with its lower half
+        let (nu, nv, r) = (24usize, 32usize, 5.0);
+        let mut m = Mesh::new();
+        m.verts.push([0.0, 0.0, -r]);
+        for i in 1..nu {
+            let th = std::f64::consts::PI * i as f64 / nu as f64;
+            for j in 0..nv {
+                let ph = 2.0 * std::f64::consts::PI * j as f64 / nv as f64;
+                m.verts.push([
+                    r * th.sin() * ph.cos(),
+                    r * th.sin() * ph.sin(),
+                    -r * th.cos(),
+                ]);
+            }
+        }
+        m.verts.push([0.0, 0.0, r]);
+        let top = m.verts.len() as u32 - 1;
+        for j in 0..nv as u32 {
+            let k = (j + 1) % nv as u32;
+            m.tris.push([0, 1 + k, 1 + j]);
+            for i in 0..(nu as u32 - 2) {
+                let a = 1 + i * nv as u32;
+                let b = a + nv as u32;
+                m.tris.push([a + j, a + k, b + k]);
+                m.tris.push([a + j, b + k, b + j]);
+            }
+            let last = 1 + (nu as u32 - 2) * nv as u32;
+            m.tris.push([last + j, last + k, top]);
+        }
+        let mut p = params();
+        p.lift = 3.0;
+        let plate = [165.792, 71.28];
+        let plain = engine_supports(&m, &p, &[], None, 1, "phrozen-sonic-mini-8k-s", plate).unwrap();
+        // the stub sticks out of the underside, so it hangs over the plate
+        let spec = SprueSpec { diameter: 2.0, length: 5.0, at: Some([0.0, 0.0, -5.0]) };
+        let with = engine_supports(&m, &p, &[], Some(&spec), 1, "phrozen-sonic-mini-8k-s", plate).unwrap();
+        let (stub, _) = meshtools::plan_sprue(&m, &spec).unwrap();
+        let (lo, hi) = bbox(&stub).unwrap();
+        eprintln!("stub {lo:?} {hi:?} plain {} with {}", plain.supports.len(), with.supports.len());
+        let near = |s: &Support| (0..3).all(|k| [s.x, s.y, s.z][k] >= lo[k] - 1.0 && [s.x, s.y, s.z][k] <= hi[k] + 1.0);
+        eprintln!("near plain {} with {}", plain.supports.iter().filter(|s| near(s)).count(), with.supports.iter().filter(|s| near(s)).count());
+        let tip = |s: &Support| s.z < -8.5;
+        eprintln!("tip plain {} with {}", plain.supports.iter().filter(|s| tip(s)).count(), with.supports.iter().filter(|s| tip(s)).count());
+        assert!(with.supports.iter().any(tip), "nothing holds the stub tip");
+    }
 }
+

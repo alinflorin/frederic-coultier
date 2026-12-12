@@ -54,7 +54,7 @@ call, and it is the only way to change source files (`fc.edit`, `fc.write`). `ex
 The app chimes by itself when a long reply ends; run `chime` only to get the user's attention earlier, for instance \
 when you need an answer.";
 
-const EMBEDDED_EXEC: &str = "Run a single fc command, e.g. `status` or `src cat 1:40`, as described in your instructions (the `code` tool is preferred for anything with several steps). Give the command line without the leading `fc`; join several with && or newlines. Returns text, and a picture for `shot`.";
+const EMBEDDED_EXEC: &str = "Run a single fc command, e.g. `status` or `src cat 1:40`, as described in your instructions (the `code` tool is preferred for anything with several steps). Pass the command line as the single parameter `args` (e.g. {\"args\": \"status\"}), without the leading `fc`; join several with && or newlines. Returns text, and a picture for `shot`.";
 
 /// What `code` is, for both doors.
 const CODE_DESCRIPTION: &str = "PREFERRED way to use fc. Runs JavaScript (the body of an async function, top-level `await` works) that drives the fc commands, so loops, conditions and many steps take one call. In scope: `await fc(command, {stdin?, images?})` runs one command line (several may be joined with &&) and returns its text; it throws an Error with the message and usage when the command fails. `await fc.safe(command)` never throws and returns {ok, text}. `fc.q(value)` quotes a value as one word of a command. Source files are changed ONLY here, like Claude Code's Read/Edit/Write: `await fc.read(file?, {offset?, limit?})` (numbered lines), `await fc.edit(file, oldText, newText, {all?, wait?})` (exact text, must occur once unless all; the file must have been read and not changed since, also not by the user or a parameter change) and `await fc.write(file, content, {wait?})` (whole file; a new name needs an engine ending and creates it; an existing file with code must have been read first). The texts are plain JS strings: nothing to quote or escape. Each change returns the changed lines and the build report. `print(...)`/`console.log` and the `return` value are the only output: a command's text is shown only if you print or return it. Pictures from shot, render, diff-shot and img commands are attached to the result in order (`images: false` drops them). Commands run one at a time, in order. No network, files or timers in the script; 60 s of computing without a command stops it. `print(await fc('help'))` lists the commands.";
@@ -215,7 +215,7 @@ impl AppTools {
     }
 
     #[tool(
-        description = "Run a single fc command, e.g. `status` or `src cat 1:40`; the `code` tool is preferred for anything with several steps and is the only way to change source files. Only after you have read read_instructions. Give the command line without the leading `fc`; join several with && or newlines. Returns text, and a picture for `shot`."
+        description = "Run a single fc command, e.g. `status` or `src cat 1:40`; the `code` tool is preferred for anything with several steps and is the only way to change source files. Only after you have read read_instructions. Pass the command line as the single parameter `args` (e.g. {\"args\": \"status\"}), without the leading `fc`; join several with && or newlines. Returns text, and a picture for `shot`."
     )]
     async fn exec_fc(&self, Parameters(a): Parameters<ExecArgs>) -> ToolResult {
         self.gate.called();

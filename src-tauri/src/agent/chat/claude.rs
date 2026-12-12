@@ -37,7 +37,7 @@ fn message(turn: &Turn) -> Result<String, String> {
 }
 
 /// Added to the manual when Claude Code's own Code Mode is on: its tool list is then a single REPL.
-const CODE_MODE_NOTE: &str = "\n\n---\n\n# Your tools in this session\n\nYou run in Claude Code's Code Mode: your tools are called from the `REPL` tool as JavaScript functions, and the `fc` server's tools show up there too (`mcp__fc__code`, `mcp__fc__exec_fc`). Call fc from the REPL. Prefer `mcp__fc__code`, whose script receives the `fc(...)` function described in the reference above, and use `mcp__fc__exec_fc` for a single command. Source files can only be changed with `fc.edit` and `fc.write` inside `mcp__fc__code`.\n";
+const CODE_MODE_NOTE: &str = "\n\n---\n\n# Your tools in this session\n\nYou run in Claude Code's Code Mode: your tools are called from the `REPL` tool as JavaScript functions, and the `fc` server's tools show up there too (`mcp__fc__code`, `mcp__fc__exec_fc`). Call fc from the REPL. `WebSearch`, `WebFetch` and `Read` are REPL tools too (`tools.WebSearch(...)`, `tools.WebFetch(...)`): use them, and `kb`, before you design anything (see the reference). Pictures the user uploads must always go through the `img` commands (`img ls`, `img view`, crops, enhance), never judged at a glance. Prefer `mcp__fc__code`, whose script receives the `fc(...)` function described in the reference above, and use `mcp__fc__exec_fc` for a single command (its one parameter is called `args`, not `command`: `{args: \"status\"}`). Source files can only be changed with `fc.edit` and `fc.write` inside `mcp__fc__code`.\n";
 
 impl Engine for Claude {
     fn id(&self) -> &'static str {

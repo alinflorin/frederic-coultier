@@ -8,6 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
+  autoSupports,
   RenderError,
   type AssetInfo,
   type PrintLayout,
@@ -231,6 +232,9 @@ function App() {
     setRender(IDLE);
     setLayout(null);
     setProjectId((n) => n + 1);
+    // a project opens in the print view only if it has supports or a sprue (where they are), else in the normal one
+    const pr = p.settings.printing;
+    setPrintView((pr.supports.enabled && p.supports.list.length > 0) || pr.sprue);
   };
 
   // --- rendering: re-render shortly after the source stops changing ---
@@ -273,6 +277,52 @@ function App() {
   const sprueD = project?.settings.printing.sprueDiameter ?? 2;
   const sprueL = project?.settings.printing.sprueLength ?? 5;
   const sprueAt = project?.settings.printing.sprueAt ?? null;
+  // turning supports or the sprue on shows the print view (they only exist there); opening a project does not
+  const supEnabled = supOpts?.enabled ?? false;
+  const prevAid = useRef<{ path: string | null; sup: boolean; sprue: boolean } | null>(null);
+  useEffect(() => {
+    const prev = prevAid.current;
+    prevAid.current = { path, sup: supEnabled, sprue: sprueOn };
+    if (prev && prev.path === path && ((supEnabled && !prev.sup) || (sprueOn && !prev.sprue))) setPrintView(true);
+  }, [path, supEnabled, sprueOn]);
+
+  // The automatic supports follow the print setup (turn, tilt, size, mirror, cut, tip, sprue, zones, printer): when one of
+  // those changes they are placed again by the slicer engine, the manual ones stay. The sprue is held up by its own contacts.
+  const autoKey = project
+    ? JSON.stringify([
+        { ...printParams(project.settings.printing), place: null, bed: null },
+        project.settings.printing.supports.enabled,
+        project.settings.printing.printerDef.id,
+        sprueOn ? [sprueD, sprueL, sprueAt] : null,
+        project.settings.printing.zones,
+      ])
+    : "";
+  const autoSeen = useRef<{ path: string | null; key: string } | null>(null);
+  const autoRun = useRef(0);
+  useEffect(() => {
+    const prev = autoSeen.current;
+    autoSeen.current = { path, key: autoKey };
+    const p = projectRef.current;
+    if (!p || !prev || prev.path !== path || prev.key === autoKey) return;
+    const pr = p.settings.printing;
+    if (!pr.supports.enabled || !pr.printerDef.toml) return;
+    const mine = ++autoRun.current;
+    const timer = setTimeout(async () => {
+      const cur = projectRef.current;
+      if (!cur || mine !== autoRun.current) return;
+      const c = cur.settings.printing;
+      const manual = cur.supports.list.filter((s) => s.source === "manual");
+      const sprue = c.sprue ? { diameter: c.sprueDiameter, length: c.sprueLength, at: c.sprueAt } : undefined;
+      try {
+        const r = await autoSupports(cur.files, printParams(c), manual, cur.supports.nextId, c.printerDef, sprue, c.zones);
+        if (mine !== autoRun.current) return; // a newer change is on its way
+        edit((q) => ({ ...q, supports: { list: [...q.supports.list.filter((s) => s.source === "manual"), ...r.supports.filter((s) => s.source !== "manual")], nextId: r.nextId } }));
+      } catch (e) {
+        if (mine === autoRun.current) notify(String(e));
+      }
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [path, autoKey, edit, notify]);
   const layoutPending = useRef(false);
   const layoutRef = useRef<PrintLayout | null>(null);
   layoutRef.current = layout;
