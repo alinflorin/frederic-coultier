@@ -3,6 +3,7 @@ import {
   autoSupports,
   exportModel,
   extraChecks,
+  layerReport,
   locateSource,
   meshHealth,
   meshReport,
@@ -17,7 +18,7 @@ import type { RenderState } from "../components/PreviewPane";
 import { MESH_HEADER, type MeshBuf } from "../components/viewer/geometry";
 import type { CaptureOptions, Pin, Viewer } from "../components/viewer/Viewer";
 import { DENSITY } from "../materials";
-import type { ExportFormat, FcProject, Support } from "../types";
+import type { ExportFormat, FcProject, Support, Zone } from "../types";
 import { DEFAULT_SETTINGS } from "../defaults";
 import { restoreSnapshot, withSnapshot } from "../history";
 import { engineOf, filesKey, lineCount, mainFile, nameProblem, sameFiles, withText } from "../files";
@@ -150,6 +151,10 @@ async function freshLayout(p: FcProject): Promise<PrintLayout> {
   return printLayout(p.files, params, supports, sprue);
 }
 
+function setZones(api: AgentApi, fn: (zs: Zone[]) => Zone[]) {
+  api.edit((q) => ({ ...q, settings: { ...q.settings, printing: { ...q.settings.printing, zones: fn(q.settings.printing.zones) } } }));
+}
+
 function supportSummary(p: FcProject) {
   const list = p.supports.list;
   const auto = list.filter((s) => s.source === "auto").length;
@@ -199,6 +204,7 @@ const OPS: Record<string, Handler> = {
       preview: sameFiles(r.files, p.files) ? r.status : r.status === "idle" ? "idle" : "rendering",
       material: p.settings.material,
       supports: { enabled: pr.supports.enabled, ...supportSummary(p), tilt: pr.tilt },
+      zones: { block: pr.zones.filter((z) => z.kind === "block").length, force: pr.zones.filter((z) => z.kind === "force").length },
       printer: { id: pr.printerDef.id, name: pr.printerDef.name, bed: pr.printerDef.bed },
       resin: pr.resin.name || null,
       orientation: { spin: pr.spin, scale: pr.scale, mirror: pr.mirror, place: pr.place, cut: pr.cut },
@@ -467,10 +473,80 @@ const OPS: Record<string, Handler> = {
     }
     const manual = p.supports.list.filter((s) => s.source === "manual");
     const sprue = pr.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined;
-    const r = await autoSupports(p.files, printParams(pr), manual, p.supports.nextId, pr.printerDef, sprue);
+    const r = await autoSupports(p.files, printParams(pr), manual, p.supports.nextId, pr.printerDef, sprue, pr.zones);
     api.edit((q) => ({ ...q, supports: { list: r.supports, nextId: r.nextId } }));
     await settle(api);
-    return { ...r.stats, kept: manual.length, total: r.supports.length };
+    return { ...r.stats, kept: manual.length, total: r.supports.length, zones: { count: pr.zones.length, ...r.stats.zones } };
+  },
+
+  "zones.get": (api) => ({ list: open(api).settings.printing.zones }),
+
+  "zones.add": async (api, a) => {
+    const p = open(api);
+    const kind = a.kind;
+    if (kind !== "block" && kind !== "force") throw new Error("kind is block or force");
+    if (!Array.isArray(a.points) || a.points.length === 0) throw new Error("points must be a non-empty list");
+    const r = a.radius === undefined ? 1.5 : num(a.radius, "radius");
+    if (!(r > 0)) throw new Error("radius must be above 0");
+    let id = p.settings.printing.zones.reduce((m, z) => Math.max(m, z.id), 0) + 1;
+    const added: Zone[] = a.points.map((pt: Args) => ({ id: id++, x: num(pt.x, "x"), y: num(pt.y, "y"), z: num(pt.z, "z"), r, kind }));
+    setZones(api, (zs) => [...zs, ...added]);
+    await settle(api);
+    return { added: added.map((z) => z.id), total: p.settings.printing.zones.length + added.length };
+  },
+
+  "zones.remove": async (api, a) => {
+    const p = open(api);
+    const have = p.settings.printing.zones;
+    const ids: number[] = Array.isArray(a.ids) ? a.ids : [];
+    if (!a.all && ids.length === 0) throw new Error("give zone ids or all");
+    const missing = ids.filter((i) => !have.some((z) => z.id === i));
+    if (missing.length) throw new Error(`no zone with id ${missing.join(", ")}`);
+    const gone = (z: Zone) => !!a.all || ids.includes(z.id);
+    const n = have.filter(gone).length;
+    if (n) {
+      setZones(api, (zs) => zs.filter((z) => !gone(z)));
+      await settle(api);
+    }
+    return { removed: n, remaining: have.length - n };
+  },
+
+  "print.layers": async (api, a) => {
+    const p = open(api);
+    const pr = p.settings.printing;
+    const height = pr.resin.layerHeight;
+    if (!(height > 0)) throw new Error("the resin has no layer height: pick one (`set printing.resin.preset=NAME`, see `library ls`)");
+    const { params, supports } = layoutInputs(p);
+    const layer = a.layer === undefined ? undefined : num(a.layer, "layer");
+    if (layer !== undefined && (!Number.isInteger(layer) || layer < 0)) throw new Error("layer is a whole number from 0");
+    const r = await layerReport(p.files, params, supports, height, layer);
+    let top = r.first;
+    for (let i = r.first; i < r.layers; i++) if (r.areas[i]! > r.areas[top]!) top = i;
+    const out: Args = {
+      layers: r.layers,
+      first: r.first,
+      height: r.height,
+      supportsOn: pr.supports.enabled,
+      tips: supports.length,
+      largest: r.layers ? { layer: top, area: r.areas[top] } : null,
+      islands: r.islands,
+    };
+    if (layer !== undefined) {
+      const pts = (r.outline ?? []).flat();
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (const q of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[k]!); hi[k] = Math.max(hi[k]!, q[k]!); }
+      out.layer = {
+        index: layer,
+        z: (layer + 0.5) * r.height,
+        area: r.areas[layer] ?? 0,
+        loops: (r.outline ?? []).length,
+        points: pts.length,
+        bounds: pts.length ? { min: lo, max: hi } : null,
+        islands: r.islands.filter((i) => i.layer === layer),
+      };
+    }
+    return out;
   },
 
   "supports.add": async (api, a) => {

@@ -4,8 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ActionIcon, Button, Group, List, NativeSelect, Slider, Table, Tabs, Text, Textarea } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
-import type { FcProject, Finish, Metal, ProjectSettings, Support, SupportsData } from "../types";
-import { arrangePrint, autoSupports, extraChecks, type PrintLayout, meshReport, printParams, suggestTilt, type MeshReport, type TiltRow } from "../api";
+import type { FcProject, Finish, Metal, ProjectSettings, Support, SupportsData, Zone } from "../types";
+import { arrangePrint, autoSupports, extraChecks, layerReport, type LayerReport, type PrintLayout, meshReport, printParams, suggestTilt, type MeshReport, type TiltRow } from "../api";
 import { DENSITY } from "../materials";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
@@ -68,7 +68,9 @@ export function SettingsDialog({
   const list = project.supports.list;
   const nAuto = list.filter((x) => x.source === "auto").length;
   const nManual = list.length - nAuto;
-  const [working, setWorking] = useState<"tilt" | "auto" | "arrange" | null>(null);
+  const [working, setWorking] = useState<"tilt" | "auto" | "arrange" | "layers" | null>(null);
+  const [layers, setLayers] = useState<LayerReport | null>(null);
+  const [layer, setLayer] = useState(0);
   const [rows, setRows] = useState<TiltRow[] | null>(null);
   const [report, setReport] = useState<MeshReport | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -92,7 +94,7 @@ export function SettingsDialog({
   };
   const [note, setNote] = useState<string | null>(null);
 
-  const guard = async (kind: "tilt" | "auto" | "arrange", fn: () => Promise<void>) => {
+  const guard = async (kind: "tilt" | "auto" | "arrange" | "layers", fn: () => Promise<void>) => {
     setWorking(kind);
     setNote(null);
     try {
@@ -120,10 +122,23 @@ export function SettingsDialog({
       const manual = list.filter((x) => x.source === "manual");
       const pr = s.printing;
       const sprue = pr.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined;
-      const r = await autoSupports(project.files, printParams(pr), manual, project.supports.nextId, pr.printerDef, sprue);
+      const r = await autoSupports(project.files, printParams(pr), manual, project.supports.nextId, pr.printerDef, sprue, pr.zones);
       onSupports({ list: r.supports, nextId: r.nextId });
-      setNote(t("settings.autoDone", { added: r.stats.added }));
+      setNote(t("settings.autoDone", { added: r.stats.added }) + (pr.zones.length ? " " + t("settings.autoZones", r.stats.zones) : ""));
     });
+  // the layer preview: the piece as the print scene stands it (supports on) or as modelled, with the support tips holding islands up
+  const runLayers = () =>
+    guard("layers", async () => {
+      const pr = s.printing;
+      const params = pr.supports.enabled ? printParams(pr) : { ...printParams(pr, false), lift: 0, raft: 0 };
+      const r = await layerReport(project.files, params, pr.supports.enabled ? list : [], pr.resin.layerHeight);
+      setLayers(r);
+      setLayer((k) => (k >= r.first && k < r.layers ? k : r.first));
+    });
+  const zones = s.printing.zones;
+  const setZones = (next: Zone[]) => set("printing.zones", next);
+  const addZone = (kind: Zone["kind"]) => setZones([...zones, { id: zones.reduce((m, z) => Math.max(m, z.id), 0) + 1, x: 0, y: 0, z: 0, r: 1.5, kind }]);
+  const setZone = (id: number, p: Partial<Zone>) => setZones(zones.map((z) => (z.id === id ? { ...z, ...p } : z)));
 
   const setSupport = (id: number, p: Partial<Support>) =>
     onSupports({ ...project.supports, list: list.map((x) => (x.id === id ? { ...x, ...p, source: "manual" } : x)) });
@@ -252,6 +267,39 @@ export function SettingsDialog({
                 </Table.Tbody>
               </Table>
             )}
+            <Group gap={6} mt={8}>
+              <Text component="h4" fw={600} flex={1}>{t("settings.zonesTitle")}</Text>
+              <Button variant="default" size="xs" onClick={() => addZone("block")}>{t("settings.addZoneBlock")}</Button>
+              <Button variant="default" size="xs" onClick={() => addZone("force")}>{t("settings.addZoneForce")}</Button>
+            </Group>
+            <Text c="dimmed" fz={12} mt={4}>{t("settings.zonesHint")}</Text>
+            {zones.length > 0 && (
+              <Table mt={6} fz={12} withRowBorders={false}>
+                <Table.Thead>
+                  <Table.Tr><Table.Th>#</Table.Th><Table.Th /><Table.Th>X</Table.Th><Table.Th>Y</Table.Th><Table.Th>Z</Table.Th><Table.Th>R</Table.Th><Table.Th /></Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {zones.map((z) => (
+                    <Table.Tr key={z.id}>
+                      <Table.Td c="dimmed">{z.id}</Table.Td>
+                      <Table.Td>
+                        <NativeSelect size="xs" w={110} data={[{ value: "block", label: t("settings.zoneBlock") }, { value: "force", label: t("settings.zoneForce") }]} value={z.kind} onChange={(e) => setZone(z.id, { kind: e.currentTarget.value as Zone["kind"] })} />
+                      </Table.Td>
+                      {(["x", "y", "z", "r"] as const).map((k) => (
+                        <Table.Td key={k}>
+                          <Num w={72} value={Number(z[k].toFixed(2))} onChange={(v) => typeof v === "number" && (k !== "r" || v > 0) && setZone(z.id, { [k]: v })} />
+                        </Table.Td>
+                      ))}
+                      <Table.Td>
+                        <ActionIcon variant="subtle" color="gray" onClick={() => setZones(zones.filter((x) => x.id !== z.id))} title={t("settings.removeZone")} aria-label={t("settings.removeZone")}>
+                          <Icon name="close" size={14} />
+                        </ActionIcon>
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            )}
             {rows && (
               <Table mt={8} fz={12.5}>
                 <Table.Thead>
@@ -277,6 +325,45 @@ export function SettingsDialog({
               </Table>
             )}
           </Enabled>
+
+          <Section>{t("settings.layersTitle")}</Section>
+          <Text c="dimmed" fz={12} mb={6}>{t("settings.layersHint")}</Text>
+          <Group gap={6} wrap="wrap">
+            <Button variant="default" size="xs" disabled={working !== null || !(s.printing.resin.layerHeight > 0)} onClick={runLayers}>{working === "layers" ? "…" : t("settings.layersRun")}</Button>
+            {layers && layers.layers > 0 && (
+              <Text c="dimmed" flex={1}>{t("settings.layersSummary", { count: layers.layers, height: layers.height, first: layers.first, islands: layers.islands.length })}</Text>
+            )}
+          </Group>
+          {layers && layers.layers > 0 && (
+            <>
+              <Group gap={10} mt={8} wrap="nowrap">
+                <Slider flex={1} size="sm" label={null} min={layers.first} max={layers.layers - 1} value={layer} onChange={setLayer} />
+                <Text fz={12.5} w={190} ta="right">
+                  {t("settings.layerInfo", { layer, z: ((layer + 0.5) * layers.height).toFixed(2), area: (layers.areas[layer] ?? 0).toFixed(2) })}
+                </Text>
+              </Group>
+              {layers.islands.length === 0 ? (
+                <Text c="var(--ok)" mt={6}>{t("settings.islandsNone")}</Text>
+              ) : (
+                <Table mt={6} fz={12} withRowBorders={false}>
+                  <Table.Thead>
+                    <Table.Tr><Table.Th>{t("settings.islandLayer")}</Table.Th><Table.Th>Z</Table.Th><Table.Th>{t("settings.islandArea")}</Table.Th><Table.Th>{t("settings.islandAt")}</Table.Th><Table.Th /></Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {layers.islands.map((i, n) => (
+                      <Table.Tr key={n}>
+                        <Table.Td>{i.layer}</Table.Td>
+                        <Table.Td>{i.z.toFixed(2)} mm</Table.Td>
+                        <Table.Td>{i.area.toFixed(2)} mm²</Table.Td>
+                        <Table.Td c="dimmed">{i.at.map((x) => x.toFixed(1)).join(", ")}</Table.Td>
+                        <Table.Td><Button variant="default" size="compact-xs" onClick={() => setLayer(i.layer)}>{t("settings.islandGo")}</Button></Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              )}
+            </>
+          )}
 
           <Section>{t("settings.hollowTitle")}</Section>
           <CheckField control={control} name="printing.hollow.enabled" label={t("settings.hollowEnable")} />

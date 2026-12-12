@@ -50,7 +50,7 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         return Err("empty command; try: help".into());
     };
     let (name, args) = match first.as_str() {
-        g @ ("src" | "supports" | "kb" | "library") => match words.get(1) {
+        g @ ("src" | "supports" | "kb" | "library" | "zone") => match words.get(1) {
             Some(sub) if !sub.starts_with('-') => (format!("{g} {sub}"), &words[2..]),
             _ => return Err(format!("{g} needs a subcommand; try: help {g}")),
         },
@@ -118,6 +118,10 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "library ls" => library_ls(c, args).await,
         "library add" => library_add(c, args).await,
         "library rm" => library_rm(c, args).await,
+        "zone ls" => zone_ls(c, args).await,
+        "zone add" => zone_add(c, args).await,
+        "zone rm" => zone_rm(c, args).await,
+        "layers" => layers(c, args).await,
         "place" => place(c, args).await,
         "arrange" => arrange(c, args).await,
         "cut" => cut(c, args).await,
@@ -296,6 +300,15 @@ async fn status(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
             sup["auto"],
             sup["manual"]
         ),
+        {
+            let z = &v["zones"];
+            let (b, f) = (z["block"].as_u64().unwrap_or(0), z["force"].as_u64().unwrap_or(0));
+            if b + f == 0 {
+                "zones: none".to_string()
+            } else {
+                format!("zones: {b} no-support, {f} forced-support")
+            }
+        },
         if sp["enabled"] == true {
             format!(
                 "sprue: on, ⌀{} × {} mm, {}",
@@ -1092,6 +1105,9 @@ pub(super) const GREP_FLAGS: &[Flag] = &[
 pub(super) const CHECK_FLAGS: &[Flag] = &[switch("deep"), switch("simplify")];
 pub(super) const SUPPORTS_ADD_FLAGS: &[Flag] = &[opt("tip")];
 pub(super) const SUPPORTS_RM_FLAGS: &[Flag] = &[switch("auto"), switch("manual"), switch("all")];
+pub(super) const ZONE_ADD_FLAGS: &[Flag] = &[switch("block"), switch("force"), opt("radius")];
+pub(super) const ZONE_RM_FLAGS: &[Flag] = &[switch("all")];
+pub(super) const LAYERS_FLAGS: &[Flag] = &[opt("layer")];
 pub(super) const PLACE_FLAGS: &[Flag] = &[opt("x"), opt("y"), switch("reset")];
 pub(super) const CUT_FLAGS: &[Flag] = &[opt("axis"), opt("at"), opt("keep"), switch("off")];
 pub(super) const SPRUE_FLAGS: &[Flag] = &[
@@ -1880,10 +1896,147 @@ async fn supports_ls(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
 async fn supports_auto(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     expect_no_args(args)?;
     let v = c.slow("supports.auto", json!({})).await?;
+    let zones = if v["zones"]["count"].as_u64().unwrap_or(0) > 0 {
+        format!(
+            "; zones: {} removed from no-support zones, {} added in forced ones",
+            v["zones"]["removed"], v["zones"]["added"]
+        )
+    } else {
+        String::new()
+    };
     say(format!(
-        "ok: {} placed by the slicer engine, {} manual kept; {} supports in total",
+        "ok: {} placed by the slicer engine, {} manual kept{zones}; {} supports in total",
         v["added"], v["kept"], v["total"]
     ))
+}
+
+// ---- support zones and the layer preview ----
+
+fn zone_line(z: &Value) -> String {
+    format!(
+        "{:>3}  {:<5} {},{},{}  r {}",
+        z["id"].as_u64().unwrap_or(0),
+        z["kind"].as_str().unwrap_or("?"),
+        n(z["x"].as_f64().unwrap_or(0.0)),
+        n(z["y"].as_f64().unwrap_or(0.0)),
+        n(z["z"].as_f64().unwrap_or(0.0)),
+        n(z["r"].as_f64().unwrap_or(0.0))
+    )
+}
+
+async fn zone_ls(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    expect_no_args(args)?;
+    let v = c.op("zones.get", json!({})).await?;
+    let list = v["list"].as_array().cloned().unwrap_or_default();
+    if list.is_empty() {
+        return say("no zones (`zone add --block X,Y,Z` keeps automatic supports off a spot, `--force` asks for some)");
+    }
+    let mut l = vec![format!("{} zones (model coordinates, mm)", list.len())];
+    l.extend(list.iter().map(zone_line));
+    say(l.join("\n"))
+}
+
+async fn zone_add(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, ZONE_ADD_FLAGS)?;
+    if p.has("block") == p.has("force") {
+        return Err("say --block (no automatic supports here) or --force (supports here)".into());
+    }
+    if p.pos.is_empty() {
+        return Err("give one or more centres X,Y,Z on the surface (model coordinates)".into());
+    }
+    let radius = p.number("radius")?.unwrap_or(1.5);
+    if radius <= 0.0 {
+        return Err("--radius must be above 0".into());
+    }
+    let points: Vec<Value> = p
+        .pos
+        .iter()
+        .map(|s| parse::point(s).map(|[x, y, z]| json!({ "x": x, "y": y, "z": z })))
+        .collect::<Result<_, _>>()?;
+    let kind = if p.has("force") { "force" } else { "block" };
+    let v = c.op("zones.add", json!({ "kind": kind, "points": points, "radius": radius })).await?;
+    let ids: Vec<String> = v["added"].as_array().into_iter().flatten().map(|i| i.to_string()).collect();
+    say(format!(
+        "ok: added {kind} zone {}; run `supports auto` to apply {}",
+        ids.join(", "),
+        if ids.len() > 1 { "them" } else { "it" }
+    ))
+}
+
+async fn zone_rm(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, ZONE_RM_FLAGS)?;
+    let ids: Vec<u32> = p
+        .pos
+        .iter()
+        .map(|s| s.parse().map_err(|_| format!("{s:?} is not a zone id")))
+        .collect::<Result<_, _>>()?;
+    if ids.is_empty() && !p.has("all") {
+        return Err("give zone ids, or --all".into());
+    }
+    let a = if p.has("all") { json!({ "all": true }) } else { json!({ "ids": ids }) };
+    let v = c.op("zones.remove", a).await?;
+    say(format!("ok: removed {}, {} left", v["removed"], v["remaining"]))
+}
+
+async fn layers(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, LAYERS_FLAGS)?;
+    if !p.pos.is_empty() {
+        return Err(format!("unexpected argument {:?}", p.pos[0]));
+    }
+    let mut a = Map::new();
+    if let Some(s) = p.value("layer") {
+        let k: u32 = s.parse().map_err(|_| format!("--layer is a whole number from 0, not {s:?}"))?;
+        a.insert("layer".into(), json!(k));
+    }
+    let v = c.slow("print.layers", Value::Object(a)).await?;
+    let islands = v["islands"].as_array().cloned().unwrap_or_default();
+    let h = v["height"].as_f64().unwrap_or(0.0);
+    let mut l = vec![format!(
+        "{} layers of {} mm (empty up to layer {}: the lift), tallest section {} mm² at layer {}",
+        v["layers"],
+        n(h),
+        v["first"],
+        n(v["largest"]["area"].as_f64().unwrap_or(0.0)),
+        v["largest"]["layer"]
+    )];
+    l.push(format!(
+        "supports {}, {} tips hold islands up",
+        if v["supportsOn"] == true { "on" } else { "off (the piece stands as modelled)" },
+        v["tips"]
+    ));
+    if islands.is_empty() {
+        l.push("islands: none".into());
+    } else {
+        l.push(format!("{} islands (layer, printed height, area, where in model coordinates):", islands.len()));
+        for i in islands.iter().take(40) {
+            l.push(format!(
+                "  layer {}  z {} mm  {} mm²  at {}",
+                i["layer"],
+                n(i["z"].as_f64().unwrap_or(0.0)),
+                n(i["area"].as_f64().unwrap_or(0.0)),
+                nums(&i["at"])
+            ));
+        }
+        if islands.len() > 40 {
+            l.push(format!("  … {} more", islands.len() - 40));
+        }
+        l.push("add a support under each (`supports add X,Y,Z`) or reorient, then run `layers` again".into());
+    }
+    if v["layer"].is_object() {
+        let y = &v["layer"];
+        l.push(format!(
+            "layer {}: z {} mm, section {} mm², {} outlines of {} points",
+            y["index"],
+            n(y["z"].as_f64().unwrap_or(0.0)),
+            n(y["area"].as_f64().unwrap_or(0.0)),
+            y["loops"],
+            y["points"]
+        ));
+        if !y["bounds"].is_null() {
+            l.push(format!("  outline bounds (model coordinates) {} to {}", nums(&y["bounds"]["min"]), nums(&y["bounds"]["max"])));
+        }
+    }
+    say(l.join("\n"))
 }
 
 async fn supports_add(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
@@ -2354,7 +2507,16 @@ mod tests {
             })),
             "supports.add" => Ok(json!({ "added": [5, 6], "enabled": true })),
             "supports.remove" => Ok(json!({ "removed": [5], "remaining": 3 })),
-            "supports.auto" => Ok(json!({ "added": 3, "kept": 1, "total": 4 })),
+            "supports.auto" => Ok(json!({ "added": 3, "kept": 1, "total": 4, "zones": { "count": 2, "removed": 1, "added": 2 } })),
+            "zones.get" => Ok(json!({ "list": [{ "id": 1, "x": 1.0, "y": 2.0, "z": 3.0, "r": 1.5, "kind": "block" }] })),
+            "zones.add" => Ok(json!({ "added": [2, 3], "total": 3 })),
+            "zones.remove" => Ok(json!({ "removed": 1, "remaining": 0 })),
+            "print.layers" => Ok(json!({
+                "layers": 400, "first": 40, "height": 0.05, "supportsOn": true, "tips": 4,
+                "largest": { "layer": 200, "area": 31.5 },
+                "islands": [{ "layer": 120, "z": 6.025, "at": [1.0, 2.0, 3.0], "area": 0.8 }],
+                "layer": { "index": 200, "z": 10.025, "area": 31.5, "loops": 2, "points": 120, "bounds": { "min": [0.0, 0.0, 1.0], "max": [5.0, 6.0, 1.0] } }
+            })),
             "slice.run" => Ok(
                 json!({ "path": args["path"], "printer": "Sonic", "resin": "One", "contacts": 12, "tilt": 30, "bytes": 2_500_000, "ms": 900, "notes": ["sprue added"] }),
             ),
@@ -2518,6 +2680,7 @@ mod tests {
             "project: ring (unsaved changes)  /tmp/ring.fc",
             "source: 3 lines, preview ok",
             "supports: on, 4 (3 auto, 1 manual)",
+            "zones: none",
             "sprue: off",
             "notes: EU 54",
         ] {
@@ -2842,6 +3005,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn zones_and_the_layer_preview() {
+        let a = app("");
+        assert!(a.ok("zone ls").await.contains("  1  block 1,2,3  r 1.5"));
+        assert!(a.ok("zone add --force 1,2,3 4,5,6 --radius 2").await.contains("added force zone 2, 3; run `supports auto` to apply them"));
+        assert_eq!(
+            a.last("zones.add"),
+            json!({ "kind": "force", "radius": 2.0, "points": [{ "x": 1.0, "y": 2.0, "z": 3.0 }, { "x": 4.0, "y": 5.0, "z": 6.0 }] })
+        );
+        a.ok("zone add --block 0,0,0").await;
+        assert_eq!(a.last("zones.add")["radius"], json!(1.5));
+        assert!(a.ok("zone rm 1").await.contains("removed 1, 0 left"));
+        assert_eq!(a.last("zones.remove"), json!({ "ids": [1] }));
+        a.ok("zone rm --all").await;
+        assert_eq!(a.last("zones.remove"), json!({ "all": true }));
+        for bad in ["zone add 1,2,3", "zone add --block --force 1,2,3", "zone add --block", "zone add --block 1,2,3 --radius 0", "zone rm", "zone rm x", "zone"] {
+            assert!(!a.err(bad).await.is_empty(), "{bad}");
+        }
+        let out = a.ok("layers --layer 200").await;
+        for want in ["400 layers of 0.05 mm", "tallest section 31.5 mm² at layer 200", "1 islands", "layer 120  z 6.03 mm  0.8 mm²  at 1, 2, 3", "layer 200: z 10.03 mm, section 31.5 mm², 2 outlines of 120 points"] {
+            assert!(out.contains(want), "{want:?} missing from\n{out}");
+        }
+        assert_eq!(a.last("print.layers"), json!({ "layer": 200 }));
+        a.ok("layers").await;
+        assert_eq!(a.last("print.layers"), json!({}));
+        assert!(a.err("layers --layer x").await.contains("whole number"));
+    }
+
+    #[tokio::test]
     async fn supports_and_sprue() {
         let a = app("");
         assert!(
@@ -2849,6 +3040,7 @@ mod tests {
                 .await
                 .contains("3 placed by the slicer engine, 1 manual kept")
         );
+        assert!(a.ok("supports auto").await.contains("zones: 1 removed from no-support zones, 2 added in forced ones"));
         assert_eq!(a.last("supports.auto"), json!({}));
         assert!(a.err("supports auto --angle 40").await.contains("angle"));
         assert!(

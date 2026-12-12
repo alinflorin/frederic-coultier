@@ -29,7 +29,7 @@ subject to the AGPL unless you hold brepkit's commercial license; `--no-default-
 ## Agent access (MCP)
 
 While the app runs it serves an MCP endpoint on loopback, so an agent (or the MCP inspector) can
-read and edit the open project, take pictures of the preview, run checks and manage supports and sprue.
+read and edit the open project, take pictures of the preview, run checks and manage supports (placed by the slicer engine, steered by no-support and forced-support zones) and sprue, and preview the printed layers and the islands that would print in mid-air.
 
 - URL: `http://127.0.0.1:45555/mcp`. Host and port are set in **Preferences → Agent connection**, which also shows whether
   the server runs, copies the URL and prints the `claude mcp add` command. The port is never chosen at random: if it is taken,

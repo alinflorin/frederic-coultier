@@ -529,6 +529,7 @@ pub fn engine_supports(
         stats: AutoStats {
             added,
             kept: manual.len(),
+            zones: Default::default(),
         },
     })
 }

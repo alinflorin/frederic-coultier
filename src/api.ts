@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { ExportFormat, FcProject, PrintCut, SourceFile, Support } from "./types";
+import type { ExportFormat, FcProject, PrintCut, SourceFile, Support, Zone } from "./types";
 import type { PrinterDef } from "./print/printer";
 import type { Resin } from "./print/resin";
 import { orientOf } from "./printFrame";
@@ -386,7 +386,7 @@ export const arrangePrint = (files: SourceFile[], print: PrintParams) => invoke<
 export interface AutoResult {
   supports: Support[];
   nextId: number;
-  stats: { added: number; kept: number };
+  stats: { added: number; kept: number; zones: { removed: number; added: number } };
 }
 
 /** The printer as the slicer engine takes it: what a sliced layer is centred on, the build volume and the machine profile. */
@@ -403,6 +403,7 @@ export const autoSupports = (
   nextId: number,
   printer: PrinterDef,
   sprue?: SprueOpts,
+  zones: Zone[] = [],
 ) => {
   if (!printer.toml) throw new Error(`${printer.name} has no slicer machine profile, so supports cannot be placed automatically: import one (library) or pick a printer that has one`);
   return invoke<AutoResult>("auto_supports", {
@@ -411,8 +412,40 @@ export const autoSupports = (
     manual,
     nextId,
     engine: { printer: printer.id, plate: printer.plate, sprue: sprue ?? null },
+    zones,
   });
 };
+
+export interface Island {
+  layer: number;
+  /** Printed height of the layer, mm. */
+  z: number;
+  /** Where it is, model frame. */
+  at: [number, number, number];
+  /** Its area in the print, mm². */
+  area: number;
+}
+
+export interface LayerReport {
+  /** Layers from the plate to the top of the piece (the first ones are empty: the lift). */
+  layers: number;
+  /** The first layer that has any model in it. */
+  first: number;
+  height: number;
+  /** Cross-section area of each layer, mm² (index = layer). */
+  areas: number[];
+  /** Pieces that start in mid-air: no model under them and no support tip. */
+  islands: Island[];
+  /** Closed outline loops of the asked layer, model frame (only when a layer was asked for). */
+  outline: [number, number, number][][] | null;
+}
+
+/**
+ * The piece cut at the heights the printer cuts it: area of every layer, the islands and, with `layer`, that layer's
+ * outline. The tips of `supports` hold islands up.
+ */
+export const layerReport = (files: SourceFile[], print: PrintParams, supports: Support[], height: number, layer?: number) =>
+  invoke<LayerReport>("layer_report", { files, print, supports, height, layer: layer ?? null });
 
 export interface PrintLayout {
   /** Identifies the model and sprue, so the backend can skip them when unchanged. */

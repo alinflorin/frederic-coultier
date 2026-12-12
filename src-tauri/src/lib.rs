@@ -8,6 +8,7 @@ mod checks;
 mod engine;
 mod hollow;
 mod insight;
+mod layers;
 mod library;
 mod meshedit;
 mod meshtools;
@@ -18,6 +19,7 @@ mod shade;
 mod slicer;
 mod supports;
 mod xform;
+mod zones;
 
 use std::path::PathBuf;
 
@@ -420,6 +422,7 @@ async fn auto_supports(
     manual: Vec<Support>,
     next_id: u32,
     engine: EngineSupports,
+    zones: Vec<zones::Zone>,
     cache: State<'_, RenderCache>,
 ) -> Result<AutoResult, String> {
     let cache = cache.inner().clone();
@@ -429,8 +432,8 @@ async fn auto_supports(
         if mesh.is_empty() {
             return Err("The model is empty.".to_string());
         }
-        // the slicer engine's own placement (with the sprue stub fused in, so it is held up too)
-        slicer::engine_supports(
+        // the slicer engine's own placement (with the sprue stub fused in, so it is held up too), then the zones
+        let placed = slicer::engine_supports(
             &mesh,
             &print,
             &manual,
@@ -438,7 +441,50 @@ async fn auto_supports(
             next_id,
             &engine.printer,
             engine.plate,
-        )
+        )?;
+        Ok(zones::apply_to(placed, &mesh, &zones, xform::up_of(print.tilt, &print.xf)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The layer preview of the piece as it stands: area of every layer, the islands and, with `layer`, that layer's
+/// outline (closed loops of points in the model frame). `supports` are the tips that hold islands up.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LayerView {
+    #[serde(flatten)]
+    report: layers::LayerReport,
+    outline: Option<Vec<Vec<[f64; 3]>>>,
+}
+
+#[tauri::command]
+async fn layer_report(
+    files: Vec<SourceFile>,
+    print: PrintParams,
+    supports: Vec<Support>,
+    height: f64,
+    layer: Option<usize>,
+    cache: State<'_, RenderCache>,
+) -> Result<LayerView, String> {
+    let cache = cache.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if height.is_nan() || height <= 0.0 {
+            return Err("The layer height must be above 0 (pick a resin).".to_string());
+        }
+        let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
+        let mesh = xform::cut_for(&mesh, &print)?;
+        let spec = layers::LayerSpec::of(&mesh, &print, height).ok_or("The model is empty.")?;
+        let tips: Vec<[f64; 3]> = supports.iter().map(|s| [s.x, s.y, s.z]).collect();
+        let report = layers::layer_stack(&mesh, &spec, &tips);
+        let outline = match layer {
+            Some(k) if k >= report.layers => {
+                return Err(format!("There are {} layers (0 to {}).", report.layers, report.layers.saturating_sub(1)));
+            }
+            Some(k) => Some(layers::layer_outline(&mesh, &spec, k)),
+            None => None,
+        };
+        Ok(LayerView { report, outline })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -746,6 +792,7 @@ pub fn run() {
             fetch_profile,
             arrange_print,
             auto_supports,
+            layer_report,
             print_layout,
             mesh_report,
             mesh_health,

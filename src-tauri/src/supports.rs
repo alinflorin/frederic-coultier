@@ -87,6 +87,8 @@ pub struct Support {
 pub struct AutoStats {
     pub added: usize,
     pub kept: usize,
+    /// What the support zones did to the engine's placement.
+    pub zones: crate::zones::ZoneStats,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -952,7 +954,7 @@ mod tests {
         let mut p = params(20.0);
         p.xf = Xf { spin: 37.0, scale: 1.3, mirror: true };
         p.place = [4.0, -3.0];
-        let r = AutoResult { supports: grid(4.0, 5.0, 2.0), next_id: 99, stats: AutoStats { added: 0, kept: 0 } };
+        let r = AutoResult { supports: grid(4.0, 5.0, 2.0), next_id: 99, stats: AutoStats { added: 0, kept: 0, zones: Default::default() } };
         let (zoff, _) = frame(&m, &p).unwrap();
         for s in &r.supports {
             // back in the model frame: under the 5 mm cap of the mushroom (radius 5)
