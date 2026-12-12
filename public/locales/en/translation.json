@@ -283,6 +283,7 @@
     "noFit": "does not fit",
     "useTilt": "Use",
     "analyze": "Check",
+    "analyzeSimplify": "Analyze",
     "analyzeDeep": "Deep",
     "analyzeDeepHint": "Adds wall thickness, gaps, self-intersections and the casting checks; slower",
     "volumeChange": "volume {{pct}}%",

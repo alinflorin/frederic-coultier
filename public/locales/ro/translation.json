@@ -283,6 +283,7 @@
     "noFit": "nu încape",
     "useTilt": "Folosește",
     "analyze": "Verifică",
+    "analyzeSimplify": "Analizează",
     "analyzeDeep": "Deep",
     "analyzeDeepHint": "Adaugă grosimea pereților, goluri, auto-intersecții și verificările de turnare; durează mai mult",
     "volumeChange": "volum {{pct}}%",

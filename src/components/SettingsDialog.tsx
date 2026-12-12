@@ -353,7 +353,7 @@ export function SettingsDialog({
             </Field>
             <NumField control={control} name="optimization.maxVolumeChange" label={t("settings.maxVolume")} hint={t("settings.maxVolumeHint")} unit="%" />
           </Enabled>
-          <Button variant="default" size="xs" mt={8} disabled={analyzing} onClick={analyze}>{analyzing ? "…" : t("settings.analyze")}</Button>
+          <Button variant="default" size="xs" mt={8} disabled={analyzing} onClick={() => analyze(false)}>{analyzing ? "…" : t("settings.analyzeSimplify")}</Button>
           {reportError && <Text c="var(--bad)" role="alert" mt={6}>{reportError}</Text>}
           {report && (
             <Group gap={14} mt={16} align="stretch" wrap="nowrap">
