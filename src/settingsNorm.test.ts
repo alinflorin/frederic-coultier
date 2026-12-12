@@ -4,11 +4,11 @@ import { applyPatch } from "./agent/settingsPatch";
 import { normalizeSettings } from "./settingsNorm";
 
 describe("opening project settings", () => {
-  it("starts new projects on the Sonic Mini 8K S with no resin numbers", () => {
+  it("starts new projects on the Sonic Mini 8K S with Blue Cast X-One", () => {
     const p = DEFAULT_SETTINGS.printing;
     expect(p.printer).toBe("phrozen-sonic-mini-8k-s");
     expect(p.printerDef.bed).toEqual([165.792, 71.28, 170]);
-    expect(p.resin.exposure).toBe(0);
+    expect(p.resin).toMatchObject({ name: "Blue Cast X-One", exposure: 8 });
     expect(p.cut).toBeNull();
     expect(p).toMatchObject({ spin: 0, scale: 1, mirror: false, place: { x: 0, y: 0 } });
   });
@@ -33,9 +33,10 @@ describe("opening project settings", () => {
 describe("set", () => {
   it("picks a printer and a resin from the library and copies them into the project", () => {
     const a = applyPatch(DEFAULT_SETTINGS, { printing: { printer: "elegoo-mars-5-ultra", resin: { preset: "Blue Cast X-One", exposure: 9 } } });
+    expect(a.next.printing.resin.exposure).toBe(9);
     expect(a.next.printing.printerDef.id).toBe("elegoo-mars-5-ultra");
     expect(a.next.printing.resin).toMatchObject({ name: "Blue Cast X-One", exposure: 9, bottomLayers: 25 });
-    expect(a.changed).toEqual(expect.arrayContaining(["printing.printer", "printing.resin.name", "printing.resin.exposure"]));
+    expect(a.changed).toEqual(expect.arrayContaining(["printing.printer", "printing.resin.exposure"]));
     expect(() => applyPatch(DEFAULT_SETTINGS, { printing: { printer: "nope" } })).toThrow(/no printer/);
     expect(() => applyPatch(DEFAULT_SETTINGS, { printing: { resin: { preset: "nope" } } })).toThrow(/no resin/);
     expect(() => applyPatch(DEFAULT_SETTINGS, { printing: { printerDef: {} } })).toThrow(/cannot be set/);

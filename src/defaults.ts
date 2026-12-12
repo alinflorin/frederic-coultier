@@ -1,7 +1,6 @@
 import { freshBook } from "./chat/book";
 import type { FcProject } from "./types";
-import { DEFAULT_PRINTER_DEF } from "./print/presets";
-import { DEFAULT_RESIN } from "./print/resin";
+import { DEFAULT_PRINTER_DEF, PRESET_BLUE_CAST_X_ONE } from "./print/presets";
 import sampleScad from "./sample.scad?raw";
 import sampleTestScad from "./sample.test.scad?raw";
 
@@ -19,7 +18,7 @@ export const DEFAULT_SETTINGS: FcProject["settings"] = {
   printing: {
     printer: DEFAULT_PRINTER_DEF.id,
     printerDef: DEFAULT_PRINTER_DEF,
-    resin: DEFAULT_RESIN,
+    resin: { ...PRESET_BLUE_CAST_X_ONE },
     minWall: 0.6,
     tilt: 30,
     spin: 0,

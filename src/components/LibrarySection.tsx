@@ -35,7 +35,6 @@ export function PrinterResin({ control, printing, set }: { control: Control<Proj
         <NativeSelect
           size="xs"
           label={t("settings.printer")}
-          description={d.toml ? `${d.bed.join(" × ")} mm · .${d.output ?? "?"}` : t("library.noProfile", { bed: d.bed.join(" × ") })}
           data={printers.map((p) => ({ value: p.id, label: p.name }))}
           value={d.id}
           onChange={(e) => pickPrinter(e.currentTarget.value)}
@@ -43,12 +42,15 @@ export function PrinterResin({ control, printing, set }: { control: Control<Proj
         <NativeSelect
           size="xs"
           label={t("library.resin")}
-          description={missing.length ? undefined : printing.resin.name ? undefined : t("library.resinHint")}
           data={[{ value: "", label: t("library.noResin") }, ...(resinKnown ? [] : [{ value: printing.resin.name, label: printing.resin.name }]), ...lib.resins.map((r) => ({ value: r.name, label: r.name }))]}
           value={printing.resin.name}
           onChange={(e) => (e.currentTarget.value ? pickResin(e.currentTarget.value) : set("printing.resin", { ...printing.resin, name: "" }))}
         />
       </Group>
+      <Text c="dimmed" fz={12} mt={6}>
+        {d.toml ? `${d.bed.join(" × ")} mm · .${d.output ?? "?"}` : t("library.noProfile", { bed: d.bed.join(" × ") })}
+        {!missing.length && !printing.resin.name ? ` · ${t("library.resinHint")}` : ""}
+      </Text>
       {missing.length > 0 && (
         <Text c="dimmed" fz={12} mt={6}>
           {t("library.resinMissing", { what: missing.map((m) => t(m.endsWith(".name") ? "library.resin" : `library.${m.split(".").pop()}`)).join(", ") })}
