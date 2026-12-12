@@ -277,7 +277,24 @@
       "auto": "auto",
       "manual": "manual"
     },
-    "partColors": "Colour each part"
+    "partColors": "Colour each part",
+    "orientTitle": "Orientation on the plate",
+    "spin": "Turn",
+    "spinHint": "Turn about the vertical axis before the tilt. Arrange finds a good one.",
+    "scale": "Scale",
+    "mirror": "Print the mirror image (the other hand of a pair)",
+    "placeX": "Offset X",
+    "placeY": "Offset Y",
+    "placeHint": "Where the piece stands on the plate; applies with supports on, like the tilt.",
+    "arrange": "Arrange",
+    "placeReset": "Reset offset",
+    "cut": "Cut plane",
+    "cutHint": "Print only one side of a plane through the model (model coordinates).",
+    "cutHigh": "keep high side",
+    "cutLow": "keep low side",
+    "cutOff": "No cut",
+    "arrangeFits": "Turned {{spin}}° and centred: {{size}} mm, fits the plate.",
+    "arrangeNoFit": "Turned {{spin}}° and centred: {{size}} mm, does NOT fit the plate."
   },
   "metal": {
     "silver925": "Silver 925",
@@ -323,8 +340,12 @@
     "presetTitle": "Preset",
     "preflight": "Before you print",
     "preset": {
-      "mars5": {
-        "name": "Elegoo Mars 5",
+      "custom": {
+        "name": "Custom",
+        "about": "Choose the format and steps yourself"
+      },
+      "resin": {
+        "name": "{{printer}}",
         "about": "Binary STL, supports and sprue as set up, no simplifying",
         "check": {
           "fits": {
@@ -345,14 +366,10 @@
           }
         },
         "hint": {
-          "layer": "Layer height 0.05 mm (0.025 mm for fine detail such as small prongs).",
+          "layer": "Use the layer height and exposure from your resin's data sheet, and test the exposure on your machine.",
           "orientation": "Tilt 30–45° with the visible faces away from the supports; keep the piece off the plate with a raft.",
-          "slicer": "Open the STL in ElegooSlicer or Chitubox, choose Mars 5 and a castable resin profile; check the island preview before slicing."
+          "slicer": "Open the STL in your slicer, choose {{printer}} and a castable resin profile; check the island preview before slicing."
         }
-      },
-      "custom": {
-        "name": "Custom",
-        "about": "Choose the format and steps yourself"
       }
     },
     "format": "Format",
@@ -645,5 +662,27 @@
       "inflate": "Inflate",
       "flatten": "Flatten"
     }
+  },
+  "library": {
+    "title": "Resin",
+    "resin": "Resin",
+    "noResin": "(none picked)",
+    "noProfile": "{{bed}} mm · no slicer profile: fit checks and STL only",
+    "resinMissing": "Still missing before it can be sliced: {{what}}.",
+    "layerHeight": "Layer height",
+    "exposure": "Exposure",
+    "bottomExposure": "Bottom exposure",
+    "bottomLayers": "Bottom layers",
+    "liftDistance": "Lift distance",
+    "liftSpeed": "Lift speed",
+    "retractSpeed": "Retract speed",
+    "deviceTitle": "Printers and resins on this device",
+    "remove": "Remove {{name}}",
+    "urlPlaceholder": "https:// link to a printer or resin file",
+    "fromUrl": "Import from link",
+    "fromFile": "Import file…",
+    "reset": "Restore built-in list",
+    "imported": "Imported {{what}}.",
+    "note": "Files: Encrust machine or resin .toml, Owl .json, PrusaSlicer .ini. A link is only fetched when you press the button. The project keeps its own copy of the printer and resin it uses."
   }
 }

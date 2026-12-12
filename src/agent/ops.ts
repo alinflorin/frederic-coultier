@@ -1,4 +1,5 @@
 import {
+  arrangePrint,
   autoSupports,
   exportModel,
   extraChecks,
@@ -22,6 +23,9 @@ import { restoreSnapshot, withSnapshot } from "../history";
 import { engineOf, filesKey, lineCount, mainFile, nameProblem, sameFiles, withText } from "../files";
 import { applyPatch, describeSettings } from "./settingsPatch";
 import { chimeOn, playChime } from "../chime";
+import { orientOf, upOf } from "../printFrame";
+import { getLibrary, importUrl, removePrinter, removeResin } from "../print/library";
+import { resinMissing } from "../print/resin";
 
 /** What the agent's operations need from the running app. Every getter returns the latest value. */
 export interface AgentApi {
@@ -135,7 +139,7 @@ async function settle(api: AgentApi, timeoutMs = 20000) {
 function layoutInputs(p: FcProject) {
   const pr = p.settings.printing;
   const sup = pr.supports;
-  const params = sup.enabled ? printParams(pr.tilt, sup) : { ...printParams(0, sup), lift: 0, raft: 0 };
+  const params = sup.enabled ? printParams(pr) : { ...printParams(pr, false), lift: 0, raft: 0 };
   const sprue = pr.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined;
   return { params, supports: sup.enabled ? p.supports.list : [], sprue };
 }
@@ -194,6 +198,9 @@ const OPS: Record<string, Handler> = {
       preview: sameFiles(r.files, p.files) ? r.status : r.status === "idle" ? "idle" : "rendering",
       material: p.settings.material,
       supports: { enabled: pr.supports.enabled, ...supportSummary(p), tilt: pr.tilt },
+      printer: { id: pr.printerDef.id, name: pr.printerDef.name, bed: pr.printerDef.bed },
+      resin: pr.resin.name || null,
+      orientation: { spin: pr.spin, scale: pr.scale, mirror: pr.mirror, place: pr.place, cut: pr.cut },
       sprue: { enabled: pr.sprue, diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt },
       hollow: pr.hollow,
       notes: p.settings.general.notes,
@@ -296,7 +303,12 @@ const OPS: Record<string, Handler> = {
 
   "render.wait": (api, a) => waitRender(api, Math.max(0, Math.min(Number(a.timeoutMs) || 0, 120000))),
 
-  "settings.get": (api) => open(api).settings,
+  // the printer's machine profile is a page of TOML: its size says enough
+  "settings.get": (api) => {
+    const s = open(api).settings;
+    const d = s.printing.printerDef;
+    return { ...s, printing: { ...s.printing, printerDef: { ...d, toml: d.toml ? `(${d.toml.length} characters of machine profile)` : undefined } } };
+  },
 
   // works without a project: the rows then show the defaults
   "settings.schema": (api) => describeSettings(api.project()?.settings ?? DEFAULT_SETTINGS),
@@ -341,14 +353,93 @@ const OPS: Record<string, Handler> = {
     if (!Array.isArray(a.point) || a.point.length !== 3) throw new Error("point must be [x, y, z]");
     const point = a.point.map((v: unknown, i: number) => num(v, ["x", "y", "z"][i])) as [number, number, number];
     const pr = p.settings.printing;
-    return probePoint(p.files, point, pr.supports.enabled ? pr.tilt : 0);
+    const { tilt, spin, mirror } = orientOf(pr);
+    return probePoint(p.files, point, { tilt, spin, mirror });
   },
 
   "analysis.tilt": async (api) => {
     const p = open(api);
-    const sup = p.settings.printing.supports;
-    const rows = await suggestTilt(p.files, sup.overhangAngle, sup.lift);
+    const pr = p.settings.printing;
+    const rows = await suggestTilt(p.files, pr.supports.overhangAngle, printParams(pr));
     return { current: p.settings.printing.tilt, best: rows[0] ?? null, rows };
+  },
+
+  "library.ls": (api) => {
+    const lib = getLibrary();
+    const cur = api.project()?.settings.printing;
+    return {
+      printers: lib.printers.map((x) => ({ id: x.id, name: x.name, bed: x.bed, plate: x.plate, output: x.output ?? null, sliceable: !!x.toml, source: x.source ?? null, inProject: x.id === cur?.printerDef.id })),
+      resins: lib.resins.map((x) => ({ ...x, inProject: x.name === cur?.resin.name })),
+      projectResinMissing: cur ? resinMissing(cur.resin) : [],
+    };
+  },
+
+  // the only thing here that goes to the network, and only for the URL the user asked for
+  "library.add": async (_api, a) => {
+    if (typeof a.url !== "string" || !a.url) throw new Error("give one https URL of a printer or resin settings file");
+    return { imported: await importUrl(a.url) };
+  },
+
+  "library.rm": (_api, a) => {
+    const ids: string[] = Array.isArray(a.ids) ? a.ids.map(String) : [];
+    if (!ids.length) throw new Error("give printer ids or resin names (`library ls`)");
+    const lib = getLibrary();
+    const gone: string[] = [];
+    for (const id of ids) {
+      if (lib.printers.some((x) => x.id === id)) (removePrinter(id), gone.push(id));
+      else if (lib.resins.some((x) => x.name === id)) (removeResin(id), gone.push(id));
+    }
+    if (!gone.length) throw new Error("nothing by that id or name; see `library ls`");
+    return { removed: gone, projectKeepsItsCopy: true };
+  },
+
+  "print.place": async (api, a) => {
+    const p = open(api);
+    const cur = p.settings.printing.place;
+    if (a.x !== undefined || a.y !== undefined || a.reset) {
+      const next = a.reset ? { x: 0, y: 0 } : { x: a.x === undefined ? cur.x : num(a.x, "x"), y: a.y === undefined ? cur.y : num(a.y, "y") };
+      api.edit((q) => ({ ...q, settings: { ...q.settings, printing: { ...q.settings.printing, place: next } } }));
+      await settle(api);
+      return { place: next, changed: true };
+    }
+    return { place: cur, changed: false };
+  },
+
+  "print.arrange": async (api) => {
+    const p = open(api);
+    const pr = p.settings.printing;
+    const r = await arrangePrint(p.files, printParams(pr));
+    const place = { x: +r.place[0].toFixed(3), y: +r.place[1].toFixed(3) };
+    api.edit((q) => ({ ...q, settings: { ...q.settings, printing: { ...q.settings.printing, spin: r.spin, place } } }));
+    await settle(api);
+    return { spin: r.spin, place, size: r.size, fits: r.fits, printer: pr.printerDef.name };
+  },
+
+  "print.cut": async (api, a) => {
+    const p = open(api);
+    const cur = p.settings.printing.cut;
+    const set = (cut: FcProject["settings"]["printing"]["cut"]) => {
+      api.edit((q) => ({ ...q, settings: { ...q.settings, printing: { ...q.settings.printing, cut } } }));
+      return settle(api);
+    };
+    if (a.off) {
+      await set(null);
+      return { cut: null, changed: cur !== null };
+    }
+    if (a.axis !== undefined || a.at !== undefined || a.keep !== undefined) {
+      const axis = String(a.axis ?? cur?.axis ?? "z").toLowerCase();
+      const keep = String(a.keep ?? cur?.keep ?? "high").toLowerCase();
+      if (axis !== "x" && axis !== "y" && axis !== "z") throw new Error("axis is x, y or z");
+      if (keep !== "low" && keep !== "high") throw new Error("keep is low or high");
+      const at = a.at === undefined ? cur?.at : num(a.at, "at");
+      if (at === undefined) throw new Error("give the position of the plane on that axis (mm, model coordinates)");
+      const next = { axis, at, keep } as NonNullable<typeof cur>;
+      // the Rust side refuses a plane that leaves nothing of the piece, and a piece that is not a closed solid
+      await arrangePrint(p.files, { ...printParams(p.settings.printing), cut: next });
+      await set(next);
+      return { cut: next, changed: true };
+    }
+    return { cut: cur, changed: false };
   },
 
   "supports.get": async (api) => {
@@ -377,7 +468,7 @@ const OPS: Record<string, Handler> = {
     if (a.overhang_angle !== undefined) sup.overhangAngle = num(a.overhang_angle, "overhang_angle");
     if (a.spacing !== undefined) sup.spacing = num(a.spacing, "spacing");
     const manual = p.supports.list.filter((s) => s.source === "manual");
-    const r = await autoSupports(p.files, printParams(pr.tilt, sup), sup, manual, p.supports.nextId);
+    const r = await autoSupports(p.files, printParams({ ...pr, supports: sup }), sup, manual, p.supports.nextId);
     api.edit((q) => ({ ...q, supports: { list: r.supports, nextId: r.nextId } }));
     await settle(api);
     return { ...r.stats, kept: manual.length, total: r.supports.length };
@@ -449,9 +540,10 @@ const OPS: Record<string, Handler> = {
     const o = p.settings.optimization;
     const withSupports = (a.supports ?? pr.supports.enabled) && pr.supports.enabled && p.supports.list.length > 0;
     await exportModel(p.files, a.path, a.format as ExportFormat, {
-      print: withSupports ? { params: printParams(pr.tilt, pr.supports), supports: p.supports.list } : undefined,
+      print: withSupports ? { params: printParams(pr), supports: p.supports.list } : undefined,
+      cut: pr.cut,
       simplify: (a.simplify ?? o.simplify) ? { keepPercent: o.keepPercent, maxVolumeChange: o.maxVolumeChange } : undefined,
-      hollow: (a.hollow ?? pr.hollow.enabled) ? { wall: pr.hollow.wall, drain: pr.hollow.drain, tilt: pr.tilt } : undefined,
+      hollow: (a.hollow ?? pr.hollow.enabled) ? { wall: pr.hollow.wall, drain: pr.hollow.drain, ...(({ tilt, spin, scale, mirror }) => ({ tilt, spin, scale, mirror }))(orientOf(pr)) } : undefined,
       sprue: (a.sprue ?? pr.sprue) ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined,
     });
     return { path: a.path, format: a.format, supportsBakedIn: withSupports };
@@ -514,8 +606,7 @@ const OPS: Record<string, Handler> = {
       // separate copy, so the picture itself stays as rendered.
       const pr = p.settings.printing;
       if (a.overhang) {
-        const tilt = ((showingPrint || !pr.supports.enabled ? 0 : pr.tilt) * Math.PI) / 180;
-        opts.overhang = { up: showingPrint ? [0, 0, 1] : [0, Math.sin(tilt), Math.cos(tilt)], angle: pr.supports.overhangAngle };
+        opts.overhang = { up: showingPrint ? [0, 0, 1] : upOf(orientOf(pr)), angle: pr.supports.overhangAngle };
       }
       if (a.health) opts.health = await meshHealth(r.files ?? p.files);
       let report: Awaited<ReturnType<typeof findingsFor>> | null = null;

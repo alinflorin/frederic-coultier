@@ -54,7 +54,7 @@ export function ExportDialog({
   const pr = project.settings.printing;
   const checks: { ok: boolean | null; key: string; values?: Record<string, unknown> }[] = preset
     ? [
-        { ok: layout ? layout.fits : null, key: "fits", values: { bed: preset.bed?.join(" × ") } },
+        { ok: layout ? layout.fits : null, key: "fits", values: { bed: preset.bed(project).join(" × ") } },
         { ok: canSupports, key: "supports", values: { n: project.supports.list.length } },
         ...(pr.supports.enabled && pr.tilt !== 0 ? [{ ok: true, key: "tilt", values: { tilt: pr.tilt } }] : []),
         ...(project.settings.material.process === "casting" ? [{ ok: pick.sprue, key: "sprue" }] : []),
@@ -91,7 +91,7 @@ export function ExportDialog({
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={8} role="radiogroup" aria-label={t("export.presetTitle")}>
         {EXPORT_PRESETS.map((x) => (
           <UnstyledButton key={x.id} role="radio" aria-checked={presetId === x.id} {...card(presetId === x.id)} onClick={() => choosePreset(x.id)}>
-            <Text fw={700} inherit>{t(`export.preset.${x.id}.name`)}</Text>
+            <Text fw={700} inherit>{t(`export.preset.${x.id}.name`, { printer: project.settings.printing.printerDef.name })}</Text>
             <Text c="dimmed" inherit>{t(`export.preset.${x.id}.about`)}</Text>
           </UnstyledButton>
         ))}
@@ -105,13 +105,13 @@ export function ExportDialog({
           <List listStyleType="none" aria-label={t("export.preflight")} mt={10} mb={4} spacing={3} fz={13}>
             {checks.map((c) => (
               <List.Item key={c.key} c={c.ok === null ? "dimmed" : c.ok ? undefined : "var(--bad)"}>
-                {c.ok === null ? "•" : c.ok ? <Text span inherit c="var(--ok)">✓</Text> : "!"} {t(`export.preset.${preset.id}.check.${c.key}.${c.ok === null ? "unknown" : c.ok ? "ok" : "warn"}`, c.values)}
+                {c.ok === null ? "•" : c.ok ? <Text span inherit c="var(--ok)">✓</Text> : "!"} {t(`export.preset.${preset.id}.check.${c.key}.${c.ok === null ? "unknown" : c.ok ? "ok" : "warn"}`, { printer: pr.printerDef.name, ...c.values })}
               </List.Item>
             ))}
           </List>
           <List mt={6} fz={12.5} c="dimmed" pl={4}>
             {preset.hints.map((h) => (
-              <List.Item key={h}>{t(`export.preset.${preset.id}.hint.${h}`)}</List.Item>
+              <List.Item key={h}>{t(`export.preset.${preset.id}.hint.${h}`, { printer: pr.printerDef.name })}</List.Item>
             ))}
           </List>
         </>

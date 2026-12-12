@@ -71,7 +71,7 @@ EOF
 - Views: *front* looks from −Y towards +Y; *right* from +X; *top* from +Z.
 - A project also has settings (material, printing, supports, sprue, hollowing) and a list of supports.
 - **Model coordinates** are the coordinates in the source, before the piece is tilted for printing. Support and sprue positions are always in model coordinates.
-- The **print scene** is the piece as it will be printed: tilted about X by `printing.tilt` degrees, lifted off the plate, with supports, raft and sprue. The **model scene** is the piece as modelled.
+- The **print scene** is the piece as it will be printed: mirrored, turned about Z and scaled (`printing.mirror`, `printing.spin`, `printing.scale`), tilted about X by `printing.tilt` degrees, lifted off the plate and offset (`place`), with supports, raft and sprue; a `cut` leaves out one side of a plane. The **model scene** is the piece as modelled.
 
 A normal loop: `src cat`, `src edit`, read the render result the edit prints, `shot` to look, repeat.";
 
@@ -310,7 +310,7 @@ mod tests {
             "{o}"
         );
         // the overview is a map, not the manual
-        assert!(o.len() < 4000, "{} bytes", o.len());
+        assert!(o.len() < 4500, "{} bytes", o.len());
     }
 
     #[test]

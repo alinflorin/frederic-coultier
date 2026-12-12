@@ -260,11 +260,10 @@ pub fn ring_target(notes: &str) -> Option<(f64, String)> {
 
 // --- overhang ---
 
-/// Faces within `angle` degrees of a horizontal ceiling, when the piece is printed tilted by `tilt` about X
-/// (the same rule as the automatic supports and the tilt ranking).
-pub fn overhang(mesh: &Mesh, tilt: f64, angle: f64) -> (f64, f64, Vec<(V3, f64, f64)>) {
-    let (s, c) = (tilt * PI / 180.0).sin_cos();
-    let up = [0.0, s, c];
+/// Faces within `angle` degrees of a horizontal ceiling, when the piece is built upwards along `up` (model
+/// frame; see `xform::up_of`: the tilt about X after the mirror and turn about Z) — the same rule as the
+/// automatic supports and the tilt ranking.
+pub fn overhang(mesh: &Mesh, up: V3, angle: f64) -> (f64, f64, Vec<(V3, f64, f64)>) {
     let limit = (angle * PI / 180.0).cos();
     let (mut over, mut total) = (0.0, 0.0);
     // regions: centre (area-weighted), area, flattest slope seen
@@ -327,8 +326,8 @@ pub struct SpotProbe {
     pub incline: f64,
 }
 
-/// Wall thickness and slope at the surface point nearest to `point`, for a piece printed tilted by `tilt`.
-pub fn probe(mesh: &Mesh, point: V3, tilt: f64) -> Option<SpotProbe> {
+/// Wall thickness and slope at the surface point nearest to `point`, for a piece built upwards along `up` (model frame).
+pub fn probe(mesh: &Mesh, point: V3, up: V3) -> Option<SpotProbe> {
     let m = mesh.welded(WELD);
     let mut best: Option<(f64, V3, usize)> = None;
     for (i, t) in m.tris.iter().enumerate() {
@@ -360,8 +359,6 @@ pub fn probe(mesh: &Mesh, point: V3, tilt: f64) -> Option<SpotProbe> {
     }
     let bvh = Bvh::new(&w);
     let thickness = bvh.ray(surface, n.map(|x| -x), Some(tri), false, 500.0);
-    let (s, cs) = (tilt * PI / 180.0).sin_cos();
-    let up = [0.0, s, cs];
     Some(SpotProbe {
         surface,
         off_by,
@@ -381,6 +378,12 @@ pub struct Extra {
     #[serde(default)]
     pub notes: String,
     pub tilt: f64,
+    /// Mirror, turn about Z and scale of the print.
+    #[serde(flatten)]
+    pub xf: crate::xform::Xf,
+    /// Plane cut of the print: the overhang is looked for on what is left.
+    #[serde(default)]
+    pub cut: Option<crate::xform::CutSpec>,
     /// Faces within this many degrees of a ceiling need support.
     pub overhang_angle: f64,
     #[serde(default)]
@@ -450,7 +453,9 @@ pub fn extra_findings(mesh: &Mesh, o: &Extra) -> Vec<Finding> {
     }
 
     // overhang at the current print tilt
-    let (over, total, regions) = overhang(&m, o.tilt, o.overhang_angle);
+    let up = crate::xform::up_of(o.tilt, &o.xf);
+    let cut = o.cut.as_ref().and_then(|c| crate::xform::cut_mesh(&m, c).ok());
+    let (over, total, regions) = overhang(cut.as_ref().unwrap_or(&m), up, o.overhang_angle);
     if over <= 0.0 {
         out.push(Finding::new("pass", "noOverhang", format!("{:.0}", o.tilt)));
     } else {
@@ -890,7 +895,7 @@ mod tests {
     #[test]
     fn ceiling_is_an_overhang_and_floor_is_not() {
         // a box printed upright: its underside (a ceiling facing the plate) overhangs only by the rule's angle
-        let (over, total, regions) = overhang(&boxm([0.; 3], [10.; 3]), 0.0, 45.0);
+        let (over, total, regions) = overhang(&boxm([0.; 3], [10.; 3]), [0.0, 0.0, 1.0], 45.0);
         assert!((over - 100.0).abs() < 1e-6, "{over}");
         assert!((total - 600.0).abs() < 1e-6);
         assert!(!regions.is_empty());
@@ -932,15 +937,15 @@ mod tests {
     fn spot_probe_reads_wall_and_slope() {
         let b = boxm([0.; 3], [10., 10., 3.]);
         // on the top face: 3 mm of metal, facing up
-        let p = probe(&b, [5.0, 5.0, 3.2], 0.0).unwrap();
+        let p = probe(&b, [5.0, 5.0, 3.2], [0.0, 0.0, 1.0]).unwrap();
         assert!((p.thickness.unwrap() - 3.0).abs() < 1e-6, "{p:?}");
         assert!(p.incline < 1.0);
         assert!((p.off_by - 0.2).abs() < 1e-9);
         // on the underside: a ceiling
-        let p = probe(&b, [5.0, 5.0, -0.1], 0.0).unwrap();
+        let p = probe(&b, [5.0, 5.0, -0.1], [0.0, 0.0, 1.0]).unwrap();
         assert!((p.incline - 180.0).abs() < 1.0, "{p:?}");
         // on a side wall: 10 mm of metal, upright
-        let p = probe(&b, [10.1, 5.0, 1.5], 0.0).unwrap();
+        let p = probe(&b, [10.1, 5.0, 1.5], [0.0, 0.0, 1.0]).unwrap();
         assert!((p.thickness.unwrap() - 10.0).abs() < 1e-6 && (p.incline - 90.0).abs() < 1.0, "{p:?}");
     }
 
@@ -980,7 +985,7 @@ mod sample_tests {
         let mesh = crate::render::render_plain(src.to_owned()).expect("renders").mesh;
         let r = ring_fit(&mesh).expect("the sample is a ring");
         eprintln!("ring: {r:?}");
-        let ex = Extra { notes: "EU 54, 5 mm centre stone.".into(), tilt: 20.0, overhang_angle: 45.0, sprue: Some(SprueSpec { diameter: 2.0, length: 8.0, at: None }) };
+        let ex = Extra { notes: "EU 54, 5 mm centre stone.".into(), tilt: 20.0, xf: Default::default(), cut: None, overhang_angle: 45.0, sprue: Some(SprueSpec { diameter: 2.0, length: 8.0, at: None }) };
         for f in extra_findings(&mesh, &ex) {
             eprintln!("{} {} {} {:?} {:?}", f.level, f.code, f.detail, f.at, f.data);
         }

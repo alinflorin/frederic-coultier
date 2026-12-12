@@ -23,6 +23,9 @@ pub struct HollowSpec {
     pub drain: f64,
     /// Print tilt about X, degrees: decides which cavity points are lowest and highest.
     pub tilt: f64,
+    /// Mirror, turn about Z and scale of the print (they change which way is up for the piece).
+    #[serde(flatten)]
+    pub xf: crate::xform::Xf,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -428,9 +431,8 @@ pub fn hollow(mesh: &Mesh, spec: &HollowSpec) -> Result<Option<(Mesh, HollowRepo
     }
 
     // drain holes: through the lowest and highest point of every cavity in the print orientation
-    let (s, c) = (spec.tilt.to_radians().sin(), spec.tilt.to_radians().cos());
-    let up = [0.0, s, c];
-    let z_of = |p: V3| p[1] * s + p[2] * c;
+    let up = crate::xform::up_of(spec.tilt, &spec.xf);
+    let z_of = |p: V3| p[0] * up[0] + p[1] * up[1] + p[2] * up[2];
     let bvh = Bvh::new(&outer);
     let comps = components(&cavity);
     let mut tools = vec![cavity.clone()];
@@ -520,6 +522,7 @@ mod tests {
             wall: 1.0,
             drain: 1.0,
             tilt: 0.0,
+            xf: Default::default(),
         };
         let (h, rep) = hollow(&m, &spec).expect("ok").expect("something to hollow");
         assert_eq!(rep.cavities, 1);
@@ -544,6 +547,7 @@ mod tests {
             wall: 1.0,
             drain: 1.0,
             tilt: 0.0,
+            xf: Default::default(),
         };
         assert!(hollow(&m, &spec).unwrap().is_none());
     }

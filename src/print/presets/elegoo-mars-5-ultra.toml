@@ -1,0 +1,49 @@
+name = "Mars 5 Ultra"
+manufacturer = "Elegoo"
+machine_name = "ELEGOO Mars 5 Ultra"
+mirror = "lcd-mirror"
+output = "goo"
+connection = "sdcp"
+
+[display]
+width_px = 8520
+height_px = 4320
+width_mm = 153.36
+height_mm = 77.76
+
+[build_volume]
+x = 153.36
+y = 77.76
+z = 165.0
+
+[firmware]
+per_layer_settings = false
+variable_layer_height = false
+
+[locked]
+lift_distance_mm = 0.05
+lift_speed_mm_min = 0.05
+retract_distance_mm = 0.05
+retract_speed_mm_min = 0.05
+bottom_lift_distance_mm = 0.05
+bottom_lift_speed_mm_min = 0.05
+bottom_retract_speed_mm_min = 0.05
+wait_mode = "rest"
+
+[locked.second_stage]
+lift_distance_mm = 0.0
+lift_speed_mm_min = 0.0
+retract_distance_mm = 0.0
+retract_speed_mm_min = 0.0
+bottom_lift_distance_mm = 0.0
+bottom_lift_speed_mm_min = 0.0
+bottom_retract_distance_mm = 0.0
+bottom_retract_speed_mm_min = 0.0
+
+[limits.layer_height_mm]
+warn_min = 0.01
+warn_max = 0.2
+
+[limits.bottom_layers]
+warn_min = 2.0
+warn_max = 10.0

@@ -1,0 +1,10 @@
+{
+  "name": "Blue Cast X-One",
+  "layerHeight": 0.03,
+  "exposure": 8,
+  "bottomExposure": 24,
+  "bottomLayers": 25,
+  "liftDistance": 4,
+  "liftSpeed": 60,
+  "retractSpeed": 100
+}

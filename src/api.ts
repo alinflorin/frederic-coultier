@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import type { ExportFormat, FcProject, SourceFile, Support } from "./types";
+import type { ExportFormat, FcProject, PrintCut, SourceFile, Support } from "./types";
+import { orientOf } from "./printFrame";
 import { MESH_HEADER, type MeshBuf } from "./components/viewer/geometry";
 import { safeName, type WireProject } from "./project";
 
@@ -128,7 +129,9 @@ export interface ExportOptions {
   print?: PrintSpec;
   simplify?: { keepPercent: number; maxVolumeChange: number };
   sprue?: SprueOpts;
-  hollow?: { wall: number; drain: number; tilt: number };
+  hollow?: { wall: number; drain: number; tilt: number; spin: number; scale: number; mirror: boolean };
+  /** Plane cut: one side of the piece is left out. */
+  cut?: PrintCut | null;
 }
 
 export const exportModel = (files: SourceFile[], path: string, format: ExportFormat, o: ExportOptions = {}) =>
@@ -140,6 +143,7 @@ export const exportModel = (files: SourceFile[], path: string, format: ExportFor
     simplify: o.simplify ?? null,
     sprue: o.sprue ?? null,
     hollow: o.hollow ?? null,
+    cut: o.cut ?? null,
   });
 
 // --- analysis ---
@@ -189,6 +193,10 @@ export interface MeshReport {
 export interface ExtraChecks {
   notes: string;
   tilt: number;
+  spin: number;
+  scale: number;
+  mirror: boolean;
+  cut: PrintCut | null;
   overhangAngle: number;
   sprue?: SprueOpts;
 }
@@ -198,7 +206,8 @@ export function extraChecks(p: FcProject): ExtraChecks {
   const pr = p.settings.printing;
   return {
     notes: p.settings.general.notes,
-    tilt: pr.supports.enabled ? pr.tilt : 0,
+    ...(({ tilt, spin, scale, mirror }) => ({ tilt, spin, scale, mirror }))(orientOf(pr)),
+    cut: pr.cut,
     overhangAngle: pr.supports.overhangAngle,
     sprue: pr.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined,
   };
@@ -209,7 +218,8 @@ export const meshReport = (
   simplify?: { keepPercent: number; maxVolumeChange: number },
   checks?: { minWall: number; minGap: number; casting?: boolean },
   extra?: ExtraChecks,
-) => invoke<MeshReport>("mesh_report", { files, simplify: simplify ?? null, checks: checks ?? null, extra: extra ? { ...extra, sprue: extra.sprue ?? null } : null });
+  bed?: [number, number, number],
+) => invoke<MeshReport>("mesh_report", { files, simplify: simplify ?? null, checks: checks ?? null, extra: extra ? { ...extra, sprue: extra.sprue ?? null } : null, bed: bed ?? null });
 
 /** Where the mesh is broken, in model coordinates, to draw over it. */
 export interface Health {
@@ -229,8 +239,8 @@ export interface SpotProbe {
   incline: number;
 }
 
-export const probePoint = (files: SourceFile[], point: [number, number, number], tilt: number) =>
-  invoke<SpotProbe>("probe_point", { files, point, tilt });
+export const probePoint = (files: SourceFile[], point: [number, number, number], o: { tilt: number; spin: number; mirror: boolean }) =>
+  invoke<SpotProbe>("probe_point", { files, point, tilt: o.tilt, xf: { spin: o.spin, mirror: o.mirror } });
 
 export const meshHealth = (files: SourceFile[]) => invoke<Health>("mesh_health", { files });
 
@@ -259,6 +269,15 @@ type SupportSettings = FcProject["settings"]["printing"]["supports"];
 
 export interface PrintParams {
   tilt: number;
+  /** Turn about Z, degrees, before the tilt. */
+  spin: number;
+  scale: number;
+  mirror: boolean;
+  /** Offset on the plate, mm. */
+  place: [number, number];
+  /** Build volume of the printer, mm. */
+  bed: [number, number, number];
+  cut: PrintCut | null;
   lift: number;
   tip: number;
   base: number;
@@ -274,8 +293,30 @@ export interface PrintSpec {
   supports: Support[];
 }
 
-export function printParams(tilt: number, s: SupportSettings): PrintParams {
-  return { tilt, lift: s.lift, tip: s.tipRadius, base: s.baseRadius, raft: s.raftThickness, raftRadius: s.raftRadius, braceGap: s.braceSpacing, braceRadius: s.braceRadius, towerSpan: s.towerSpan };
+/**
+ * What the Rust side needs of a project's print settings. With `oriented` false the piece stays as modelled (no tilt, turn,
+ * scale, mirror or offset): the layout then only adds the sprue. The cut applies either way.
+ */
+export function printParams(pr: FcProject["settings"]["printing"], oriented = true): PrintParams {
+  const s = pr.supports;
+  const o = orientOf(pr, oriented);
+  return {
+    tilt: o.tilt,
+    spin: o.spin,
+    scale: o.scale,
+    mirror: o.mirror,
+    place: [o.place.x, o.place.y],
+    bed: pr.printerDef.bed,
+    cut: pr.cut,
+    lift: s.lift,
+    tip: s.tipRadius,
+    base: s.baseRadius,
+    raft: s.raftThickness,
+    raftRadius: s.raftRadius,
+    braceGap: s.braceSpacing,
+    braceRadius: s.braceRadius,
+    towerSpan: s.towerSpan,
+  };
 }
 
 export interface TiltRow {
@@ -286,8 +327,19 @@ export interface TiltRow {
   fits: boolean;
 }
 
-export const suggestTilt = (files: SourceFile[], angle: number, lift: number) =>
-  invoke<TiltRow[]>("suggest_tilt", { files, min: -60, max: 60, step: 5, angle, lift });
+export const suggestTilt = (files: SourceFile[], angle: number, print: PrintParams) =>
+  invoke<TiltRow[]>("suggest_tilt", { files, min: -60, max: 60, step: 5, angle, print });
+
+export interface Arranged {
+  spin: number;
+  size: [number, number, number];
+  fits: boolean;
+  /** Offset that puts the footprint at the plate centre, mm. */
+  place: [number, number];
+}
+
+/** The best turn about Z (steps of 5 degrees) for the piece, and the offset that centres it. */
+export const arrangePrint = (files: SourceFile[], print: PrintParams) => invoke<Arranged>("arrange_print", { files, print });
 
 export interface AutoResult {
   supports: Support[];
@@ -326,6 +378,11 @@ export interface PrintLayout {
   zoff: number;
   /** Tilt (degrees about X) the model was printed at in this layout. */
   tilt: number;
+  /** The rest of the orientation (turn about Z, scale, mirror, offset on the plate) it was printed with. */
+  spin: number;
+  scale: number;
+  mirror: boolean;
+  place: [number, number];
 }
 
 /**
@@ -360,7 +417,6 @@ export async function printLayout(
   const sprueStart = supStart + info.supportsLen;
   const supports_ = info.supportsLen > MESH_HEADER ? { buf, offset: supStart, length: info.supportsLen } : null;
   if (prev && info.modelLen === undefined) return { ...prev, supports: supports_ };
-  const tilt = print.tilt;
   return {
     key: info.key,
     model: { buf, offset: start, length: modelLen },
@@ -369,7 +425,11 @@ export async function printLayout(
     size: info.size as [number, number, number],
     fits: info.fits as boolean,
     zoff: info.zoff as number,
-    tilt,
+    tilt: print.tilt,
+    spin: print.spin,
+    scale: print.scale,
+    mirror: print.mirror,
+    place: print.place,
     sprueAt: info.sprueAt ?? null,
   };
 }

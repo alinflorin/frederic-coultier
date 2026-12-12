@@ -1,6 +1,9 @@
 // Shape of the contents of a `.fc` project file. The container format itself
 // (zip, sqlite, ...) is not decided yet; the UI only works with this model.
 
+import type { PrinterDef } from "./print/printer";
+import type { Resin } from "./print/resin";
+
 export type Metal =
   | "silver925"
   | "gold18y"
@@ -10,6 +13,23 @@ export type Metal =
   | "resin";
 
 export type Finish = "polished" | "satin" | "matte";
+/** A plane through the piece (model frame); the `keep` side is printed. */
+export interface PrintCut {
+  axis: "x" | "y" | "z";
+  at: number;
+  keep: "low" | "high";
+}
+
+/** A painted ball on the model surface (model frame) that steers the automatic supports. */
+export interface Zone {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  kind: "block" | "force";
+}
+
 export type ShadingMode = "shaded" | "edges" | "wireframe" | "xray";
 export type ExportFormat = "stl-bin" | "stl-ascii" | "obj" | "3mf";
 
@@ -32,9 +52,26 @@ export interface ProjectSettings {
     previewQuality: number; // $fn used while sketching
   };
   printing: {
+    /** Id of `printerDef` (kept for old readers and display). */
     printer: string;
+    /** The printer this project is for: a copy of the library entry, so the project never depends on the library. */
+    printerDef: PrinterDef;
+    /** The resin this project prints with (a copy; empty numbers until one is picked). */
+    resin: Resin;
     minWall: number; // mm
-    tilt: number; // degrees
+    tilt: number; // degrees about X
+    /** Turn about Z before the tilt, degrees. */
+    spin: number;
+    /** Uniform scale of the printed piece. */
+    scale: number;
+    /** Print the left/right mirror image (the other hand of a pair). */
+    mirror: boolean;
+    /** Where the piece stands on the plate: offset in x and y, mm. */
+    place: { x: number; y: number };
+    /** Plane cut (model frame): only one side of the plane is printed. */
+    cut: PrintCut | null;
+    /** Painted balls on the model: no automatic support inside a `block` one, supports wanted in a `force` one. */
+    zones: Zone[];
     supports: {
       enabled: boolean;
       tipRadius: number;

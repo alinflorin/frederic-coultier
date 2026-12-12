@@ -2,8 +2,9 @@
 //! placement and baking supports + raft into a print-ready mesh.
 //!
 //! Contact points are stored in the model's own coordinates, so they stay put
-//! when the tilt changes. The print frame is the model rotated by `tilt`
-//! degrees about X and lifted `lift` mm above the plate.
+//! when the tilt changes. The print frame is the model mirrored, turned about Z and scaled
+//! (see [`Xf`]), rotated by `tilt` degrees about X, lifted `lift` mm above the plate and
+//! moved by `place` on it.
 
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -11,8 +12,10 @@ use std::f64::consts::PI;
 use openrscad_geom::Mesh;
 use serde::{Deserialize, Serialize};
 
-/// Build volume of the target printer (Elegoo Mars 5), mm.
-pub const BED: [f64; 3] = [153.4, 77.0, 150.0];
+use crate::xform::{self, CutSpec, Xf};
+
+/// Build volume used when a request names none (Phrozen Sonic Mini 8K S, the default printer), mm.
+pub const BED: [f64; 3] = [165.792, 71.28, 170.0];
 
 type V3 = [f64; 3];
 
@@ -37,6 +40,22 @@ pub struct PrintParams {
     /// branches, mm. 0 = every contact gets its own pillar.
     #[serde(default = "default_tower_span")]
     pub tower_span: f64,
+    /// Turn about Z, scale and mirror, applied before the tilt.
+    #[serde(flatten)]
+    pub xf: Xf,
+    /// Where the piece stands on the plate: offset in x and y, mm.
+    #[serde(default)]
+    pub place: [f64; 2],
+    /// Build volume of the printer, mm.
+    #[serde(default = "default_bed")]
+    pub bed: [f64; 3],
+    /// Plane cut: one side of the piece is left out of the print.
+    #[serde(default)]
+    pub cut: Option<CutSpec>,
+}
+
+fn default_bed() -> [f64; 3] {
+    BED
 }
 
 fn default_tower_span() -> f64 {
@@ -137,7 +156,25 @@ fn tilt_mesh(mesh: &Mesh, tilt: f64) -> Vec<V3> {
     mesh.verts.iter().map(|&v| tilt_point(v, tilt)).collect()
 }
 
-fn bounds(verts: &[V3]) -> Option<(V3, V3)> {
+/// A model-frame point in the print frame, without the lift: mirror, spin and scale, then the tilt, then the placing offset.
+pub fn print_point(p: V3, pp: &PrintParams) -> V3 {
+    let q = tilt_point(pp.xf.fwd_point(p), pp.tilt);
+    [q[0] + pp.place[0], q[1] + pp.place[1], q[2]]
+}
+
+/// The inverse of [`print_point`] (a point of the print frame minus the lift, back to the model frame).
+pub fn unprint_point(q: V3, pp: &PrintParams) -> V3 {
+    let (s, c) = (pp.tilt * PI / 180.0).sin_cos();
+    let (y, z) = (q[1] - pp.place[1], q[2]);
+    pp.xf.back_point([q[0] - pp.place[0], y * c + z * s, -y * s + z * c])
+}
+
+/// Every vertex of the model in the print frame (without the lift).
+pub fn print_verts(mesh: &Mesh, pp: &PrintParams) -> Vec<V3> {
+    mesh.verts.iter().map(|&v| print_point(v, pp)).collect()
+}
+
+pub fn bounds(verts: &[V3]) -> Option<(V3, V3)> {
     let mut it = verts.iter();
     let first = *it.next()?;
     let (mut lo, mut hi) = (first, first);
@@ -152,10 +189,10 @@ fn bounds(verts: &[V3]) -> Option<(V3, V3)> {
 
 /// Size of the tilted, lifted model (z includes the lift), and whether it fits the plate.
 pub fn frame(mesh: &Mesh, p: &PrintParams) -> Option<(f64, Frame)> {
-    let v = tilt_mesh(mesh, p.tilt);
+    let v = print_verts(mesh, p);
     let (lo, hi) = bounds(&v)?;
     let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2] + p.lift];
-    let fits = size[0] <= BED[0] && size[1] <= BED[1] && size[2] <= BED[2];
+    let fits = size[0] <= p.bed[0] && size[1] <= p.bed[1] && size[2] <= p.bed[2];
     Some((p.lift - lo[2], Frame { size, fits }))
 }
 
@@ -173,15 +210,18 @@ fn tri_normal(a: V3, b: V3, c: V3) -> Option<(V3, f64)> {
 // --- print orientation ---
 
 /// Ranks tilts about X from `min` to `max`: overhanging area (needs supports)
-/// plus 3x the flat area lying on the plate, best first.
+/// plus 3x the flat area lying on the plate, best first. The piece is mirrored, turned and scaled as `pp`
+/// says first (and cut); `pp.tilt` itself is not used.
 pub fn rank_tilts(
     mesh: &Mesh,
     min: f64,
     max: f64,
     step: f64,
     angle: f64,
-    lift: f64,
+    pp: &PrintParams,
 ) -> Vec<TiltRow> {
+    let lift = pp.lift;
+    let mesh = &xform::fwd_mesh(mesh, &pp.xf);
     let ct = (angle * PI / 180.0).cos();
     let tris: Vec<(V3, f64, [usize; 3])> = mesh
         .tris
@@ -212,7 +252,7 @@ pub fn rank_tilts(
                 }
             }
             let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2] + lift];
-            let fits = size[0] <= BED[0] && size[1] <= BED[1] && size[2] <= BED[2];
+            let fits = size[0] <= pp.bed[0] && size[1] <= pp.bed[1] && size[2] <= pp.bed[2];
             rows.push(TiltRow {
                 tilt,
                 overhang: over,
@@ -353,8 +393,9 @@ pub fn auto_supports(
     manual: &[Support],
     mut next_id: u32,
 ) -> Option<AutoResult> {
+    let mesh = &*xform::oriented(mesh, &print.xf);
     let (zoff, _) = frame(mesh, print)?;
-    let v: Vec<V3> = tilt_mesh(mesh, print.tilt)
+    let v: Vec<V3> = print_verts(mesh, print)
         .into_iter()
         .map(|p| [p[0], p[1], p[2] + zoff])
         .collect();
@@ -420,16 +461,12 @@ pub fn auto_supports(
     let mut placed: Vec<V3> = manual
         .iter()
         .map(|s| {
-            let p = tilt_point([s.x, s.y, s.z], print.tilt);
+            let p = print_point([s.x, s.y, s.z], print);
             [p[0], p[1], p[2] + zoff]
         })
         .collect();
     let kept = manual.len();
     let sp2 = auto.spacing * auto.spacing;
-    let (c, s) = (
-        (print.tilt * PI / 180.0).cos(),
-        (print.tilt * PI / 180.0).sin(),
-    );
 
     let mut out: Vec<Support> = manual.to_vec();
     let (mut added, mut blocked_n) = (0, 0);
@@ -446,12 +483,13 @@ pub fn auto_supports(
         }
         placed.push(*p);
         added += 1;
-        let z0 = p[2] - zoff; // back to the model frame
+        // back to the model frame
+        let m = unprint_point([p[0], p[1], p[2] - zoff], print);
         out.push(Support {
             id: next_id,
-            x: p[0],
-            y: p[1] * c + z0 * s,
-            z: -p[1] * s + z0 * c,
+            x: m[0],
+            y: m[1],
+            z: m[2],
             source: "auto".into(),
             tip: None,
         });
@@ -782,7 +820,7 @@ pub fn support_parts(model: Option<&Mesh>, supports: &[Support], p: &PrintParams
     let pts: Vec<(V3, f64)> = supports
         .iter()
         .map(|s| {
-            let q = tilt_point([s.x, s.y, s.z], p.tilt);
+            let q = print_point([s.x, s.y, s.z], p);
             ([q[0], q[1], q[2] + zoff], s.tip.unwrap_or(p.tip))
         })
         .collect();
@@ -791,8 +829,10 @@ pub fn support_parts(model: Option<&Mesh>, supports: &[Support], p: &PrintParams
     let raft_top = p.raft.min(p.lift - 0.05).max(0.0);
     let z0 = if raft_top > 0.0 { raft_top - 0.1 } else { 0.0 };
 
+    let model = model.map(|m| xform::oriented(m, &p.xf));
+    let model = model.as_deref();
     let verts: Vec<V3> = model
-        .map(|m| tilt_mesh(m, p.tilt).into_iter().map(|q| [q[0], q[1], q[2] + zoff]).collect())
+        .map(|m| print_verts(m, p).into_iter().map(|q| [q[0], q[1], q[2] + zoff]).collect())
         .unwrap_or_default();
     let occ = model.map(|m| Occluder::new(m, &verts));
     let towers = match &occ {
@@ -877,11 +917,11 @@ pub fn support_mesh(model: Option<&Mesh>, supports: &[Support], p: &PrintParams,
 /// The model in the print frame (tilted, lifted).
 pub fn tilted_model(mesh: &Mesh, p: &PrintParams, zoff: f64) -> Mesh {
     Mesh {
-        verts: tilt_mesh(mesh, p.tilt)
+        verts: print_verts(mesh, p)
             .into_iter()
             .map(|q| [q[0], q[1], q[2] + zoff])
             .collect(),
-        tris: mesh.tris.clone(),
+        tris: xform::oriented(mesh, &p.xf).tris.clone(),
     }
 }
 
@@ -918,6 +958,10 @@ mod tests {
             brace_gap: 5.0,
             brace_radius: 0.35,
             tower_span: 0.0,
+            xf: Xf::default(),
+            place: [0.0, 0.0],
+            bed: BED,
+            cut: None,
         }
     }
     const AUTO: AutoParams = AutoParams {
@@ -1085,9 +1129,33 @@ mod tests {
 
     #[test]
     fn tilt_ranking_prefers_fewer_overhangs() {
-        let rows = rank_tilts(&mushroom(), 0.0, 60.0, 15.0, 45.0, 3.0);
+        let rows = rank_tilts(&mushroom(), 0.0, 60.0, 15.0, 45.0, &params(0.0));
         assert_eq!(rows.len(), 5);
         assert!(rows[0].overhang <= rows.last().unwrap().overhang);
+    }
+
+    #[test]
+    fn supports_follow_spin_scale_mirror_and_place() {
+        let m = mushroom();
+        let mut p = params(20.0);
+        p.xf = Xf { spin: 37.0, scale: 1.3, mirror: true };
+        p.place = [4.0, -3.0];
+        let r = auto_supports(&m, &p, &AUTO, &[], 1).unwrap();
+        assert!(!r.supports.is_empty());
+        let (zoff, _) = frame(&m, &p).unwrap();
+        for s in &r.supports {
+            // back in the model frame: under the 5 mm cap of the mushroom (radius 5)
+            assert!(s.x.hypot(s.y) < 5.2, "{s:?}");
+            let q = print_point([s.x, s.y, s.z], &p);
+            let back = unprint_point(q, &p);
+            assert!((back[0] - s.x).abs() < 1e-9 && (back[1] - s.y).abs() < 1e-9 && (back[2] - s.z).abs() < 1e-9);
+            // the contact is on the piece, above the plate
+            assert!(q[2] + zoff > 0.0);
+        }
+        // the baked piece is a valid solid sitting on the plate
+        let baked = bake(&m, &r.supports, &p).unwrap();
+        assert!(baked.signed_volume() > 0.0);
+        assert!(baked.bbox().unwrap().0[2] >= -1e-6);
     }
 
     #[test]

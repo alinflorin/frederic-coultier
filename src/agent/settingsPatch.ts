@@ -1,10 +1,22 @@
 import { DENSITY, ROUGHNESS } from "../materials";
+import { findPrinter, findResin, getLibrary } from "../print/library";
 import type { ProjectSettings } from "../types";
 
 /** Allowed values, mirroring the inputs in the settings dialog. */
 const RANGES: Record<string, [number, number]> = {
   "render.previewQuality": [12, 256],
   "printing.minWall": [0.2, 3],
+  "printing.spin": [-360, 360],
+  "printing.scale": [0.1, 10],
+  "printing.place.x": [-500, 500],
+  "printing.place.y": [-500, 500],
+  "printing.resin.layerHeight": [0.005, 1],
+  "printing.resin.exposure": [0, 600],
+  "printing.resin.bottomExposure": [0, 3000],
+  "printing.resin.bottomLayers": [0, 200],
+  "printing.resin.liftDistance": [0, 100],
+  "printing.resin.liftSpeed": [0, 1000],
+  "printing.resin.retractSpeed": [0, 1000],
   "printing.supports.tipRadius": [0.1, 1],
   "printing.supports.baseRadius": [0.2, 2],
   "printing.supports.overhangAngle": [0, 80],
@@ -47,6 +59,33 @@ export function applyPatch(current: ProjectSettings, patch: unknown): PatchResul
   if (!isObject(patch)) throw new Error("patch must be an object such as {\"printing\": {\"tilt\": 20}}");
   const changed: string[] = [];
 
+  // the printer and the resin are picked from the library and copied into the project: `printer` and `resin.preset`
+  // are not stored keys, they stand for the copy
+  const printing = isObject(patch.printing) ? { ...patch.printing } : null;
+  let printerDef: ProjectSettings["printing"]["printerDef"] | undefined;
+  let start = current;
+  if (printing) {
+    for (const k of ["printerDef", "cut", "zones"]) {
+      if (k in printing) throw new Error(k === "printerDef" ? '"printing.printerDef" cannot be set: `set printing.printer=ID` copies a printer from the library (see `library ls`)' : `"printing.${k}" cannot be set here: use the \`${k === "cut" ? "cut" : "zone"}\` command`);
+    }
+    if ("printer" in printing) {
+      const id = printing.printer;
+      if (typeof id !== "string") throw new Error('"printing.printer" must be a printer id (see `library ls`)');
+      printerDef = findPrinter(id);
+      if (!printerDef) throw new Error(`no printer ${JSON.stringify(id)} in the library (${getLibrary().printers.map((x) => x.id).join(", ")})`);
+      delete printing.printer;
+    }
+    if (isObject(printing.resin) && "preset" in printing.resin) {
+      const { preset, ...rest } = printing.resin;
+      const r = typeof preset === "string" ? findResin(preset) : undefined;
+      if (!r) throw new Error(`no resin ${JSON.stringify(preset)} in the library (${getLibrary().resins.map((x) => x.name).join(", ")})`);
+      start = { ...current, printing: { ...current.printing, resin: { ...r } } };
+      if (JSON.stringify(start.printing.resin) !== JSON.stringify(current.printing.resin)) changed.push("printing.resin.name");
+      printing.resin = rest;
+    }
+  }
+  const body = printing ? { ...patch, printing } : patch;
+
   const walk = (cur: unknown, p: Record<string, unknown>, path: string): Record<string, unknown> => {
     const base = cur as Record<string, unknown>;
     const out: Record<string, unknown> = { ...base };
@@ -66,7 +105,11 @@ export function applyPatch(current: ProjectSettings, patch: unknown): PatchResul
     return out;
   };
 
-  const next = walk(current, patch, "") as unknown as ProjectSettings;
+  let next = walk(start, body, "") as unknown as ProjectSettings;
+  if (printerDef) {
+    if (JSON.stringify(printerDef) !== JSON.stringify(next.printing.printerDef)) changed.push("printing.printer");
+    next = { ...next, printing: { ...next.printing, printer: printerDef.id, printerDef } };
+  }
   const sup = next.printing.supports;
   if (sup.raftThickness > Math.max(0, sup.lift - 0.1) + 1e-9) {
     throw new Error(`printing.supports.raftThickness (${sup.raftThickness}) must stay below printing.supports.lift (${sup.lift}) by at least 0.1 mm`);
@@ -111,7 +154,21 @@ const DESCRIPTIONS: Record<string, string> = {
   "render.shading": "how the preview is drawn",
   "render.orthographic": "orthographic instead of perspective camera",
   "render.previewQuality": "the `$fn` used while sketching: curve smoothness of the preview",
-  "printing.printer": "printer name",
+  "printing.printer": "the resin printer, an id from `library ls`: copied into the project; its build volume decides what fits, its machine profile what can be sliced",
+  "printing.resin.preset": "loads all printing.resin.* numbers from a library resin (set it before the individual numbers)",
+  "printing.resin.name": "name of the resin",
+  "printing.resin.layerHeight": "layer height (mm)",
+  "printing.resin.exposure": "normal exposure (s); measured per resin and printer",
+  "printing.resin.bottomExposure": "bottom layers exposure (s)",
+  "printing.resin.bottomLayers": "number of bottom layers",
+  "printing.resin.liftDistance": "lift distance (mm)",
+  "printing.resin.liftSpeed": "lift speed (mm/min)",
+  "printing.resin.retractSpeed": "retract speed (mm/min)",
+  "printing.spin": "turn of the piece about Z before the tilt when printing (degrees); `arrange` finds a good one",
+  "printing.scale": "uniform scale of the printed piece",
+  "printing.mirror": "print the left/right mirror image of the model (the other hand of a pair)",
+  "printing.place.x": "where the piece stands on the plate: offset in x (mm)",
+  "printing.place.y": "where the piece stands on the plate: offset in y (mm)",
   "printing.minWall": "thinnest wall the checks accept (mm)",
   "printing.tilt": "tilt of the piece about X when printing (degrees)",
   "printing.supports.enabled": "use supports (this also gives the print scene)",
@@ -146,6 +203,7 @@ export interface SettingRow {
 }
 
 function valuesOf(path: string, v: unknown): string {
+  if (path === "printing.printer") return "a printer id from `library ls`";
   if (path === "printing.sprueAt") return "`null` (automatic) or `[x,y,z]`";
   if (path === "printing.supports.raftThickness") return "0 to lift−0.1";
   if (typeof v === "number") {
@@ -162,6 +220,8 @@ function valuesOf(path: string, v: unknown): string {
 export function describeSettings(settings: ProjectSettings): SettingRow[] {
   const rows: SettingRow[] = [];
   const walk = (node: unknown, path: string) => {
+    // the printer copy, the cut and the zones have their own commands
+    if (path === "printing.printerDef" || path === "printing.cut" || path === "printing.zones") return;
     if (isObject(node)) {
       for (const [k, v] of Object.entries(node)) walk(v, path ? `${path}.${k}` : k);
       return;
@@ -175,5 +235,7 @@ export function describeSettings(settings: ProjectSettings): SettingRow[] {
     });
   };
   walk(settings, "");
+  const at = rows.findIndex((r) => r.path === "printing.resin.name");
+  rows.splice(at < 0 ? rows.length : at, 0, { path: "printing.resin.preset", values: "a resin name from `library ls`", now: settings.printing.resin.name, text: DESCRIPTIONS["printing.resin.preset"] });
   return rows;
 }

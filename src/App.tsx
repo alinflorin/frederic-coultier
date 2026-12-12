@@ -35,6 +35,7 @@ import { ImportDialog } from "./components/ImportDialog";
 import { SculptDialog } from "./components/SculptDialog";
 import { removeSnapshot, renameSnapshot, restoreSnapshot, withSnapshot } from "./history";
 import { HistoryDialog } from "./components/HistoryDialog";
+import { orientOf, printPoint, unprintPoint } from "./printFrame";
 import { addRecent, baseName, fromWire, getRecents, removeRecent, toWire } from "./project";
 import type { Attached, ExportFormat, FcProject, ProjectSettings, SnapshotKind, SupportsData } from "./types";
 import { MenuBar, type Menu } from "./components/MenuBar";
@@ -257,7 +258,8 @@ function App() {
 
   // --- print layout: tilted piece with supports, refreshed when anything it depends on changes ---
   const supOpts = project?.settings.printing.supports;
-  const tilt = project?.settings.printing.tilt ?? 0;
+  // everything of the print orientation and printer the layout depends on, as one key for the effect below
+  const printKey = project ? JSON.stringify(printParams(project.settings.printing)) : "";
   const supList = project?.supports.list;
   const sprueOn = project?.settings.printing.sprue ?? false;
   const sprueD = project?.settings.printing.sprueDiameter ?? 2;
@@ -275,7 +277,7 @@ function App() {
     layoutPending.current = true;
     let live = true;
     // without supports the piece stays as modelled; the layout then only adds the sprue
-    const params = supOpts.enabled ? printParams(tilt, supOpts) : { ...printParams(0, supOpts), lift: 0, raft: 0 };
+    const params = supOpts.enabled ? printParams(project.settings.printing) : { ...printParams(project.settings.printing, false), lift: 0, raft: 0 };
     printLayout(files, params, supOpts.enabled ? (supList ?? []) : [], sprueOn ? { diameter: sprueD, length: sprueL, at: sprueAt } : undefined, layoutRef.current)
       .then((l) => {
         if (!live) return;
@@ -293,7 +295,7 @@ function App() {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [render.mesh, render.status, supOpts, tilt, supList, sprueOn, sprueD, sprueL, sprueAt]);
+  }, [render.mesh, render.status, supOpts, printKey, supList, sprueOn, sprueD, sprueL, sprueAt]);
 
   // --- file actions ---
   const loadPath = async (p: string) => {
@@ -403,10 +405,11 @@ function App() {
       await exportModel(project.files, target, format, {
         print:
           pick.supports && pr.supports.enabled && project.supports.list.length > 0
-            ? { params: printParams(pr.tilt, pr.supports), supports: project.supports.list }
+            ? { params: printParams(pr), supports: project.supports.list }
             : undefined,
+        cut: pr.cut,
         simplify: pick.simplify ? { keepPercent: o.keepPercent, maxVolumeChange: o.maxVolumeChange } : undefined,
-        hollow: pick.hollow ? { wall: pr.hollow.wall, drain: pr.hollow.drain, tilt: pr.tilt } : undefined,
+        hollow: pick.hollow ? { wall: pr.hollow.wall, drain: pr.hollow.drain, ...(({ tilt, spin, scale, mirror }) => ({ tilt, spin, scale, mirror }))(orientOf(pr)) } : undefined,
         sprue: pick.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined,
       });
       notify(t("export.done", { file: baseName(target) }));
@@ -620,19 +623,18 @@ function App() {
   /** A click in support-edit mode: add a manual support on the model, or remove the one clicked. */
   const pickSupport = (kind: "model" | "support", pt: [number, number, number]) => {
     if (!project || !layout) return;
-    const tiltDeg = project.settings.printing.tilt;
-    const [s, c] = [Math.sin((tiltDeg * Math.PI) / 180), Math.cos((tiltDeg * Math.PI) / 180)];
+    const o = orientOf(project.settings.printing);
     if (kind === "model") {
-      const z0 = pt[2] - layout.zoff;
-      const sup = { id: project.supports.nextId, x: pt[0], y: pt[1] * c + z0 * s, z: -pt[1] * s + z0 * c, source: "manual" as const };
+      const [x, y, z] = unprintPoint([pt[0], pt[1], pt[2] - layout.zoff], o);
+      const sup = { id: project.supports.nextId, x, y, z, source: "manual" as const };
       edit((p) => ({ ...p, supports: { list: [...p.supports.list, sup], nextId: sup.id + 1 } }));
       return;
     }
     // nearest support by its position in the plate plane
     let best: { id: number; d: number } | null = null;
     for (const sp of project.supports.list) {
-      const y = sp.y * c - sp.z * s;
-      const d = Math.hypot(sp.x - pt[0], y - pt[1]);
+      const q = printPoint([sp.x, sp.y, sp.z], o);
+      const d = Math.hypot(q[0] - pt[0], q[1] - pt[1]);
       if (!best || d < best.d) best = { id: sp.id, d };
     }
     if (best && best.d < 2) {
@@ -644,10 +646,7 @@ function App() {
   const pickSprue = (pt: [number, number, number]) => {
     if (!project || !layout) return;
     const pr = project.settings.printing;
-    const tiltDeg = pr.supports.enabled ? pr.tilt : 0;
-    const [s, c] = [Math.sin((tiltDeg * Math.PI) / 180), Math.cos((tiltDeg * Math.PI) / 180)];
-    const z0 = pt[2] - layout.zoff;
-    const at: [number, number, number] = [pt[0], pt[1] * c + z0 * s, -pt[1] * s + z0 * c];
+    const at = unprintPoint([pt[0], pt[1], pt[2] - layout.zoff], orientOf(pr));
     edit((p) => ({ ...p, settings: { ...p.settings, printing: { ...p.settings.printing, sprueAt: at } } }));
   };
   /** The file in the editor: the one picked if it still exists, else the first that makes geometry. */

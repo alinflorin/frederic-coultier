@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ActionIcon, Button, Group, List, Slider, Table, Tabs, Text, Textarea } from "@mantine/core";
+import { ActionIcon, Button, Group, List, NativeSelect, Slider, Table, Tabs, Text, Textarea } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
 import type { FcProject, Finish, Metal, ProjectSettings, Support, SupportsData } from "../types";
-import { autoSupports, extraChecks, type PrintLayout, meshReport, printParams, suggestTilt, type MeshReport, type TiltRow } from "../api";
+import { arrangePrint, autoSupports, extraChecks, type PrintLayout, meshReport, printParams, suggestTilt, type MeshReport, type TiltRow } from "../api";
 import { DENSITY } from "../materials";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { settingsSchema } from "../validation";
 import { findingParams } from "../findings";
 import { CheckField, ColorField, Enabled, Field, Num, NumField, Section, SelectField, Stat } from "./form";
+import { LibrarySection, PrinterField } from "./LibrarySection";
 
 type Tab = "general" | "material" | "printing" | "optimization" | "checks";
 /** Each tab scrolls on its own, so the tab list stays put. */
@@ -67,7 +68,7 @@ export function SettingsDialog({
   const list = project.supports.list;
   const nAuto = list.filter((x) => x.source === "auto").length;
   const nManual = list.length - nAuto;
-  const [working, setWorking] = useState<"tilt" | "auto" | null>(null);
+  const [working, setWorking] = useState<"tilt" | "auto" | "arrange" | null>(null);
   const [rows, setRows] = useState<TiltRow[] | null>(null);
   const [report, setReport] = useState<MeshReport | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -80,6 +81,7 @@ export function SettingsDialog({
         await meshReport(project.files, s.optimization.simplify ? { keepPercent: s.optimization.keepPercent, maxVolumeChange: s.optimization.maxVolumeChange } : undefined,
           tab === "checks" ? { minWall: s.printing.minWall, minGap: 0.3, casting: s.material.process === "casting" } : undefined,
           tab === "checks" ? extraChecks({ ...project, settings: s }) : undefined,
+          s.printing.printerDef.bed,
         ),
       );
     } catch (e) {
@@ -90,7 +92,7 @@ export function SettingsDialog({
   };
   const [note, setNote] = useState<string | null>(null);
 
-  const guard = async (kind: "tilt" | "auto", fn: () => Promise<void>) => {
+  const guard = async (kind: "tilt" | "auto" | "arrange", fn: () => Promise<void>) => {
     setWorking(kind);
     setNote(null);
     try {
@@ -103,12 +105,20 @@ export function SettingsDialog({
   };
   const runTilt = () =>
     guard("tilt", async () => {
-      setRows((await suggestTilt(project.files, sup.overhangAngle, sup.lift)).slice(0, 5));
+      setRows((await suggestTilt(project.files, sup.overhangAngle, printParams(s.printing))).slice(0, 5));
+    });
+  const runArrange = () =>
+    guard("arrange", async () => {
+      const r = await arrangePrint(project.files, printParams(s.printing));
+      set("printing.spin", r.spin);
+      set("printing.place.x", Number(r.place[0].toFixed(2)));
+      set("printing.place.y", Number(r.place[1].toFixed(2)));
+      setNote(t(r.fits ? "settings.arrangeFits" : "settings.arrangeNoFit", { spin: r.spin, size: r.size.map((x) => x.toFixed(1)).join(" × ") }));
     });
   const runAuto = () =>
     guard("auto", async () => {
       const manual = list.filter((x) => x.source === "manual");
-      const r = await autoSupports(project.files, printParams(s.printing.tilt, sup), sup, manual, project.supports.nextId);
+      const r = await autoSupports(project.files, printParams(s.printing), sup, manual, project.supports.nextId);
       onSupports({ list: r.supports, nextId: r.nextId });
       setNote(t("settings.autoDone", { added: r.stats.added, blocked: r.stats.blocked }));
     });
@@ -170,9 +180,26 @@ export function SettingsDialog({
         </Tabs.Panel>
 
         <Tabs.Panel value="printing" style={PANEL}>
-          <SelectField control={control} name="printing.printer" label={t("settings.printer")} data={[{ value: "Elegoo Mars 5", label: "Elegoo Mars 5" }]} />
+          <PrinterField printing={s.printing} set={set} />
           <NumField control={control} name="printing.minWall" label={t("settings.minWall")} hint={t("settings.minWallHint")} unit="mm" />
           <NumField control={control} name="printing.tilt" label={t("settings.tilt")} hint={t("settings.tiltHint")} step={5} unit="°" />
+
+          <Section>{t("settings.orientTitle")}</Section>
+          <NumField control={control} name="printing.spin" label={t("settings.spin")} hint={t("settings.spinHint")} step={5} unit="°" />
+          <NumField control={control} name="printing.scale" label={t("settings.scale")} step={0.05} />
+          <CheckField control={control} name="printing.mirror" label={t("settings.mirror")} />
+          <NumField control={control} name="printing.place.x" label={t("settings.placeX")} hint={t("settings.placeHint")} step={0.5} unit="mm" />
+          <NumField control={control} name="printing.place.y" label={t("settings.placeY")} step={0.5} unit="mm" />
+          <Group gap={6} mt={4} wrap="wrap">
+            <Button variant="default" size="xs" disabled={working !== null} onClick={runArrange}>{working === "arrange" ? "…" : t("settings.arrange")}</Button>
+            <Button variant="default" size="xs" disabled={!s.printing.place.x && !s.printing.place.y} onClick={() => set("printing.place", { x: 0, y: 0 })}>{t("settings.placeReset")}</Button>
+          </Group>
+          <Field label={t("settings.cut")} hint={t("settings.cutHint")}>
+            <NativeSelect size="xs" w={70} data={["x", "y", "z"]} value={s.printing.cut?.axis ?? "z"} onChange={(e) => set("printing.cut", { at: 0, keep: "high", ...s.printing.cut, axis: e.currentTarget.value })} />
+            <Num value={s.printing.cut?.at ?? 0} onChange={(v) => typeof v === "number" && set("printing.cut", { axis: "z", keep: "high", ...s.printing.cut, at: v })} step={0.5} unit="mm" />
+            <NativeSelect size="xs" w={110} data={[{ value: "high", label: t("settings.cutHigh") }, { value: "low", label: t("settings.cutLow") }]} value={s.printing.cut?.keep ?? "high"} onChange={(e) => set("printing.cut", { axis: "z", at: 0, ...s.printing.cut, keep: e.currentTarget.value })} />
+            <Button variant="default" size="xs" disabled={!s.printing.cut} onClick={() => set("printing.cut", null)}>{t("settings.cutOff")}</Button>
+          </Field>
 
           <Section>{t("settings.supportsTitle")}</Section>
           <CheckField control={control} name="printing.supports.enabled" label={t("settings.supportsEnable")} />
@@ -267,6 +294,7 @@ export function SettingsDialog({
               <Button variant="default" size="xs" disabled={!s.printing.sprueAt} onClick={() => set("printing.sprueAt", null)}>{t("settings.sprueReset")}</Button>
             </Field>
           </Enabled>
+          <LibrarySection control={control} printing={s.printing} set={set} />
         </Tabs.Panel>
 
         <Tabs.Panel value="optimization" style={PANEL}>

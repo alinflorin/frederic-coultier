@@ -1,4 +1,5 @@
 import { filesKey } from "./files";
+import { normalizeSettings } from "./settingsNorm";
 import type { FcProject, SourceFile, Snapshot, SnapshotKind } from "./types";
 
 /** Automatic snapshots kept per project; named (manual) ones are never dropped. */
@@ -75,7 +76,7 @@ export function restoreSnapshot(p: FcProject, id: string): FcProject | null {
   return {
     ...saved,
     files: snap.files,
-    settings: structuredClone(snap.settings),
+    settings: normalizeSettings(structuredClone(snap.settings)),
     supports: structuredClone(snap.supports),
   };
 }

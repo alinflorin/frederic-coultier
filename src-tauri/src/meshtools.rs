@@ -6,6 +6,7 @@ use meshopt_rs::simplify::simplify as meshopt_simplify;
 use openrscad_geom::Mesh;
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
 use crate::supports::BED;
 
 type V3 = [f64; 3];
@@ -142,7 +143,7 @@ pub fn analyze(mesh: &Mesh) -> MeshStats {
 }
 
 /// Print-readiness checks (a subset of the original tool's `validate`).
-pub fn validate(stats: &MeshStats) -> Vec<Finding> {
+pub fn validate(stats: &MeshStats, bed: [f64; 3]) -> Vec<Finding> {
     let mut f = Vec::new();
     let mut add = |level, code, detail: String| {
         f.push(Finding::new(level, code, detail))
@@ -195,7 +196,7 @@ pub fn validate(stats: &MeshStats) -> Vec<Finding> {
 
     let mut d = stats.size;
     d.sort_by(f64::total_cmp);
-    let mut b = BED;
+    let mut b = bed;
     b.sort_by(f64::total_cmp);
     if d[0] > b[0] || d[1] > b[1] || d[2] > b[2] {
         add("warn", "tooBig", String::new());
@@ -961,14 +962,14 @@ mod tests {
         );
         assert_eq!(s.shells, 1);
         assert!(s.volume > 0.0);
-        assert!(validate(&s).iter().all(|f| f.level != "fail"));
+        assert!(validate(&s, BED).iter().all(|f| f.level != "fail"));
     }
 
     #[test]
     fn open_mesh_fails_validation() {
         let mut m = sphere(5.0, 12, 16);
         m.tris.pop();
-        let f = validate(&analyze(&m));
+        let f = validate(&analyze(&m), BED);
         assert!(f.iter().any(|f| f.code == "open" && f.level == "fail"));
     }
 

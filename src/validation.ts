@@ -26,6 +26,18 @@ export function settingsSchema(t: TFunction) {
     printing: loose({
       minWall: range(t, 0.2, 3),
       tilt: z.number({ error: (i) => (i.input === "" || i.input === undefined || i.input === null ? t("validation.required") : t("validation.number")) }),
+      spin: z.number({ error: t("validation.number") }),
+      scale: range(t, 0.1, 10),
+      place: loose({ x: z.number({ error: t("validation.number") }), y: z.number({ error: t("validation.number") }) }),
+      resin: loose({
+        layerHeight: range(t, 0.005, 1),
+        exposure: range(t, 0, 600),
+        bottomExposure: range(t, 0, 3000),
+        bottomLayers: range(t, 0, 200, { int: true }),
+        liftDistance: range(t, 0, 100),
+        liftSpeed: range(t, 0, 1000),
+        retractSpeed: range(t, 0, 1000),
+      }),
       supports: loose({
         tipRadius: range(t, 0.1, 1),
         baseRadius: range(t, 0.2, 2),

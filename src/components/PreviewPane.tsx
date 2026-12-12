@@ -15,6 +15,7 @@ import { Icon } from "./Icon";
 import { NumberTween } from "./NumberTween";
 import { partColor } from "../files";
 import { getPref, setPref } from "../prefs";
+import { orientOf, upOf } from "../printFrame";
 
 const MODES: ShadingMode[] = ["shaded", "edges", "wireframe", "xray"];
 
@@ -107,8 +108,7 @@ export function PreviewPane({
   const locating = !annotate && editMode === "locate";
   const pr = project.settings.printing;
   // the build direction in scene coordinates: straight up in the print layout, tilted for the piece as modelled
-  const tiltRad = ((showLayout || !supOn ? 0 : pr.tilt) * Math.PI) / 180;
-  const buildUp: P3 = showLayout ? [0, 0, 1] : [0, Math.sin(tiltRad), Math.cos(tiltRad)];
+  const buildUp: P3 = showLayout ? [0, 0, 1] : upOf(orientOf(pr));
   const upKey = buildUp.join(",");
   const checkKey = JSON.stringify([extraChecks(project), pr.minWall, project.settings.material.process]);
   const renderedSource = render.files ?? project.files;
@@ -171,7 +171,7 @@ export function PreviewPane({
   const severalParts = !showLayout && (render.parts?.length ?? 0) > 1;
 
   useEffect(() => {
-    viewer?.setFrame(showLayout ? layout.tilt : 0, showLayout ? layout.zoff : 0);
+    viewer?.setFrame(showLayout ? layout : { tilt: 0, spin: 0, scale: 1, mirror: false, place: [0, 0] }, showLayout ? layout.zoff : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewer, showLayout, layout]);
 
@@ -209,7 +209,7 @@ export function PreviewPane({
     }
     let live = true;
     setFound((f) => ({ ...f, busy: true, error: null }));
-    meshReport(renderedSource, undefined, { minWall: pr.minWall, minGap: 0.3, casting: project.settings.material.process === "casting" }, extraChecks(project))
+    meshReport(renderedSource, undefined, { minWall: pr.minWall, minGap: 0.3, casting: project.settings.material.process === "casting" }, extraChecks(project), pr.printerDef.bed)
       .then((r) => {
         if (!live) return;
         // the ones with a place on the piece get a number; the pin on the piece wears the same

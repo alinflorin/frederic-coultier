@@ -261,6 +261,7 @@ mod tests {
             wall: 0.8,
             drain: 1.0,
             tilt: 30.0,
+            xf: Default::default(),
         };
         let hollowed = hollow::hollow(&r.mesh, &spec).expect("hollow ok");
         eprintln!(
@@ -288,6 +289,10 @@ mod tests {
             brace_gap: 8.0,
             brace_radius: 0.35,
             tower_span: 8.0,
+            xf: Default::default(),
+            place: [0.0, 0.0],
+            bed: supports::BED,
+            cut: None,
         };
         let auto = supports::AutoParams {
             angle: 45.0,

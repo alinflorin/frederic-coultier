@@ -8,6 +8,7 @@ mod checks;
 mod engine;
 mod hollow;
 mod insight;
+mod library;
 mod meshedit;
 mod meshtools;
 mod project;
@@ -15,6 +16,7 @@ mod render;
 mod scadlib;
 mod shade;
 mod supports;
+mod xform;
 
 use std::path::PathBuf;
 
@@ -208,13 +210,14 @@ async fn mesh_report(
     simplify: Option<SimplifySpec>,
     checks: Option<checks::CheckOptions>,
     extra: Option<insight::Extra>,
+    bed: Option<[f64; 3]>,
     cache: State<'_, RenderCache>,
 ) -> Result<MeshReport, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
         let stats = meshtools::analyze(&mesh);
-        let mut findings = meshtools::validate(&stats);
+        let mut findings = meshtools::validate(&stats, bed.unwrap_or(supports::BED));
         let watertight = stats.triangles > 0
             && stats.open_edges + stats.non_manifold_edges + stats.winding_edges == 0;
         if let Some(o) = checks.filter(|_| watertight) {
@@ -261,12 +264,13 @@ async fn probe_point(
     files: Vec<SourceFile>,
     point: [f64; 3],
     tilt: f64,
+    xf: Option<xform::Xf>,
     cache: State<'_, RenderCache>,
 ) -> Result<insight::SpotProbe, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
-        insight::probe(&mesh, point, tilt).ok_or_else(|| "The model is empty.".to_string())
+        insight::probe(&mesh, point, xform::up_of(tilt, &xf.unwrap_or_default())).ok_or_else(|| "The model is empty.".to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -321,7 +325,7 @@ async fn suggest_tilt(
     max: f64,
     step: f64,
     angle: f64,
-    lift: f64,
+    print: PrintParams,
     cache: State<'_, RenderCache>,
 ) -> Result<Vec<TiltRow>, String> {
     let cache = cache.inner().clone();
@@ -330,14 +334,31 @@ async fn suggest_tilt(
         if mesh.is_empty() {
             return Err("The model is empty.".to_string());
         }
-        Ok(supports::rank_tilts(
-            &mesh,
-            min,
-            max,
-            step.max(1.0),
-            angle,
-            lift,
-        ))
+        let mesh = xform::cut_for(&mesh, &print)?;
+        Ok(supports::rank_tilts(&mesh, min, max, step.max(1.0), angle, &print))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The text of a printer or resin settings file on the web (https only, at most 1 MB). Only called on request.
+#[tauri::command]
+async fn fetch_profile(url: String) -> Result<String, String> {
+    library::fetch_text(&url).await
+}
+
+/// The best turn about Z (steps of 5 degrees) for the piece on the plate, and the offset that centres it.
+#[tauri::command]
+async fn arrange_print(
+    files: Vec<SourceFile>,
+    print: PrintParams,
+    cache: State<'_, RenderCache>,
+) -> Result<xform::Arranged, String> {
+    let cache = cache.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
+        let mesh = xform::cut_for(&mesh, &print)?;
+        xform::arrange(&mesh, &print).ok_or_else(|| "The model is empty.".to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -356,6 +377,7 @@ async fn auto_supports(
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
+        let mesh = xform::cut_for(&mesh, &print)?;
         supports::auto_supports(&mesh, &print, &auto, &manual, next_id)
             .ok_or_else(|| "The model is empty.".to_string())
     })
@@ -408,11 +430,13 @@ async fn print_layout(
         let (info, model, sup, sprue_mesh) = match have.filter(|h| h.key == key) {
             Some(h) => {
                 let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
+                let mesh = xform::cut_for(&mesh, &print)?;
                 let sup = encode_supports(Some(&mesh), h.zoff);
                 (serde_json::json!({ "key": key, "supportsLen": sup.len() }), Vec::new(), sup, Vec::new())
             }
             None => {
                 let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
+                let mesh = xform::cut_for(&mesh, &print)?;
                 // show the casting sprue too: stub added as a separate shell, enough for a preview
                 let planned = sprue.and_then(|s| meshtools::plan_sprue_at(&mesh, &s));
                 let sprue_at = planned.as_ref().map(|p| p.2);
@@ -422,7 +446,7 @@ async fn print_layout(
                 let sprue_mesh = stub
                     .map(|m| render::encode_flat(&supports::tilted_model(&m, &print, zoff)))
                     .unwrap_or_default();
-                let sup = encode_supports(Some(&mesh), zoff);
+                let sup = encode_supports(Some(&*mesh), zoff);
                 let info = serde_json::json!({
                     "size": frame.size, "fits": frame.fits, "key": key, "modelLen": model.len(), "supportsLen": sup.len(),
                     "zoff": zoff, "sprueAt": sprue_at,
@@ -456,6 +480,7 @@ async fn export_model(
     simplify: Option<SimplifySpec>,
     sprue: Option<SprueSpec>,
     hollow: Option<hollow::HollowSpec>,
+    cut: Option<xform::CutSpec>,
     cache: State<'_, RenderCache>,
 ) -> Result<(), String> {
     let cache = cache.inner().clone();
@@ -464,7 +489,15 @@ async fn export_model(
         if mesh.is_empty() {
             return Err("There is nothing to export: the model is empty.".to_string());
         }
-        // order: hollow, sprue, simplify, then tilt + supports
+        // order: cut, hollow, sprue, simplify, then tilt + supports
+        let cut = cut.or(print.as_ref().and_then(|s| s.params.cut));
+        let print = print.map(|mut s| {
+            s.params.cut = None; // done here, once
+            s
+        });
+        if let Some(c) = cut {
+            mesh = std::sync::Arc::new(xform::cut_mesh(&mesh, &c)?);
+        }
         let solid = mesh.clone();
         if let Some(spec) = hollow
             && let Some((h, _)) = hollow::hollow(&mesh, &spec)? {
@@ -575,6 +608,8 @@ pub fn run() {
             render_project,
             export_model,
             suggest_tilt,
+            fetch_profile,
+            arrange_print,
             auto_supports,
             print_layout,
             mesh_report,

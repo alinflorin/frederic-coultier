@@ -50,7 +50,7 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         return Err("empty command; try: help".into());
     };
     let (name, args) = match first.as_str() {
-        g @ ("src" | "supports" | "kb") => match words.get(1) {
+        g @ ("src" | "supports" | "kb" | "library") => match words.get(1) {
             Some(sub) if !sub.starts_with('-') => (format!("{g} {sub}"), &words[2..]),
             _ => return Err(format!("{g} needs a subcommand; try: help {g}")),
         },
@@ -115,6 +115,12 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "supports add" => supports_add(c, args).await,
         "supports rm" => supports_rm(c, args).await,
         "sprue" => sprue(c, args).await,
+        "library ls" => library_ls(c, args).await,
+        "library add" => library_add(c, args).await,
+        "library rm" => library_rm(c, args).await,
+        "place" => place(c, args).await,
+        "arrange" => arrange(c, args).await,
+        "cut" => cut(c, args).await,
         "export" => export(c, args).await,
         "kb search" => kb_search(c, args).await,
         "kb cat" => kb_cat(c, args).await,
@@ -1086,6 +1092,8 @@ pub(super) const CHECK_FLAGS: &[Flag] = &[switch("deep"), switch("simplify")];
 pub(super) const SUPPORTS_AUTO_FLAGS: &[Flag] = &[opt("angle"), opt("spacing")];
 pub(super) const SUPPORTS_ADD_FLAGS: &[Flag] = &[opt("tip")];
 pub(super) const SUPPORTS_RM_FLAGS: &[Flag] = &[switch("auto"), switch("manual"), switch("all")];
+pub(super) const PLACE_FLAGS: &[Flag] = &[opt("x"), opt("y"), switch("reset")];
+pub(super) const CUT_FLAGS: &[Flag] = &[opt("axis"), opt("at"), opt("keep"), switch("off")];
 pub(super) const SPRUE_FLAGS: &[Flag] = &[
     switch("on"),
     switch("off"),
@@ -1938,6 +1946,142 @@ async fn supports_rm(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     ))
 }
 
+// ---- printer library, placement and cut ----
+
+async fn library_ls(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    expect_no_args(args)?;
+    let v = c.op("library.ls", json!({})).await?;
+    let mark = |x: &Value| if x["inProject"] == true { "  <- this project" } else { "" };
+    let mut l = vec!["printers (`set printing.printer=ID`; * = no slicer profile: fit checks and STL only):".to_string()];
+    for p in v["printers"].as_array().into_iter().flatten() {
+        l.push(format!(
+            "  {}  {}  {} mm{}{}",
+            p["id"].as_str().unwrap_or(""),
+            p["name"].as_str().unwrap_or(""),
+            size_of(&p["bed"]),
+            match p["output"].as_str() {
+                Some(o) if p["sliceable"] == true => format!("  .{o}"),
+                _ if p["sliceable"] == true => "  .?".to_string(),
+                _ => "  *".to_string(),
+            },
+            mark(p)
+        ));
+    }
+    l.push("resins (`set printing.resin.preset=NAME`):".into());
+    for r in v["resins"].as_array().into_iter().flatten() {
+        let f = |k: &str| n(r[k].as_f64().unwrap_or(0.0));
+        l.push(format!(
+            "  {}  {} mm, {} s, bottom {} s x{}{}",
+            r["name"].as_str().unwrap_or(""),
+            f("layerHeight"),
+            f("exposure"),
+            f("bottomExposure"),
+            f("bottomLayers"),
+            mark(r)
+        ));
+    }
+    let missing: Vec<&str> = v["projectResinMissing"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if !missing.is_empty() {
+        l.push(format!("this project's resin still lacks: {}", missing.join(", ")));
+    }
+    say(l.join("\n"))
+}
+
+async fn library_add(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, NO_FLAGS)?;
+    if p.pos.len() != 1 {
+        return Err("give one https URL of a printer or resin settings file (.toml or .json)".into());
+    }
+    let v = c.slow("library.add", json!({ "url": p.pos[0] })).await?;
+    say(format!(
+        "imported {}; use it with `set printing.printer=ID` / `set printing.resin.preset=NAME`",
+        v["imported"].as_str().unwrap_or("")
+    ))
+}
+
+async fn library_rm(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, NO_FLAGS)?;
+    if p.pos.is_empty() {
+        return Err("give printer ids or resin names (`library ls`)".into());
+    }
+    let v = c.op("library.rm", json!({ "ids": p.pos })).await?;
+    let gone: Vec<&str> = v["removed"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    say(format!("removed {} from the library (projects keep their own copy)", gone.join(", ")))
+}
+
+async fn place(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, PLACE_FLAGS)?;
+    if !p.pos.is_empty() {
+        return Err(format!("unexpected argument {:?}", p.pos[0]));
+    }
+    let mut a = Map::new();
+    if let Some(x) = p.number("x")? {
+        a.insert("x".into(), json!(x));
+    }
+    if let Some(y) = p.number("y")? {
+        a.insert("y".into(), json!(y));
+    }
+    if p.has("reset") {
+        a.insert("reset".into(), json!(true));
+    }
+    let v = c.slow("print.place", Value::Object(a)).await?;
+    let (x, y) = (v["place"]["x"].as_f64().unwrap_or(0.0), v["place"]["y"].as_f64().unwrap_or(0.0));
+    if v["changed"] == true {
+        say(format!("placed at {}, {} mm on the plate", n(x), n(y)))
+    } else {
+        say(format!(
+            "placed at {}, {} mm on the plate (`place --x MM --y MM` moves it, `--reset` puts it back at 0, 0)",
+            n(x),
+            n(y)
+        ))
+    }
+}
+
+async fn arrange(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    expect_no_args(args)?;
+    let v = c.slow("print.arrange", json!({})).await?;
+    say(format!(
+        "turned {}° about Z and centred it at {}, {} mm: {} mm, {} the {} plate; run `supports auto` again",
+        n(v["spin"].as_f64().unwrap_or(0.0)),
+        n(v["place"]["x"].as_f64().unwrap_or(0.0)),
+        n(v["place"]["y"].as_f64().unwrap_or(0.0)),
+        size_of(&v["size"]),
+        if v["fits"] == true { "fits" } else { "does NOT fit" },
+        v["printer"].as_str().unwrap_or("printer")
+    ))
+}
+
+async fn cut(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, CUT_FLAGS)?;
+    if !p.pos.is_empty() {
+        return Err(format!("unexpected argument {:?}", p.pos[0]));
+    }
+    let mut a = Map::new();
+    if p.has("off") {
+        a.insert("off".into(), json!(true));
+    }
+    for k in ["axis", "keep"] {
+        if let Some(v) = p.value(k) {
+            a.insert(k.into(), json!(v));
+        }
+    }
+    if let Some(v) = p.number("at")? {
+        a.insert("at".into(), json!(v));
+    }
+    let v = c.slow("print.cut", Value::Object(a)).await?;
+    let now = if v["cut"].is_null() {
+        "no cut: the whole piece is printed".to_string()
+    } else {
+        format!(
+            "cut: keeping the {} side of {} = {} mm (model coordinates)",
+            v["cut"]["keep"].as_str().unwrap_or("high"),
+            v["cut"]["axis"].as_str().unwrap_or("z"),
+            n(v["cut"]["at"].as_f64().unwrap_or(0.0))
+        )
+    };
+    say(if v["changed"] == true && !v["cut"].is_null() { format!("{now}; run `supports auto` again") } else { now })
+}
+
 async fn sprue(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     let p = options(args, SPRUE_FLAGS)?;
     if !p.pos.is_empty() {
@@ -2107,6 +2251,15 @@ mod tests {
                 json!({ "status": "ok", "triangles": 500, "size": [10.0, 10.0, 5.0], "ms": 9, "diagnostics": [], "echoes": [] }),
             ),
             "app.chime" => Ok(json!({ "played": true })),
+            "print.place" => Ok(json!({ "place": { "x": args["x"].as_f64().unwrap_or(0.0), "y": 0.0 }, "changed": args["x"].is_number() })),
+            "print.cut" => Ok(json!({ "cut": { "axis": "z", "at": args["at"].as_f64().unwrap_or(1.0), "keep": "high" }, "changed": args["at"].is_number() })),
+            "print.arrange" => Ok(json!({ "spin": 90, "place": { "x": -1.5, "y": 2.0 }, "size": [70.0, 20.0, 12.0], "fits": true, "printer": "Test printer" })),
+            "library.ls" => Ok(json!({
+                "printers": [{ "id": "sonic", "name": "Sonic", "bed": [165.8, 71.3, 170.0], "output": "prz", "sliceable": true, "inProject": true },
+                             { "id": "plain", "name": "Plain", "bed": [100.0, 50.0, 100.0], "output": null, "sliceable": false, "inProject": false }],
+                "resins": [{ "name": "One", "layerHeight": 0.03, "exposure": 8.0, "bottomExposure": 24.0, "bottomLayers": 25, "inProject": false }],
+                "projectResinMissing": ["printing.resin.name"]
+            })),
             "project.info" => Ok(json!({
                 "open": true, "name": "ring", "path": "/tmp/ring.fc", "unsavedChanges": true, "sourceLines": 3, "preview": "ok",
                 "material": { "metal": "silver925", "process": "casting" },
@@ -2406,6 +2559,24 @@ mod tests {
         assert_eq!(project_file("/a/ring.fc"), Path::new("/a/ring.fc"));
         assert_eq!(project_file("/a/ring"), Path::new("/a/ring.fc"));
         assert_eq!(project_file("/a/ring.stl"), Path::new("/a/ring.stl.fc"));
+    }
+
+    #[tokio::test]
+    async fn placement_cut_and_library_commands() {
+        let a = app("cube(1);");
+        let out = a.ok("place --x 12.5").await;
+        assert!(out.contains("placed at 12.5, 0 mm"), "{out}");
+        assert_eq!(a.last("print.place"), json!({ "x": 12.5 }));
+        let out = a.ok("cut --axis z --at 4 --keep high").await;
+        assert!(out.contains("keeping the high side of z = 4") && out.contains("supports auto"), "{out}");
+        assert!(a.ok("cut").await.contains("keeping the high side"));
+        let out = a.ok("arrange").await;
+        assert!(out.contains("turned 90°") && out.contains("fits the Test printer"), "{out}");
+        let out = a.ok("library ls").await;
+        assert!(out.contains("sonic  Sonic  165.8×71.3×170 mm  .prz  <- this project"), "{out}");
+        assert!(out.contains("plain  Plain") && out.contains("  *"), "{out}");
+        assert!(out.contains("One  0.03 mm, 8 s, bottom 24 s x25") && out.contains("still lacks: printing.resin.name"), "{out}");
+        assert!(a.err("library add").await.contains("one https URL"));
     }
 
     #[tokio::test]

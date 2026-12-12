@@ -1,5 +1,7 @@
 import { freshBook } from "./chat/book";
 import type { FcProject } from "./types";
+import { DEFAULT_PRINTER_DEF } from "./print/presets";
+import { DEFAULT_RESIN } from "./print/resin";
 import sampleScad from "./sample.scad?raw";
 
 export const DEFAULT_SETTINGS: FcProject["settings"] = {
@@ -14,9 +16,17 @@ export const DEFAULT_SETTINGS: FcProject["settings"] = {
     previewQuality: 48,
   },
   printing: {
-    printer: "Elegoo Mars 5",
+    printer: DEFAULT_PRINTER_DEF.id,
+    printerDef: DEFAULT_PRINTER_DEF,
+    resin: DEFAULT_RESIN,
     minWall: 0.6,
     tilt: 30,
+    spin: 0,
+    scale: 1,
+    mirror: false,
+    place: { x: 0, y: 0 },
+    cut: null,
+    zones: [],
     supports: {
       enabled: false,
       tipRadius: 0.2,

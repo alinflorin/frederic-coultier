@@ -277,7 +277,24 @@
       "auto": "automat",
       "manual": "manual"
     },
-    "partColors": "Colorează fiecare parte"
+    "partColors": "Colorează fiecare parte",
+    "orientTitle": "Orientarea pe platformă",
+    "spin": "Rotire",
+    "spinHint": "Rotire în jurul axei verticale, înainte de înclinare. „Aranjează” găsește una bună.",
+    "scale": "Scară",
+    "mirror": "Imprimă imaginea în oglindă (cealaltă mână a unei perechi)",
+    "placeX": "Deplasare X",
+    "placeY": "Deplasare Y",
+    "placeHint": "Unde stă piesa pe platformă; se aplică cu suporturile pornite, ca înclinarea.",
+    "arrange": "Aranjează",
+    "placeReset": "Resetează deplasarea",
+    "cut": "Plan de tăiere",
+    "cutHint": "Imprimă doar o parte a unui plan prin model (coordonatele modelului).",
+    "cutHigh": "păstrează partea de sus",
+    "cutLow": "păstrează partea de jos",
+    "cutOff": "Fără tăiere",
+    "arrangeFits": "Rotit cu {{spin}}° și centrat: {{size}} mm, încape pe platformă.",
+    "arrangeNoFit": "Rotit cu {{spin}}° și centrat: {{size}} mm, NU încape pe platformă."
   },
   "metal": {
     "silver925": "Argint 925",
@@ -323,8 +340,12 @@
     "presetTitle": "Presetare",
     "preflight": "Înainte să imprimi",
     "preset": {
-      "mars5": {
-        "name": "Elegoo Mars 5",
+      "custom": {
+        "name": "Personalizat",
+        "about": "Alegi singur formatul și pașii"
+      },
+      "resin": {
+        "name": "{{printer}}",
         "about": "STL binar, suporturi și canal de turnare ca în proiect, fără simplificare",
         "check": {
           "fits": {
@@ -345,14 +366,10 @@
           }
         },
         "hint": {
-          "layer": "Înălțimea stratului 0,05 mm (0,025 mm pentru detalii fine, ca ghearele mici).",
+          "layer": "Folosește înălțimea stratului și expunerea din fișa tehnică a rășinii și testează expunerea pe mașina ta.",
           "orientation": "Înclinare 30–45° cu fețele vizibile departe de suporturi; ține piesa ridicată de platformă cu un raft.",
-          "slicer": "Deschide STL-ul în ElegooSlicer sau Chitubox, alege Mars 5 și un profil de rășină pentru turnare; verifică previzualizarea insulelor înainte de feliere."
+          "slicer": "Deschide STL-ul în slicer, alege {{printer}} și un profil de rășină pentru turnare; verifică previzualizarea insulelor înainte de feliere."
         }
-      },
-      "custom": {
-        "name": "Personalizat",
-        "about": "Alegi singur formatul și pașii"
       }
     },
     "format": "Format",
@@ -645,5 +662,27 @@
       "inflate": "Umflă",
       "flatten": "Aplatizează"
     }
+  },
+  "library": {
+    "title": "Rășină",
+    "resin": "Rășină",
+    "noResin": "(niciuna aleasă)",
+    "noProfile": "{{bed}} mm · fără profil de slicer: doar verificări de încadrare și STL",
+    "resinMissing": "Mai lipsește, ca să poată fi feliată: {{what}}.",
+    "layerHeight": "Înălțimea stratului",
+    "exposure": "Expunere",
+    "bottomExposure": "Expunere strat de jos",
+    "bottomLayers": "Straturi de jos",
+    "liftDistance": "Distanța de ridicare",
+    "liftSpeed": "Viteza de ridicare",
+    "retractSpeed": "Viteza de retragere",
+    "deviceTitle": "Imprimante și rășini pe acest dispozitiv",
+    "remove": "Elimină {{name}}",
+    "urlPlaceholder": "Link https:// către un fișier de imprimantă sau rășină",
+    "fromUrl": "Importă din link",
+    "fromFile": "Importă fișier…",
+    "reset": "Restaurează lista inclusă",
+    "imported": "Importat: {{what}}.",
+    "note": "Fișiere: .toml de mașină sau rășină Encrust, .json Owl, .ini PrusaSlicer. Un link se descarcă doar când apeși butonul. Proiectul își păstrează propria copie a imprimantei și rășinii folosite."
   }
 }

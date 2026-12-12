@@ -653,9 +653,17 @@ export class Viewer {
     };
   }
 
-  /** Model → scene: the tilt (degrees about X) and lift of the piece as printed; 0, 0 for the piece as modelled. */
-  setFrame(tiltDeg: number, lift: number) {
-    this.frame.makeRotationX(THREE.MathUtils.degToRad(tiltDeg)).setPosition(0, 0, lift);
+  /**
+   * Model → scene: T · Rx · Rz · S of the piece as printed (tilt about X, turn about Z, scale, mirror = scale -x, the
+   * offset on the plate and the lift); the identity for the piece as modelled.
+   */
+  setFrame(o: { tilt: number; spin: number; scale: number; mirror: boolean; place: [number, number] }, lift: number) {
+    const deg = THREE.MathUtils.degToRad;
+    this.frame
+      .makeTranslation(o.place[0], o.place[1], lift)
+      .multiply(new THREE.Matrix4().makeRotationX(deg(o.tilt)))
+      .multiply(new THREE.Matrix4().makeRotationZ(deg(o.spin)))
+      .multiply(new THREE.Matrix4().makeScale(o.mirror ? -o.scale : o.scale, o.scale, o.scale));
     this.frameInv.copy(this.frame).invert();
     this.diag.matrix.copy(this.frame);
     this.diag.matrixWorldNeedsUpdate = true;

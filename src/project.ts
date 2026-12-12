@@ -1,7 +1,7 @@
 import { portableBook, readBook } from "./chat/book";
-import { DEFAULT_SETTINGS } from "./defaults";
 import { readHistory } from "./history";
 import { getPref, setPref } from "./prefs";
+import { normalizeSettings } from "./settingsNorm";
 import type { FcProject, SourceFile, Support, SupportsData } from "./types";
 
 /** What the Rust side reads from and writes to a .fc file. */
@@ -15,18 +15,6 @@ export interface WireProject {
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** Fills anything missing or mistyped in `loaded` from `defaults`, so older or hand-edited files still open. */
-function mergeDeep<T>(defaults: T, loaded: unknown): T {
-  if (!isObject(defaults) || !isObject(loaded)) {
-    return typeof loaded === typeof defaults && loaded !== null ? (loaded as T) : defaults;
-  }
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(defaults)) {
-    out[key] = mergeDeep(defaults[key], loaded[key]);
-  }
-  return out as T;
-}
 
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 
@@ -43,7 +31,7 @@ export function fromWire(w: WireProject): FcProject {
   return {
     formatVersion: 1,
     files: w.files,
-    settings: mergeDeep(DEFAULT_SETTINGS, w.settings),
+    settings: normalizeSettings(w.settings),
     supports: readSupports(w.supports),
     chats: readBook(w.chat),
     history: readHistory(w.history),
