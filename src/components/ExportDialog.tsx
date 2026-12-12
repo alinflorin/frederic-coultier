@@ -5,13 +5,10 @@ import { EXPORT_FORMATS, type PrintLayout } from "../api";
 import type { ExportFormat, FcProject } from "../types";
 import { Dialog } from "./Dialog";
 import { Check, Section } from "./form";
+import { exportPick, type ExportPick, type ExportPresetId } from "../exportPick";
+import { resinMissing } from "../print/resin";
 
-export interface ExportPick {
-  supports: boolean;
-  simplify: boolean;
-  sprue: boolean;
-  hollow: boolean;
-}
+export type { ExportPick } from "../exportPick";
 
 export function ExportDialog({
   project,
@@ -37,15 +34,14 @@ export function ExportDialog({
 }) {
   const { t } = useTranslation();
   const canSupports = project.settings.printing.supports.enabled && project.supports.list.length > 0;
-  const pick0 = (): ExportPick => ({
-    supports: canSupports,
-    simplify: false,
-    // a casting master is burned out, so it stays solid; a piece printed directly may be hollowed
-    sprue: false,
-    hollow: project.settings.material.process !== "casting" && project.settings.printing.hollow.enabled,
-  });
+  const [preset, setPreset] = useState<ExportPresetId>("printer");
   const [format, setFormat] = useState<ExportFormat>("stl-bin");
-  const [pick, setPick] = useState<ExportPick>(pick0);
+  const [pick, setPick] = useState<ExportPick>(() => exportPick(project, "printer", canSupports));
+  const choose = (id: ExportPresetId) => {
+    setPreset(id);
+    setFormat("stl-bin");
+    setPick(exportPick(project, id, canSupports));
+  };
   // what to check before sending to the printer
   const pr = project.settings.printing;
   const bed = pr.printerDef.bed.join(" × ");
@@ -53,6 +49,7 @@ export function ExportDialog({
     { ok: layout ? layout.fits : null, key: "fits", values: { bed } },
     { ok: canSupports, key: "supports", values: { n: project.supports.list.length } },
     ...(pr.tilt !== 0 ? [{ ok: true, key: "tilt", values: { tilt: pr.tilt } }] : []),
+    { ok: resinMissing(pr.resin).length === 0, key: "resin" },
     ...(project.settings.material.process === "casting" ? [{ ok: pick.sprue, key: "sprue" }] : []),
   ];
   const sliceable = !!pr.printerDef.toml;
@@ -105,6 +102,19 @@ export function ExportDialog({
         {pr.resin.name && <Text c="dimmed" fz={13}>{pr.resin.layerHeight} mm · {pr.resin.exposure} s</Text>}
       </Group>
       <Button variant="subtle" size="compact-xs" px={0} onClick={onPrinting}>{t("export.changePrinter")}</Button>
+      <Section>{t("export.presetTitle")}</Section>
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={8} role="radiogroup" aria-label={t("export.presetTitle")}>
+        <UnstyledButton role="radio" aria-checked={preset === "printer"} {...card(preset === "printer")} onClick={() => choose("printer")}>
+          <Text fw={700} inherit>{pr.printerDef.name}</Text>
+          <Text c="dimmed" inherit>{t("export.preset.printer.about")}</Text>
+        </UnstyledButton>
+        <UnstyledButton role="radio" aria-checked={preset === "custom"} {...card(preset === "custom")} onClick={() => choose("custom")}>
+          <Text fw={700} inherit>{t("export.preset.custom.name")}</Text>
+          <Text c="dimmed" inherit>{t("export.preset.custom.about")}</Text>
+        </UnstyledButton>
+      </SimpleGrid>
+      {preset === "printer" && (
+      <>
       <List listStyleType="none" aria-label={t("export.preflight")} mt={10} mb={4} spacing={3} fz={13}>
         {checks.map((c) => (
           <List.Item key={c.key} c={c.ok === null ? "dimmed" : c.ok ? undefined : "var(--bad)"}>
@@ -117,6 +127,8 @@ export function ExportDialog({
           <List.Item key={h}>{t(`export.hint.${h}`, { printer: pr.printerDef.name })}</List.Item>
         ))}
       </List>
+      </>
+      )}
 
       <Section>{t("export.format")}</Section>
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={8} role="radiogroup" aria-label={t("export.format")}>

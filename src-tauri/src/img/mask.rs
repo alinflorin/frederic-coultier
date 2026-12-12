@@ -382,10 +382,7 @@ pub fn trace_loops(m: &Mask) -> Vec<Loop> {
             let mut pts: Vec<Pt> = Vec::new();
             let mut cur = start;
             let mut prev_dir: i32 = -1;
-            loop {
-                let Some(outs) = next.get_mut(&cur).filter(|v| !v.is_empty()) else {
-                    break;
-                };
+            while let Some(outs) = next.get_mut(&cur).filter(|v| !v.is_empty()) {
                 let mut pick = 0;
                 if outs.len() > 1 && prev_dir >= 0 {
                     // at a pinch point turn consistently so diagonal neighbours stay separate

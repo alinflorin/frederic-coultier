@@ -384,6 +384,11 @@
   "export": {
     "title": "Export",
     "preflight": "Before you print",
+    "presetTitle": "For",
+    "preset": {
+      "printer": { "about": "Binary STL, exact shape, supports merged, sprue for casting masters." },
+      "custom": { "name": "Custom", "about": "Pick the format and steps yourself." }
+    },
     "format": "Format",
     "options": "Options",
     "action": "Export",
@@ -428,6 +433,10 @@
       "supports": {
         "ok": "{{n}} supports will be exported with the piece.",
         "warn": "No supports to export. Resin prints need them: enable and generate them in Project settings → Printing."
+      },
+      "resin": {
+        "ok": "A resin is set.",
+        "warn": "No resin set: pick one in Project settings → Printing, or set its numbers by hand."
       },
       "tilt": {
         "ok": "Printed tilted {{tilt}}° to cut suction and layer lines on the visible faces."

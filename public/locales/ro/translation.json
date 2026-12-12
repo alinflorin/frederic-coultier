@@ -384,6 +384,11 @@
   "export": {
     "title": "Exportă",
     "preflight": "Înainte să imprimi",
+    "presetTitle": "Pentru",
+    "preset": {
+      "printer": { "about": "STL binar, formă exactă, suporturi incluse, canal de turnare pentru modelele de turnare." },
+      "custom": { "name": "Personalizat", "about": "Alegi singur formatul și pașii." }
+    },
     "format": "Format",
     "options": "Opțiuni",
     "action": "Exportă",
@@ -428,6 +433,10 @@
       "supports": {
         "ok": "{{n}} suporturi vor fi exportate cu piesa.",
         "warn": "Nu există suporturi de exportat. Imprimarea în rășină are nevoie de ele: activează-le și generează-le în Setări → Imprimare."
+      },
+      "resin": {
+        "ok": "Ai setat o rășină.",
+        "warn": "Nicio rășină setată: alege una în Setările proiectului → Imprimare sau pune-i valorile de mână."
       },
       "tilt": {
         "ok": "Se imprimă înclinat cu {{tilt}}° pentru mai puțină succiune și linii de strat pe fețele vizibile."
