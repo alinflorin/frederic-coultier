@@ -41,6 +41,12 @@ fn can_self_update() -> bool {
     !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
 }
 
+/// Writes a text file the user picked in a save dialog (the chat's raw log).
+#[tauri::command]
+fn write_text_file(path: PathBuf, text: String) -> Result<(), String> {
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 #[tauri::command]
 fn open_project(path: PathBuf) -> Result<Project, String> {
     let mut p = project::read_project(&path).map_err(|e| e.to_string())?;
@@ -804,6 +810,7 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             can_self_update,
+            write_text_file,
             clear_assets,
             list_assets,
             import_mesh,

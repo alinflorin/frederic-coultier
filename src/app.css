@@ -138,3 +138,6 @@ html[data-glass="off"] .pane, html[data-glass="off"] .glass, html[data-glass="of
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 html[data-glass="off"] .scene { display: none; }
+
+/* syntax colours of the code in chat tool cards */
+.tk-kw{color:#c678dd}.tk-str{color:#2f9e5b}.tk-num{color:#d08a1c}.tk-com{color:#8a8f98;font-style:italic}.tk-fn{color:#3b82f6}.tk-prop{color:#4aa3b5}

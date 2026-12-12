@@ -137,7 +137,16 @@
     "effort": "Thinking level",
     "effortDefault": "Agent default",
     "upload": "Upload image",
-    "sketch": "Sketch image"
+    "sketch": "Sketch image",
+    "downloadLog": "Download raw log",
+    "downloadLogHint": "Save the whole conversation as a JSON file: messages, thinking, tool calls with their code and results, usage",
+    "toolSteps": "{{count}} steps",
+    "toolCode": "code",
+    "toolRunning": "running…",
+    "toolFailed": "failed",
+    "toolAll": "Show all ({{count}} characters)",
+    "toolLess": "Show less",
+    "toolEarlier": "{{count}} earlier calls"
   },
   "preview": {
     "title": "Preview",

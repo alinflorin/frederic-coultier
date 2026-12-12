@@ -124,6 +124,14 @@ export function pickExportPath(name: string, format: ExportFormat): Promise<stri
 /** Where a sliced file may go: the printer's own extension (`prz`, `goo`, ...). */
 export const sliceExtension = (p: PrinterDef) => p.output || "goo";
 
+/** Asks where to save the chat's raw log (JSON) and writes it there; false when the dialog was cancelled. */
+export async function saveRawLog(fileName: string, text: string): Promise<boolean> {
+  const path = await save({ defaultPath: fileName, filters: [{ name: "JSON", extensions: ["json"] }] });
+  if (!path) return false;
+  await invoke<void>("write_text_file", { path, text });
+  return true;
+}
+
 export function pickSlicePath(name: string, printer: PrinterDef): Promise<string | null> {
   const ext = sliceExtension(printer);
   return save({ defaultPath: `${safeName(name)}.${ext}`, filters: [{ name: printer.name, extensions: [ext] }] });

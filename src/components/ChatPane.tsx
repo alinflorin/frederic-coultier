@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { SketchDialog } from "./SketchDialog";
-import { ActionIcon, Box, Button, Checkbox, CloseButton, Collapse, Group, Image, Indicator, Loader, Menu, NativeSelect, Popover, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton, type BoxProps } from "@mantine/core";
+import { ActionIcon, Box, Button, Checkbox, CloseButton, Collapse, Group, Image, Indicator, Loader, Menu, Modal, NativeSelect, Popover, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton, type BoxProps } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { EngineInfo, ModelInfo } from "../chat/engines";
 import type { Live } from "../chat/useAgentChat";
+import { cutText, isCodeTool, summarizeCode, toolTitle } from "../chat/toolSummary";
+import { highlightJs } from "../chat/highlight";
+import { rawLogFileName, rawLogJson } from "../chat/rawLog";
+import { saveRawLog } from "../api";
 import type { Attached, ChatLog, Limit, ChatMessage, Step, ToolCall } from "../types";
 import { Icon } from "./Icon";
 import { setChimeOn, useChime } from "../chime";
@@ -89,36 +93,82 @@ function Thought({ text, open }: { text: string; open?: boolean }) {
   );
 }
 
-/** The tool calls of one answer, each folded up until clicked: what was asked, what came back, pictures included. */
+/** Code of a tool call, coloured when it is JavaScript. */
+function Code({ code, js, style }: { code: string; js: boolean; style: React.CSSProperties }) {
+  const spans = useMemo(() => (js ? highlightJs(code) : null), [code, js]);
+  return (
+    <Box component="pre" style={style}>
+      {spans ? spans.map((s, i) => (s.cls ? <span key={i} className={s.cls}>{s.text}</span> : s.text)) : code}
+    </Box>
+  );
+}
+
+/** One tool call: a line saying what it did and how it went, folded up until clicked; inside, the code, what it printed (cut when long) and its pictures. */
+function ToolCard({ c, onPicture }: { c: ToolCall; onPicture: (src: string) => void }) {
+  const { t } = useTranslation();
+  const [all, setAll] = useState(false);
+  const isCode = isCodeTool(c.name);
+  const out = { margin: 0, padding: "6px 8px", fontSize: 11.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 260, overflow: "auto", borderTop: "1px solid color-mix(in srgb, var(--text) 12%, transparent)" } as const;
+  const steps = isCode && c.input ? summarizeCode(c.input).reduce((k, s) => k + s.count, 0) : 0;
+  const texts = c.output.filter((p) => p.type === "text").map((p) => p.text).join("\n");
+  const shown = all ? { text: texts, cut: false } : cutText(texts);
+  const pictures = c.output.filter((p) => p.type === "image");
+  return (
+    <Fold
+      tone={c.error ? "var(--bad)" : TONES.tool}
+      icon={!c.done ? "play" : c.error ? "warn" : "check"}
+      mb={0}
+      head={
+        <>
+          <Text span inherit ff="monospace" fw={600} style={{ flex: "none" }}>{isCode ? t("chat.toolCode") : c.name}</Text>
+          {c.input && <Text span inherit ff="monospace" c="dimmed" truncate="end" style={{ minWidth: 0 }}>{isCode ? toolTitle(c.input) : c.input.split("\n")[0]}</Text>}
+          {steps > 1 && <Text span inherit c="dimmed" style={{ flex: "none" }}>{t("chat.toolSteps", { count: steps })}</Text>}
+          <Text span inherit c="dimmed" style={{ flex: "none" }}>{!c.done ? t("chat.toolRunning") : c.error ? t("chat.toolFailed") : ""}</Text>
+        </>
+      }
+    >
+      {c.input && <Code code={c.input} js={isCode} style={out} />}
+      {texts && (
+        <Box>
+          <Box component="pre" style={{ ...out, color: c.error ? "var(--bad)" : undefined }}>{shown.text}{shown.cut ? "\n…" : ""}</Box>
+          {(shown.cut || (all && texts.length > 1500)) && (
+            <Button size="compact-xs" variant="subtle" onClick={() => setAll((v) => !v)}>{all ? t("chat.toolLess") : t("chat.toolAll", { count: texts.length })}</Button>
+          )}
+        </Box>
+      )}
+      {pictures.length > 0 && (
+        <Group gap={6} p={6} wrap="wrap" bd="0 solid var(--border)" style={{ borderTopWidth: 1 }}>
+          {pictures.map((p, j) => {
+            const src = `data:${p.mime};base64,${p.data}`;
+            return (
+              <UnstyledButton key={j} onClick={() => onPicture(src)} aria-label={t("chat.picture")} title={t("chat.picture")}>
+                <Image alt={t("chat.picture")} src={src} h={96} w="auto" fit="contain" style={{ borderRadius: 6 }} />
+              </UnstyledButton>
+            );
+          })}
+        </Group>
+      )}
+    </Fold>
+  );
+}
+
+/** The tool calls of one answer. Long runs show the latest few and fold the earlier ones away. */
+const RECENT = 4;
 function Tools({ tools }: { tools: ToolCall[] }) {
   const { t } = useTranslation();
-  const out = { margin: 0, padding: "6px 8px", fontSize: 11.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 260, overflow: "auto", borderTop: "1px solid color-mix(in srgb, var(--text) 12%, transparent)" } as const;
+  const [older, setOlder] = useState(false);
+  const [zoom, setZoom] = useState<string | null>(null);
+  const hidden = !older && tools.length > RECENT + 1 ? tools.length - RECENT : 0;
+  const list = hidden ? tools.slice(hidden) : tools;
   return (
     <Stack gap={4} mb={8} fz={12} style={{ minWidth: 0, whiteSpace: "normal" }}>
-      {tools.map((c, i) => (
-        <Fold
-          key={c.id || i}
-          tone={c.error ? "var(--bad)" : TONES.tool}
-          icon="wrench"
-          mb={0}
-          head={
-            <>
-              <Text span inherit ff="monospace" fw={600} style={{ flex: "none" }}>{c.name}</Text>
-              {c.input && <Text span inherit ff="monospace" c="dimmed" truncate="end" style={{ minWidth: 0 }}>{c.input.split("\n")[0]}</Text>}
-              {!c.done && <Text span inherit c="dimmed">…</Text>}
-            </>
-          }
-        >
-          {c.input && <Box component="pre" style={out}>{c.input}</Box>}
-          {c.output.map((p, j) =>
-            p.type === "text" ? (
-              <Box component="pre" key={j} style={out}>{p.text}</Box>
-            ) : (
-              <Image key={j} alt={t("chat.picture")} src={`data:${p.mime};base64,${p.data}`} bd="0 solid var(--border)" style={{ borderTopWidth: 1, borderRadius: "0 0 8px 8px", maxWidth: "100%", height: "auto" }} />
-            ),
-          )}
-        </Fold>
-      ))}
+      {hidden > 0 && (
+        <Button size="compact-xs" variant="subtle" color="gray" onClick={() => setOlder(true)}>{t("chat.toolEarlier", { count: hidden })}</Button>
+      )}
+      {list.map((c, i) => <ToolCard key={c.id || i} c={c} onPicture={setZoom} />)}
+      <Modal opened={zoom !== null} onClose={() => setZoom(null)} size="auto" centered withCloseButton={false} padding={4}>
+        {zoom && <Image alt={t("chat.picture")} src={zoom} mah="80vh" maw="80vw" fit="contain" />}
+      </Modal>
     </Stack>
   );
 }
@@ -295,6 +345,7 @@ export function ChatPane({
   const endRef = useRef<HTMLDivElement>(null);
   const chime = useChime();
   const busy = working !== null;
+  const activeLog = conversations.find((c) => c.id === activeId);
   const state = unavailable ? "unavailable" : working === "compact" ? "compacting" : working ? "working" : error ? "error" : "idle";
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -413,6 +464,9 @@ export function ChatPane({
                   {sure ? t("chat.deleteSure") : t("chat.delete")}
                 </Button>
               </Group>
+              <Button size="compact-sm" variant="default" fw={500} disabled={!activeLog || activeLog.messages.length === 0} onClick={() => activeLog && void saveRawLog(rawLogFileName(activeLog), rawLogJson(activeLog))} title={t("chat.downloadLogHint")}>
+                {t("chat.downloadLog")}
+              </Button>
             </Stack>
           </Popover.Dropdown>
         </Popover>

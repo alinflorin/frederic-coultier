@@ -137,7 +137,16 @@
     "effort": "Nivel de gândire",
     "effortDefault": "Implicit agent",
     "upload": "Încarcă imagine",
-    "sketch": "Desenează o schiță"
+    "sketch": "Desenează o schiță",
+    "downloadLog": "Descarcă jurnalul brut",
+    "downloadLogHint": "Salvează toată conversația ca fișier JSON: mesaje, gândire, apeluri de unelte cu codul și rezultatele lor, consum",
+    "toolSteps": "{{count}} pași",
+    "toolCode": "cod",
+    "toolRunning": "rulează…",
+    "toolFailed": "eșuat",
+    "toolAll": "Arată tot ({{count}} caractere)",
+    "toolLess": "Arată mai puțin",
+    "toolEarlier": "{{count}} apeluri anterioare"
   },
   "preview": {
     "title": "Previzualizare",

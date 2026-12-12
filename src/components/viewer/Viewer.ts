@@ -10,6 +10,8 @@ import type { ShadingMode } from "../../types";
 import { measure, type Measurement, type P3 } from "./measure";
 import { BvhBuilder } from "./bvh";
 import { type MeshBuf, shadedMesh } from "./geometry";
+import { wheelFactor, zoomToward } from "./zoom";
+import { type OverlayData, angleDelta, ballRings, cutGeometry, ringValue, snap01 } from "./overlay";
 
 const AXIS_COLOR = { x: "#e0524d", y: "#52b86a", z: "#4b8fe0" };
 /** Full-size layer for the dimension labels and axis ticks drawn over the canvas. */
@@ -105,6 +107,37 @@ export interface Probe {
   /** Degrees between the build direction and the surface normal: 0 faces up, 90 is a wall, 180 a ceiling. */
   incline: number;
 }
+
+/** What a left drag on the piece does: nothing special (orbit), moves it on the plate (with the rotation rings when `rotate`), or paints. */
+export type ViewerTool = { kind: "orbit" } | { kind: "place"; rotate: boolean } | { kind: "paint" };
+
+/** The piece's place on the plate while it is dragged (`done` when the button is released). */
+export interface PlaceEvent {
+  place: [number, number];
+  spin: number;
+  tilt: number;
+  done: boolean;
+}
+
+/** The plane of a cut, in model coordinates. */
+export interface CutPlane {
+  axis: "x" | "y" | "z";
+  at: number;
+  keep: "low" | "high";
+}
+
+interface Pose {
+  tilt: number;
+  spin: number;
+  scale: number;
+  mirror: boolean;
+  place: [number, number];
+}
+
+type Drag =
+  | { kind: "move"; start: THREE.Vector3; plane: THREE.Plane; place0: [number, number] }
+  | { kind: "ring"; param: "tilt" | "spin"; centre: THREE.Vector3; axis: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3; angle0: number; value0: number }
+  | { kind: "paint" };
 
 export interface ViewerStats {
   size: [number, number, number];
@@ -265,6 +298,23 @@ export class Viewer {
   private measureLabels: { el: HTMLElement; at: THREE.Vector3 }[] = [];
   private rc = new THREE.Raycaster();
 
+  // print view: the pose of the piece on the plate, dragging it, the rings, the build volume, drawings over the piece
+  private basePose: Pose = { tilt: 0, spin: 0, scale: 1, mirror: false, place: [0, 0] };
+  private pose: Pose = { tilt: 0, spin: 0, scale: 1, mirror: false, place: [0, 0] };
+  private lift = 0;
+  private tool: ViewerTool = { kind: "orbit" };
+  private drag: Drag | null = null;
+  private rings = new THREE.Group();
+  /** Drawings in the piece's own coordinates (layer outline, zones, cut plane); they follow the frame. */
+  private over = new THREE.Group();
+  private overItems = new Map<string, THREE.Object3D>();
+  private cutDef: CutPlane | null = null;
+  private bedOutline: THREE.LineLoop | null = null;
+  private bedUniforms = { uFcBedOn: { value: 0 }, uFcBed: { value: new THREE.Vector3(1e9, 1e9, 1e9) } };
+  /** Set by the owner: the piece was dragged on the plate; a brush stroke passed a point of the piece (model coordinates), null at its end. */
+  onPlace: ((e: PlaceEvent) => void) | null = null;
+  onPaint: ((p: P3 | null) => void) | null = null;
+
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -298,6 +348,13 @@ export class Viewer {
     this.diag.renderOrder = 10;
     this.tools.renderOrder = 11;
     this.scene.add(this.diag, this.tools);
+    this.over.matrixAutoUpdate = false;
+    this.over.renderOrder = 10;
+    this.rings.visible = false;
+    this.scene.add(this.over, this.rings);
+    for (const m of [this.supportMat, this.sprueMat]) this.patchOverhang(m, false);
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const) host.addEventListener(type, this.onPointer, true);
+    host.addEventListener("wheel", this.onWheel, { capture: true, passive: false });
     (this.rc as THREE.Raycaster & { firstHitOnly?: boolean }).firstHitOnly = true;
     this.patchOverhang(this.metalMat);
 
@@ -385,9 +442,25 @@ export class Viewer {
   }
 
 
-  /** Gives a material the overhang tint (shared uniforms, so one switch drives them all). */
-  private patchOverhang(mat: THREE.MeshStandardMaterial) {
+  /**
+   * Gives a material the build-volume tint (what leaves the plate's x/y or its height goes red, in print view) and,
+   * with `over`, the overhang tint (shared uniforms, so one switch drives them all).
+   */
+  private patchOverhang(mat: THREE.MeshStandardMaterial, over = true) {
     mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.bedUniforms);
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vFcWorld;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvFcWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uFcBedOn;\nuniform vec3 uFcBed;\nvarying vec3 vFcWorld;")
+        .replace(
+          "#include <dithering_fragment>",
+          `#include <dithering_fragment>
+          if (uFcBedOn > 0.5 && (abs(vFcWorld.x) > uFcBed.x || abs(vFcWorld.y) > uFcBed.y || vFcWorld.z > uFcBed.z))
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.1, 0.1), 0.85);`,
+        );
+      if (!over) return;
       Object.assign(sh.uniforms, this.overUniforms);
       // tints the faces that overhang, from the face's own normal (not the smoothed one)
       sh.fragmentShader = sh.fragmentShader
@@ -403,6 +476,7 @@ export class Viewer {
           }`,
         );
     };
+    mat.customProgramCacheKey = () => (over ? "fc-over-bed" : "fc-bed");
   }
 
   /** Draws the parts of the piece each in its own colour (null = back to the one mesh). The piece's single mesh stays for picking. */
@@ -569,6 +643,8 @@ export class Viewer {
       metalVolumeMm3: body3.volume,
     };
     this.shown = { mesh: mesh as MeshBuf, sprue, stats };
+    this.applyLive();
+    this.rebuildCut();
     return stats;
   }
 
@@ -653,22 +729,360 @@ export class Viewer {
     };
   }
 
-  /**
-   * Model → scene: T · Rx · Rz · S of the piece as printed (tilt about X, turn about Z, scale, mirror = scale -x, the
-   * offset on the plate and the lift); the identity for the piece as modelled.
-   */
-  setFrame(o: { tilt: number; spin: number; scale: number; mirror: boolean; place: [number, number] }, lift: number) {
+  private frameOf(o: Pose, lift: number): THREE.Matrix4 {
     const deg = THREE.MathUtils.degToRad;
-    this.frame
+    return new THREE.Matrix4()
       .makeTranslation(o.place[0], o.place[1], lift)
       .multiply(new THREE.Matrix4().makeRotationX(deg(o.tilt)))
       .multiply(new THREE.Matrix4().makeRotationZ(deg(o.spin)))
       .multiply(new THREE.Matrix4().makeScale(o.mirror ? -o.scale : o.scale, o.scale, o.scale));
+  }
+
+  /**
+   * Model → scene: T · Rx · Rz · S of the piece as printed (tilt about X, turn about Z, scale, mirror = scale -x, the
+   * offset on the plate and the lift); the identity for the piece as modelled. The piece's mesh is already in this
+   * frame; dragging it on the plate moves it by the difference between the dragged pose and this one.
+   */
+  setFrame(o: Pose, lift: number) {
+    this.basePose = { tilt: o.tilt, spin: o.spin, scale: o.scale, mirror: o.mirror, place: [o.place[0], o.place[1]] };
+    this.pose = { ...this.basePose, place: [...this.basePose.place] };
+    this.lift = lift;
+    this.frame.copy(this.frameOf(this.pose, lift));
     this.frameInv.copy(this.frame).invert();
-    this.diag.matrix.copy(this.frame);
+    this.drag = null;
+    this.applyLive();
+    this.rebuildCut();
+  }
+
+  /** Draws the piece (and what is drawn in its coordinates) in the dragged pose. */
+  private applyLive() {
+    const live = this.frameOf(this.pose, this.lift);
+    this.diag.matrix.copy(live);
     this.diag.matrixWorldNeedsUpdate = true;
+    this.over.matrix.copy(live);
+    this.over.matrixWorldNeedsUpdate = true;
+    if (this.model) {
+      this.model.matrixAutoUpdate = false;
+      this.model.matrix.copy(live).multiply(this.frameInv);
+      this.model.matrixWorldNeedsUpdate = true;
+    }
+    // supports are made for the pose they were laid out in: they only follow a move, not a turn
+    if (this.supportMesh) this.supportMesh.visible = this.pose.tilt === this.basePose.tilt && this.pose.spin === this.basePose.spin;
+    this.updateRings();
     this.dirty = true;
   }
+
+  /** A scene point as a point of the piece (the dragged pose undone). */
+  private toModel(p: THREE.Vector3): P3 {
+    const q = p.clone().applyMatrix4(this.frameOf(this.pose, this.lift).invert());
+    return [q.x, q.y, q.z];
+  }
+
+  /** What a left drag on the piece does (see `ViewerTool`). */
+  setTool(t: ViewerTool) {
+    this.tool = t;
+    if (t.kind === "orbit") this.endDrag();
+    this.renderer.domElement.style.cursor = t.kind === "paint" ? "crosshair" : "";
+    this.updateRings();
+  }
+
+  /**
+   * The build volume (plate width, depth, height; null = off): in print view what leaves it is tinted red and the
+   * plate's outline is drawn. The plate is centred on the scene's origin.
+   */
+  setBed(size: P3 | null) {
+    this.bedUniforms.uFcBedOn.value = size ? 1 : 0;
+    if (size) this.bedUniforms.uFcBed.value.set(size[0] / 2, size[1] / 2, size[2]);
+    if (this.bedOutline) {
+      this.scene.remove(this.bedOutline);
+      this.bedOutline.geometry.dispose();
+      (this.bedOutline.material as THREE.Material).dispose();
+      this.bedOutline = null;
+    }
+    if (size) {
+      const [hx, hy] = [size[0] / 2, size[1] / 2];
+      const g = new THREE.BufferGeometry().setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute([-hx, -hy, 0.03, hx, -hy, 0.03, hx, hy, 0.03, -hx, hy, 0.03], 3),
+      );
+      this.bedOutline = new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color: 0xd4a24c }));
+      this.scene.add(this.bedOutline);
+    }
+    this.dirty = true;
+  }
+
+  /** Drawings in the piece's coordinates under a key (null removes them): line segments and balls, all of one colour. */
+  setOverlay(key: string, d: OverlayData | null) {
+    this.dropOverlay(key);
+    if (!d) return;
+    const group = new THREE.Group();
+    const color = new THREE.Color(d.color);
+    const [w, h] = this.viewSize();
+    if (d.segments && d.segments.length >= 6) {
+      const g = new LineSegmentsGeometry().setPositions(Array.from(d.segments));
+      const mat = new LineMaterial({ color: color.getHex(), linewidth: 2.5, depthTest: false, transparent: true });
+      mat.resolution.set(w, h);
+      this.lineMats.push(mat);
+      const l = new LineSegments2(g, mat);
+      l.renderOrder = 10;
+      group.add(l);
+    }
+    if (d.balls?.length) {
+      const g = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(ballRings(d.balls), 3));
+      const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.85 }));
+      l.renderOrder = 10;
+      group.add(l);
+    }
+    this.putOverlay(key, group);
+  }
+
+  private putOverlay(key: string, obj: THREE.Object3D) {
+    this.over.add(obj);
+    this.overItems.set(key, obj);
+    this.dirty = true;
+  }
+
+  private dropOverlay(key: string) {
+    const old = this.overItems.get(key);
+    if (!old) return;
+    this.over.remove(old);
+    this.overItems.delete(key);
+    old.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mat = m.material as THREE.Material | undefined;
+      if (mat instanceof LineMaterial) this.lineMats = this.lineMats.filter((x) => x !== mat);
+      mat?.dispose();
+    });
+    this.dirty = true;
+  }
+
+  /** Draws the plane the print is cut along, across the piece (null = none). */
+  setCutPlane(cut: CutPlane | null) {
+    this.cutDef = cut;
+    this.rebuildCut();
+  }
+
+  private rebuildCut() {
+    this.dropOverlay("cut");
+    const cut = this.cutDef;
+    if (!cut || !this.model || this.box.isEmpty()) return;
+    // the piece's bounds in its own coordinates
+    const lo = new THREE.Vector3(Infinity, Infinity, Infinity);
+    const hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+    for (const x of [this.box.min.x, this.box.max.x])
+      for (const y of [this.box.min.y, this.box.max.y])
+        for (const z of [this.box.min.z, this.box.max.z]) {
+          const q = new THREE.Vector3(x, y, z).applyMatrix4(this.frameInv);
+          lo.min(q);
+          hi.max(q);
+        }
+    const { quad, arrow } = cutGeometry(cut, [lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z]);
+    const group = new THREE.Group();
+    const color = 0xe0524d;
+    const fill = new THREE.BufferGeometry()
+      .setAttribute("position", new THREE.Float32BufferAttribute(quad.flat(), 3))
+      .setIndex([0, 1, 2, 0, 2, 3]);
+    group.add(new THREE.Mesh(fill, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
+    const border = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(quad.flat(), 3));
+    group.add(new THREE.LineLoop(border, new THREE.LineBasicMaterial({ color })));
+    const stem = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(arrow.flat(), 3));
+    group.add(new THREE.Line(stem, new THREE.LineBasicMaterial({ color })));
+    this.putOverlay("cut", group);
+  }
+
+  // ---- dragging on the plate, the rotation rings, painting ----
+
+  private ndc(clientX: number, clientY: number) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+  }
+
+  private rayAt(clientX: number, clientY: number): THREE.Ray {
+    this.camera.updateMatrixWorld();
+    this.rc.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    return this.rc.ray.clone();
+  }
+
+  /** The pivot of the piece on the plate and the two rotation axes (tilt: scene X; spin: the vertical tilted with the piece). */
+  private pivot() {
+    const centre = new THREE.Vector3(this.pose.place[0], this.pose.place[1], this.lift);
+    const spinAxis = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(this.pose.tilt));
+    return { centre, spinAxis };
+  }
+
+  private ringRadius(): number {
+    if (this.box.isEmpty()) return 20;
+    const base = new THREE.Vector3().setFromMatrixPosition(this.frame);
+    let r = 0;
+    for (const x of [this.box.min.x, this.box.max.x])
+      for (const y of [this.box.min.y, this.box.max.y]) for (const z of [this.box.min.z, this.box.max.z]) r = Math.max(r, base.distanceTo(new THREE.Vector3(x, y, z)));
+    return Math.max(8, r * 1.05);
+  }
+
+  private updateRings() {
+    const show = this.tool.kind === "place" && this.tool.rotate && !!this.model;
+    this.rings.visible = show;
+    if (!show) return;
+    if (!this.rings.children.length) {
+      for (const [param, color] of [["tilt", "#ef4444"], ["spin", "#3b82f6"]] as const) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.018, 8, 96), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 }));
+        ring.userData = { param };
+        ring.renderOrder = 999;
+        this.rings.add(ring);
+      }
+    }
+    const { centre, spinAxis } = this.pivot();
+    const r = this.ringRadius();
+    for (const ring of this.rings.children) {
+      const axis = ring.userData.param === "tilt" ? new THREE.Vector3(1, 0, 0) : spinAxis;
+      ring.position.copy(centre);
+      ring.scale.setScalar(r);
+      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis);
+    }
+    this.dirty = true;
+  }
+
+  private ringHit(clientX: number, clientY: number): "tilt" | "spin" | null {
+    if (!this.rings.visible) return null;
+    const ray = this.rayAt(clientX, clientY);
+    const { centre, spinAxis } = this.pivot();
+    const r = this.ringRadius();
+    let best: { d: number; param: "tilt" | "spin" } | null = null;
+    for (const param of ["tilt", "spin"] as const) {
+      const axis = param === "tilt" ? new THREE.Vector3(1, 0, 0) : spinAxis;
+      const p = ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(axis, centre), new THREE.Vector3());
+      if (!p) continue;
+      const d = Math.abs(p.distanceTo(centre) - r);
+      if (d < Math.max(r * 0.08, 0.5) && (!best || d < best.d)) best = { d, param };
+    }
+    return best?.param ?? null;
+  }
+
+  private ringAngle(d: { centre: THREE.Vector3; axis: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3 }, clientX: number, clientY: number): number | null {
+    const p = this.rayAt(clientX, clientY).intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(d.axis, d.centre), new THREE.Vector3());
+    if (!p) return null;
+    const w = p.sub(d.centre);
+    return Math.atan2(w.dot(d.v), w.dot(d.u));
+  }
+
+  private emitPlace(done: boolean) {
+    this.onPlace?.({ place: [this.pose.place[0], this.pose.place[1]], spin: this.pose.spin, tilt: this.pose.tilt, done });
+  }
+
+  private endDrag() {
+    if (!this.drag) return;
+    const d = this.drag;
+    this.drag = null;
+    this.controls.enabled = true;
+    if (d.kind === "paint") this.onPaint?.(null);
+    else {
+      const b = this.basePose;
+      const moved = this.pose.place[0] !== b.place[0] || this.pose.place[1] !== b.place[1] || this.pose.spin !== b.spin || this.pose.tilt !== b.tilt;
+      if (moved) this.emitPlace(true);
+    }
+  }
+
+  private paintAt(clientX: number, clientY: number) {
+    const hit = this.cast(clientX, clientY);
+    if (!hit || (hit.object as THREE.Mesh).material === this.supportMat) return;
+    this.onPaint?.(this.toModel(hit.point));
+  }
+
+  /** The wheel zooms towards what is under the cursor (the piece, or else the plane through the orbit target), not the orbit centre. */
+  private onWheel = (e: WheelEvent) => {
+    if ((e.target as HTMLElement).closest?.("[data-vp-ui]")) return;
+    e.preventDefault();
+    e.stopPropagation(); // OrbitControls' own wheel zoom goes to the centre
+    this.tween = null;
+    const target = this.controls.target;
+    const ray = this.rayAt(e.clientX, e.clientY);
+    const hit = this.cast(e.clientX, e.clientY);
+    let point = hit?.point ?? null;
+    if (!point) {
+      const facing = this.camera.getWorldDirection(new THREE.Vector3());
+      point = ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(facing, target), new THREE.Vector3());
+    }
+    if (!point) return;
+    const ortho = this.camera === this.ortho;
+    const dist = this.distance();
+    const wanted = wheelFactor(e.deltaY, e.deltaMode, e.ctrlKey);
+    const r = zoomToward(
+      [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      [target.x, target.y, target.z],
+      [point.x, point.y, point.z],
+      wanted,
+      dist,
+      this.controls.minDistance,
+      this.controls.maxDistance,
+    );
+    this.camera.position.set(...r.pos);
+    target.set(...r.target);
+    if (ortho) {
+      this.ortho.zoom /= r.factor;
+      this.ortho.updateProjectionMatrix();
+    }
+    this.camera.lookAt(target);
+    this.dirty = true;
+  };
+
+  private onPointer = (e: PointerEvent) => {
+    const t = this.tool;
+    if (e.type === "pointerdown") {
+      if (e.button !== 0 || e.shiftKey || t.kind === "orbit" || !this.model) return;
+      if ((e.target as HTMLElement).closest?.("[data-vp-ui]")) return;
+      if (t.kind === "paint") {
+        if (!this.cast(e.clientX, e.clientY)) return;
+        this.drag = { kind: "paint" };
+        this.controls.enabled = false;
+        this.host.setPointerCapture?.(e.pointerId);
+        this.paintAt(e.clientX, e.clientY);
+        return;
+      }
+      const param = this.ringHit(e.clientX, e.clientY);
+      if (param) {
+        const { centre, spinAxis } = this.pivot();
+        const axis = param === "tilt" ? new THREE.Vector3(1, 0, 0) : spinAxis.clone();
+        const helper = Math.abs(axis.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+        const u = new THREE.Vector3().crossVectors(axis, helper).normalize();
+        const v = new THREE.Vector3().crossVectors(axis, u).normalize();
+        const angle0 = this.ringAngle({ centre, axis, u, v }, e.clientX, e.clientY);
+        if (angle0 === null) return;
+        this.drag = { kind: "ring", param, centre, axis, u, v, angle0, value0: this.pose[param] };
+      } else {
+        const hit = this.cast(e.clientX, e.clientY);
+        if (!hit) return;
+        this.drag = { kind: "move", start: hit.point.clone(), plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), -hit.point.z), place0: [this.pose.place[0], this.pose.place[1]] };
+      }
+      this.controls.enabled = false;
+      this.host.setPointerCapture?.(e.pointerId);
+      return;
+    }
+    const d = this.drag;
+    if (!d) return;
+    if (e.type === "pointermove") {
+      if (d.kind === "paint") this.paintAt(e.clientX, e.clientY);
+      else if (d.kind === "move") {
+        const p = this.rayAt(e.clientX, e.clientY).intersectPlane(d.plane, new THREE.Vector3());
+        if (!p) return;
+        const place: [number, number] = [snap01(d.place0[0] + p.x - d.start.x), snap01(d.place0[1] + p.y - d.start.y)];
+        if (place[0] === this.pose.place[0] && place[1] === this.pose.place[1]) return;
+        this.pose.place = place;
+        this.applyLive();
+      } else {
+        const a = this.ringAngle(d, e.clientX, e.clientY);
+        if (a === null) return;
+        const value = ringValue(d.param, d.value0, (angleDelta(d.angle0, a) * 180) / Math.PI);
+        if (value === this.pose[d.param]) return;
+        this.pose[d.param] = value;
+        this.applyLive();
+      }
+      return;
+    }
+    // up / cancel
+    this.host.releasePointerCapture?.(e.pointerId);
+    this.endDrag();
+  };
 
   /** The direction the piece is built upwards, in scene coordinates (for the slope of what is probed). */
   setBuildUp(up: P3) {
@@ -884,6 +1298,10 @@ export class Viewer {
     const toolsWas = this.tools.visible;
     this.diag.visible = false;
     this.tools.visible = false;
+    const overWas = this.over.visible;
+    const ringsWas = this.rings.visible;
+    this.over.visible = false;
+    this.rings.visible = false;
     this.applyOverhang(o.overhang ?? null);
     let extra: THREE.Group | null = null;
     const w = Math.round(THREE.MathUtils.clamp(o.width ?? this.host.clientWidth, 16, 2048));
@@ -1017,6 +1435,8 @@ export class Viewer {
       }
       this.diag.visible = diagWas;
       this.tools.visible = toolsWas;
+      this.over.visible = overWas;
+      this.rings.visible = ringsWas;
       this.applyOverhang(this.overhang);
       this.marks = null;
       this.capSize = null;
@@ -1056,6 +1476,10 @@ export class Viewer {
     this.ro.disconnect();
     this.themeObserver.disconnect();
     this.scheme.removeEventListener("change", this.onRetheme);
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"] as const) this.host.removeEventListener(type, this.onPointer, true);
+    this.host.removeEventListener("wheel", this.onWheel, true);
+    for (const k of [...this.overItems.keys()]) this.dropOverlay(k);
+    this.setBed(null);
     this.controls.dispose();
     this.bvh.dispose();
     this.scene.traverse((o) => {
