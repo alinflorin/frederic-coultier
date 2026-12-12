@@ -9,6 +9,10 @@ use super::{
 
 pub struct Claude;
 
+/// Most agent steps (tool rounds) in one turn: a runaway guard, never meant to be reached (Stop cancels).
+const MAX_STEPS: u32 = 500;
+const MAX_STEPS_ARG: &str = "500";
+
 const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// The user's message as one line of Claude's stream-json input.
@@ -110,6 +114,9 @@ impl Engine for Claude {
             "summarized",
             "--setting-sources",
             "",
+            // a runaway guard only (Stop cancels); a long design takes many tool calls. The chat offers to go on when it is hit.
+            "--max-turns",
+            MAX_STEPS_ARG,
             "--allowedTools=mcp__fc__code,mcp__fc__exec_fc",
             "--mcp-config",
         ]
@@ -250,6 +257,11 @@ impl Engine for Claude {
                     error: b["is_error"].as_bool() == Some(true),
                 })
                 .collect(),
+            // the turn was cut off at --max-turns; the CLI marks it with this subtype (with or without `is_error`)
+            Some("result") if v["subtype"] == "error_max_turns" => {
+                let steps = v["num_turns"].as_u64().map_or(MAX_STEPS, |n| n.min(u64::from(u32::MAX)) as u32);
+                vec![Event::StepLimit(steps), Event::Done]
+            }
             Some("result") => {
                 if v["is_error"].as_bool() == Some(true) {
                     let why = v["result"].as_str().unwrap_or("the agent failed");
@@ -365,6 +377,13 @@ mod tests {
                 ..Default::default()
             })]
         );
+        for stopped in [
+            r#"{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":501}"#,
+            r#"{"type":"result","subtype":"error_max_turns","is_error":false,"num_turns":501,"result":""}"#,
+        ] {
+            assert_eq!(c.parse(stopped), vec![Event::StepLimit(501), Event::Done], "{stopped}");
+        }
+        assert_eq!(c.parse(r#"{"type":"result","subtype":"error_max_turns"}"#), vec![Event::StepLimit(MAX_STEPS), Event::Done]);
         assert_eq!(
             c.parse(r#"{"type":"result","is_error":true,"result":"Not logged in"}"#),
             vec![Event::Failed("Not logged in".into())]

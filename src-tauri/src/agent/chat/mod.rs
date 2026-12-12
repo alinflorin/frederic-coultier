@@ -43,6 +43,8 @@ pub enum Event {
     Warn(String),
     /// How full the conversation is and how much of the plan is used up.
     Usage(Usage),
+    /// The turn stopped because the agent used up the steps it is allowed in one turn (the count).
+    StepLimit(u32),
     /// The turn ended well.
     Done,
     /// The turn ended badly.
@@ -440,6 +442,8 @@ pub struct Reply {
     pub thinking: String,
     pub tools: Vec<ToolCall>,
     pub cancelled: bool,
+    /// Set when the turn ended because the agent reached its limit of steps: how many it took.
+    pub step_limit: Option<u32>,
     pub usage: Usage,
 }
 
@@ -542,6 +546,7 @@ async fn drive(
                     continue;
                 }
                 Event::Warn(w) => warn = Some(w.clone()),
+                Event::StepLimit(n) => reply.step_limit = Some(*n),
                 Event::Done => done = true,
                 Event::Failed(f) => failed = Some(f.clone()),
             }

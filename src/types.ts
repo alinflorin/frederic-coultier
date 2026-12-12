@@ -150,6 +150,8 @@ export interface ChatMessage {
   steps?: Step[];
   /** Assistant only: summary of the change made to the source. */
   change?: { added: number; removed: number };
+  /** Note only (`stepLimit`): how many steps the agent took before it was stopped. */
+  limit?: number;
 }
 
 /** One conversation with an agent, and what the agent needs to carry on with it. */

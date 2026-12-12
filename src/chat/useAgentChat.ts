@@ -11,6 +11,9 @@ import { chimeOn, chimeSecs, chimedSince, playChime } from "../chime";
 /** A conversation with auto-compact on is compacted once its memory is this full (0 to 1). */
 export const AUTO_COMPACT_AT = 0.8;
 
+/** The text of the note that says a turn was stopped at the agent's step limit. */
+export const STEP_LIMIT_NOTE = "stepLimit";
+
 /** The answer being written right now. */
 export interface Live {
   text: string;
@@ -229,6 +232,8 @@ export function useAgentChat({
         } else if (r.text && !steps.some((s) => s.type === "text")) steps = [...steps, { type: "text", text: r.text }];
         add({ role: "assistant", text: said, steps: steps.length ? steps : undefined, change: changed ? change : undefined });
       }
+      // the agent was stopped at its step limit: say so, and let the user send it on
+      if (!r.cancelled && r.stepLimit) add({ role: "note", text: STEP_LIMIT_NOTE, limit: r.stepLimit });
       const log = bookRef.current.list.find((l) => l.id === convo);
       if (!r.cancelled && bookRef.current.active === convo && needsAutoCompact(log, engine, AUTO_COMPACT_AT)) await compact();
     } catch (e) {

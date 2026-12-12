@@ -13,7 +13,7 @@ import { saveRawLog } from "../api";
 import type { Attached, ChatLog, Limit, ChatMessage, Step, ToolCall } from "../types";
 import { Icon } from "./Icon";
 import { setChimeOn, useChime } from "../chime";
-import { AUTO_COMPACT_AT } from "../chat/useAgentChat";
+import { AUTO_COMPACT_AT, STEP_LIMIT_NOTE } from "../chat/useAgentChat";
 
 /** The agent's words, with their Markdown shown; links open outside the app. */
 function Say({ text }: { text: string }) {
@@ -521,7 +521,14 @@ export function ChatPane({
           </Stack>
         )}
         {messages.map((m) =>
-          m.role === "note" ? (
+          m.role === "note" && m.text === STEP_LIMIT_NOTE ? (
+            <Group key={m.id} gap={8} justify="center" wrap="wrap" style={{ alignSelf: "center" }}>
+              <Text className="chip">{t("chat.stepLimit", { count: m.limit ?? 0 })}</Text>
+              {m === messages[messages.length - 1] && !busy && (
+                <Button size="compact-xs" variant="light" onClick={() => onSend(t("chat.continueText"))}>{t("chat.continue")}</Button>
+              )}
+            </Group>
+          ) : m.role === "note" ? (
             <Text key={m.id} className="chip" style={{ alignSelf: "center" }}>
               {m.text === "compacted" ? t("chat.compacted") : m.text}
             </Text>

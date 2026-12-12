@@ -37,6 +37,8 @@ export interface Reply {
   thinking: string;
   tools: ToolCall[];
   cancelled: boolean;
+  /** Set when the agent stopped because it reached its limit of steps in one turn: how many it took. */
+  stepLimit?: number | null;
 }
 
 export type ChatEvent =
