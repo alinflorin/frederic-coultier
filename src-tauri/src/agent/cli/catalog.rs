@@ -249,7 +249,7 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd {
         group: "Imported meshes",
         name: "mesh-move",
-        usage: "mesh-move NAME --at X,Y,Z --radius R --by DX,DY,DZ [--mirror xyz] [--edge L] [--no-refine]",
+        usage: "mesh-move NAME --at X,Y,Z --radius R --by DX,DY,DZ [--falloff smooth|linear|none] [--mirror xyz] [--edge L] [--no-refine]",
         summary: "pull a patch of an imported STL by a vector",
         details: "The grab brush: every vertex within R of the point moves by the vector, scaled by a smooth falloff, so the surface follows like cloth. Reshapes a prong, a lug, a nose, a handle: pull the tip, and the rest stays. The largest movement should stay under about the radius, or the surface folds over itself. `--falloff none` moves everything inside the radius by the full vector and nothing outside, which leaves a step at the edge: use it for a rigid piece (a whole prong tip), not for soft shapes. `--mirror` repeats it at the mirrored point with the mirrored vector. Triangles in the patch are split first as for `mesh-sculpt`.",
         flags: MESH_MOVE_FLAGS,
