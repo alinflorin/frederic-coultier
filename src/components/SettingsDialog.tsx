@@ -11,7 +11,7 @@ import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { settingsSchema } from "../validation";
 import { findingParams } from "../findings";
-import { CheckField, ColorField, Enabled, Field, Num, NumField, Section, SelectField, Stat } from "./form";
+import { Actions, CheckField, ColorField, Enabled, Field, Num, NumField, Section, SelectField, Stat } from "./form";
 import { LibrarySection, PrinterResin } from "./LibrarySection";
 
 export type Tab = "general" | "material" | "printing" | "optimization" | "checks";
@@ -200,10 +200,10 @@ export function SettingsDialog({
           <CheckField control={control} name="printing.mirror" label={t("settings.mirror")} />
           <NumField control={control} name="printing.place.x" label={t("settings.placeX")} hint={t("settings.placeHint")} step={0.5} unit="mm" />
           <NumField control={control} name="printing.place.y" label={t("settings.placeY")} step={0.5} unit="mm" />
-          <Group gap={6} mt={4} wrap="wrap">
+          <Actions>
             <Button variant="default" size="xs" disabled={working !== null} onClick={runArrange}>{working === "arrange" ? "…" : t("settings.arrange")}</Button>
             <Button variant="default" size="xs" disabled={!s.printing.place.x && !s.printing.place.y} onClick={() => set("printing.place", { x: 0, y: 0 })}>{t("settings.placeReset")}</Button>
-          </Group>
+          </Actions>
           <Field label={t("settings.cut")} hint={t("settings.cutHint")}>
             <NativeSelect size="xs" w={70} data={["x", "y", "z"]} value={s.printing.cut?.axis ?? "z"} onChange={(e) => set("printing.cut", { at: 0, keep: "high", ...s.printing.cut, axis: e.currentTarget.value })} />
             <Num value={s.printing.cut?.at ?? 0} onChange={(v) => typeof v === "number" && set("printing.cut", { axis: "z", keep: "high", ...s.printing.cut, at: v })} step={0.5} unit="mm" />
@@ -223,8 +223,8 @@ export function SettingsDialog({
             <NumField control={control} name="printing.supports.braceRadius" label={t("settings.braceRadius")} step={0.05} unit="mm" />
             <NumField control={control} name="printing.supports.towerSpan" label={t("settings.towerSpan")} hint={t("settings.towerSpanHint")} step={1} unit="mm" />
             <NumField control={control} name="printing.supports.lift" label={t("settings.lift")} hint={t("settings.liftHint")} step={0.5} unit="mm" />
-            <Group gap={6} mt={8} wrap="wrap">
-              <Text c="dimmed" flex={1}>{t("settings.supportCount", { count: list.length, auto: nAuto, manual: nManual })}</Text>
+            <Text c="dimmed" mt={10}>{t("settings.supportCount", { count: list.length, auto: nAuto, manual: nManual })}</Text>
+            <Group gap={6} mt={6} wrap="wrap">
               <Button variant="default" size="xs" disabled={working !== null} onClick={runTilt}>{working === "tilt" ? "…" : t("settings.suggestTilt")}</Button>
               <Button variant="default" size="xs" disabled={working !== null || !s.printing.printerDef.toml} title={s.printing.printerDef.toml ? undefined : t("settings.autoNoProfile")} onClick={runAuto}>{working === "auto" ? "…" : t("settings.autoSupports")}</Button>
               <Button variant="default" size="xs" disabled={working !== null || nAuto === 0} onClick={() => onSupports({ ...project.supports, list: list.filter((x) => x.source === "manual") })}>
@@ -232,7 +232,7 @@ export function SettingsDialog({
               </Button>
             </Group>
             {note && <Text c="dimmed" role="status" mt={6}>{note}</Text>}
-            <Group gap={6} mt={8}>
+            <Group gap={6} mt={18} mb={2}>
               <Text component="h4" fw={600} flex={1}>{t("settings.supportList")}</Text>
               <Button variant="default" size="xs" onClick={addSupport}>{t("settings.addSupport")}</Button>
             </Group>
@@ -260,7 +260,7 @@ export function SettingsDialog({
                 </Table.Tbody>
               </Table>
             )}
-            <Group gap={6} mt={8}>
+            <Group gap={6} mt={22} mb={2}>
               <Text component="h4" fw={600} flex={1}>{t("settings.zonesTitle")}</Text>
               <Button variant="default" size="xs" onClick={() => addZone("block")}>{t("settings.addZoneBlock")}</Button>
               <Button variant="default" size="xs" onClick={() => addZone("force")}>{t("settings.addZoneForce")}</Button>

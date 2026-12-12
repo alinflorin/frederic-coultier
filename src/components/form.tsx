@@ -5,7 +5,14 @@ import { Checkbox, ColorInput, Fieldset, Flex, NativeSelect, NumberInput, Paper,
 /** A small uppercase heading that starts a group of settings in a dialog. */
 export function Section({ children, first }: { children: ReactNode; first?: boolean }) {
   return (
-    <Title order={4} className="eyebrow" mt={first ? 0 : 20} mb={8}>
+    <Title
+      order={4}
+      className="eyebrow"
+      mt={first ? 0 : 26}
+      mb={10}
+      pt={first ? 0 : 16}
+      style={first ? undefined : { borderTop: "1px solid var(--hairline)" }}
+    >
       {children}
     </Title>
   );
@@ -30,6 +37,15 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
         hint && <Text fz={12} c="dimmed" ml={{ md: 182 }}>{hint}</Text>
       )}
     </Stack>
+  );
+}
+
+/** A row of actions lined up with the controls of the fields above it (under their labels on a narrow window). */
+export function Actions({ children }: { children: ReactNode }) {
+  return (
+    <Flex gap={6} mt={6} mb={4} wrap="wrap" align="center" ml={{ md: 182 }}>
+      {children}
+    </Flex>
   );
 }
 

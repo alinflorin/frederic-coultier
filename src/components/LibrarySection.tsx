@@ -56,6 +56,7 @@ export function PrinterResin({ control, printing, set }: { control: Control<Proj
           {t("library.resinMissing", { what: missing.map((m) => t(m.endsWith(".name") ? "library.resin" : `library.${m.split(".").pop()}`)).join(", ") })}
         </Text>
       )}
+      <Section>{t("library.resinNumbers")}</Section>
       <NumField control={control} name="printing.resin.layerHeight" label={t("library.layerHeight")} step={0.005} unit="mm" />
       <NumField control={control} name="printing.resin.exposure" label={t("library.exposure")} step={0.5} unit="s" />
       <NumField control={control} name="printing.resin.bottomExposure" label={t("library.bottomExposure")} step={1} unit="s" />

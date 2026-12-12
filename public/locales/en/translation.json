@@ -707,6 +707,7 @@
     "noResin": "(none picked)",
     "noProfile": "{{bed}} mm · no slicer profile: fit checks and STL only",
     "resinMissing": "Still missing before it can be sliced: {{what}}.",
+    "resinNumbers": "Resin settings",
     "layerHeight": "Layer height",
     "exposure": "Exposure",
     "bottomExposure": "Bottom exposure",

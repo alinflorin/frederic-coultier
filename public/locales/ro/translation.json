@@ -707,6 +707,7 @@
     "noResin": "(niciuna aleasă)",
     "noProfile": "{{bed}} mm · fără profil de slicer: doar verificări de încadrare și STL",
     "resinMissing": "Mai lipsește, ca să poată fi feliată: {{what}}.",
+    "resinNumbers": "Parametrii rășinii",
     "layerHeight": "Înălțimea stratului",
     "exposure": "Expunere",
     "bottomExposure": "Expunere strat de jos",
