@@ -42,7 +42,6 @@ export function settingsSchema(t: TFunction) {
         tipRadius: range(t, 0.1, 1),
         baseRadius: range(t, 0.2, 2),
         overhangAngle: range(t, 0, 80),
-        spacing: range(t, 1, 10),
         raftRadius: range(t, 0, 10),
         raftThickness: range(t, 0, 10),
         braceSpacing: range(t, 0, 40),

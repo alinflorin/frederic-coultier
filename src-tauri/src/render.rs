@@ -294,17 +294,22 @@ mod tests {
             bed: supports::BED,
             cut: None,
         };
-        let auto = supports::AutoParams {
-            angle: 45.0,
-            spacing: 4.0,
-            step: 1.0,
-            bias: 3.0,
-        };
-        let sup = supports::auto_supports(&base, &p, &auto, &[], 1).unwrap();
-        let baked = supports::bake(&base, &sup.supports, &p).unwrap();
+        let (lo, hi) = base.bbox().unwrap();
+        let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, lo[2]];
+        let sup: Vec<supports::Support> = (0..4)
+            .map(|i| supports::Support {
+                id: i + 1,
+                x: mid[0] + f64::from(i),
+                y: mid[1],
+                z: mid[2],
+                source: "manual".into(),
+                tip: None,
+            })
+            .collect();
+        let baked = supports::bake(&base, &sup, &p).unwrap();
         eprintln!(
             "supports {} baked tris {} total {:?}",
-            sup.supports.len(),
+            sup.len(),
             baked.tris.len(),
             t.elapsed()
         );

@@ -77,7 +77,6 @@ export interface ProjectSettings {
       tipRadius: number;
       baseRadius: number;
       overhangAngle: number;
-      spacing: number;
       raftRadius: number;
       raftThickness: number; // mm, 0 = no raft
       braceSpacing: number; // mm between levels of cross-bracing, 0 = free-standing pillars

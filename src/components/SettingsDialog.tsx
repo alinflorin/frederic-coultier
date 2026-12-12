@@ -118,9 +118,11 @@ export function SettingsDialog({
   const runAuto = () =>
     guard("auto", async () => {
       const manual = list.filter((x) => x.source === "manual");
-      const r = await autoSupports(project.files, printParams(s.printing), sup, manual, project.supports.nextId);
+      const pr = s.printing;
+      const sprue = pr.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined;
+      const r = await autoSupports(project.files, printParams(pr), manual, project.supports.nextId, pr.printerDef, sprue);
       onSupports({ list: r.supports, nextId: r.nextId });
-      setNote(t("settings.autoDone", { added: r.stats.added, blocked: r.stats.blocked }));
+      setNote(t("settings.autoDone", { added: r.stats.added }));
     });
 
   const setSupport = (id: number, p: Partial<Support>) =>
@@ -207,7 +209,6 @@ export function SettingsDialog({
             <NumField control={control} name="printing.supports.tipRadius" label={t("settings.tipRadius")} step={0.05} unit="mm" />
             <NumField control={control} name="printing.supports.baseRadius" label={t("settings.baseRadius")} unit="mm" />
             <NumField control={control} name="printing.supports.overhangAngle" label={t("settings.overhang")} step={5} unit="°" />
-            <NumField control={control} name="printing.supports.spacing" label={t("settings.spacing")} step={0.5} unit="mm" />
             <NumField control={control} name="printing.supports.raftRadius" label={t("settings.raft")} step={0.5} unit="mm" />
             <NumField control={control} name="printing.supports.raftThickness" label={t("settings.raftThickness")} hint={t("settings.raftThicknessHint")} unit="mm" />
             <NumField control={control} name="printing.supports.braceSpacing" label={t("settings.braceSpacing")} hint={t("settings.braceSpacingHint")} step={1} unit="mm" />
@@ -217,7 +218,7 @@ export function SettingsDialog({
             <Group gap={6} mt={8} wrap="wrap">
               <Text c="dimmed" flex={1}>{t("settings.supportCount", { count: list.length, auto: nAuto, manual: nManual })}</Text>
               <Button variant="default" size="xs" disabled={working !== null} onClick={runTilt}>{working === "tilt" ? "…" : t("settings.suggestTilt")}</Button>
-              <Button variant="default" size="xs" disabled={working !== null} onClick={runAuto}>{working === "auto" ? "…" : t("settings.autoSupports")}</Button>
+              <Button variant="default" size="xs" disabled={working !== null || !s.printing.printerDef.toml} title={s.printing.printerDef.toml ? undefined : t("settings.autoNoProfile")} onClick={runAuto}>{working === "auto" ? "…" : t("settings.autoSupports")}</Button>
               <Button variant="default" size="xs" disabled={working !== null || nAuto === 0} onClick={() => onSupports({ ...project.supports, list: list.filter((x) => x.source === "manual") })}>
                 {t("settings.clearSupports")}
               </Button>

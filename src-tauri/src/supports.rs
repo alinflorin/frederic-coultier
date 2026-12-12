@@ -82,27 +82,11 @@ pub struct Support {
     pub tip: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AutoParams {
-    /// Faces pointing down within this many degrees of horizontal need support.
-    pub angle: f64,
-    /// Largest distance one support may serve, mm.
-    pub spacing: f64,
-    /// Surface sampling resolution, mm.
-    pub step: f64,
-    /// Prefer inner surfaces by up to this many mm of height.
-    pub bias: f64,
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutoStats {
-    pub overhang_faces: usize,
-    pub samples: usize,
     pub added: usize,
     pub kept: usize,
-    pub blocked: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -162,6 +146,7 @@ pub fn print_point(p: V3, pp: &PrintParams) -> V3 {
     [q[0] + pp.place[0], q[1] + pp.place[1], q[2]]
 }
 
+#[cfg(test)]
 /// The inverse of [`print_point`] (a point of the print frame minus the lift, back to the model frame).
 pub fn unprint_point(q: V3, pp: &PrintParams) -> V3 {
     let (s, c) = (pp.tilt * PI / 180.0).sin_cos();
@@ -380,132 +365,6 @@ impl<'a> Occluder<'a> {
         }
         false
     }
-}
-
-/// Places as few supports as possible under overhanging faces.
-///
-/// `manual` supports are kept and count towards coverage. The result lists the
-/// kept manual supports followed by the new automatic ones.
-pub fn auto_supports(
-    mesh: &Mesh,
-    print: &PrintParams,
-    auto: &AutoParams,
-    manual: &[Support],
-    mut next_id: u32,
-) -> Option<AutoResult> {
-    let mesh = &*xform::oriented(mesh, &print.xf);
-    let (zoff, _) = frame(mesh, print)?;
-    let v: Vec<V3> = print_verts(mesh, print)
-        .into_iter()
-        .map(|p| [p[0], p[1], p[2] + zoff])
-        .collect();
-    let tol = 0.3;
-
-    let occ = Occluder::new(mesh, &v);
-    let blocked = |p: V3| occ.blocked(p, tol);
-
-    // area-weighted centre of the surface: faces looking at it are "inner" faces
-    let (mut centre, mut asum) = ([0.0; 3], 0.0);
-    for t in &mesh.tris {
-        let [a, b, c] = t.map(|i| v[i as usize]);
-        let l = len(cross(sub(b, a), sub(c, a)));
-        for k in 0..3 {
-            centre[k] += l * (a[k] + b[k] + c[k]) / 3.0;
-        }
-        asum += l;
-    }
-    if asum > 0.0 {
-        centre = centre.map(|x| x / asum);
-    }
-
-    // samples on overhanging faces
-    let ct = (auto.angle * PI / 180.0).cos();
-    let step = auto.step.max(0.05);
-    let (mut overhang_faces, mut samples): (usize, Vec<(f64, V3)>) = (0, Vec::new());
-    for t in &mesh.tris {
-        let [a, b, c] = t.map(|i| v[i as usize]);
-        let cr = cross(sub(b, a), sub(c, a));
-        let l = len(cr);
-        if l < 1e-12 || cr[2] / l >= -ct {
-            continue;
-        }
-        overhang_faces += 1;
-        let (e1, e2) = (sub(b, a), sub(c, a));
-        let m = len(e1).max(len(e2)).max(len(sub(c, b)));
-        let n = ((m / step) as usize + 1).min(40);
-        for a1 in 0..n {
-            for b1 in 0..(n - a1) {
-                let (u, w) = (
-                    (a1 as f64 + 1.0 / 3.0) / n as f64,
-                    (b1 as f64 + 1.0 / 3.0) / n as f64,
-                );
-                let p = [
-                    a[0] + u * e1[0] + w * e2[0],
-                    a[1] + u * e1[1] + w * e2[1],
-                    a[2] + u * e1[2] + w * e2[2],
-                ];
-                let d = sub(p, centre);
-                let dd = len(d);
-                let o = if dd > 1e-9 {
-                    (d[0] * cr[0] + d[1] * cr[1] + d[2] * cr[2]) / (dd * l)
-                } else {
-                    0.0
-                };
-                samples.push((p[2] + auto.bias * (o + 1.0) / 2.0, p));
-            }
-        }
-    }
-    samples.sort_by(|a, b| a.0.total_cmp(&b.0));
-
-    // existing manual supports, in the print frame
-    let mut placed: Vec<V3> = manual
-        .iter()
-        .map(|s| {
-            let p = print_point([s.x, s.y, s.z], print);
-            [p[0], p[1], p[2] + zoff]
-        })
-        .collect();
-    let kept = manual.len();
-    let sp2 = auto.spacing * auto.spacing;
-
-    let mut out: Vec<Support> = manual.to_vec();
-    let (mut added, mut blocked_n) = (0, 0);
-    for (_, p) in &samples {
-        if placed.iter().any(|q| {
-            let d = sub(*p, *q);
-            d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < sp2
-        }) {
-            continue;
-        }
-        if blocked(*p) {
-            blocked_n += 1;
-            continue;
-        }
-        placed.push(*p);
-        added += 1;
-        // back to the model frame
-        let m = unprint_point([p[0], p[1], p[2] - zoff], print);
-        out.push(Support {
-            id: next_id,
-            x: m[0],
-            y: m[1],
-            z: m[2],
-            source: "auto".into(),
-            tip: None,
-        });
-        next_id += 1;
-    }
-    Some(AutoResult {
-        supports: out,
-        next_id,
-        stats: AutoStats {
-            overhang_faces,
-            samples: samples.len(),
-            added,
-            kept,
-            blocked: blocked_n,
-        },
-    })
 }
 
 // --- geometry ---
@@ -964,12 +823,20 @@ mod tests {
             cut: None,
         }
     }
-    const AUTO: AutoParams = AutoParams {
-        angle: 45.0,
-        spacing: 4.0,
-        step: 1.0,
-        bias: 3.0,
-    };
+    /// Contact points on a disc of radius `r` at height `z`, `step` apart (what the engine would place).
+    fn grid(r: f64, z: f64, step: f64) -> Vec<Support> {
+        let n = (r / step).floor() as i32;
+        let mut out = Vec::new();
+        for i in -n..=n {
+            for j in -n..=n {
+                let (x, y) = (f64::from(i) * step, f64::from(j) * step);
+                if x.hypot(y) <= r {
+                    out.push(Support { id: out.len() as u32 + 1, x, y, z, source: "auto".into(), tip: None });
+                }
+            }
+        }
+        out
+    }
 
     #[test]
     fn prism_is_closed_and_positive() {
@@ -980,39 +847,9 @@ mod tests {
     }
 
     #[test]
-    fn plate_overhang_gets_supports_under_it() {
-        let m = mushroom();
-        let r = auto_supports(&m, &params(0.0), &AUTO, &[], 1).unwrap();
-        assert!(r.stats.added >= 2, "{:?}", r.stats);
-        // contacts sit on downward faces only: the plate underside (z = 5) or the pole's foot (z = 0)
-        for s in &r.supports {
-            assert!(s.z.abs() < 0.1 || (s.z - 5.0).abs() < 0.1, "{s:?}");
-        }
-        assert!(r.supports.iter().any(|s| (s.z - 5.0).abs() < 0.1));
-    }
-
-    #[test]
-    fn manual_supports_are_kept_and_count_for_coverage() {
-        let m = mushroom();
-        let manual = vec![Support {
-            id: 1,
-            x: 0.0,
-            y: 0.0,
-            z: 5.0,
-            source: "manual".into(),
-            tip: None,
-        }];
-        let with = auto_supports(&m, &params(0.0), &AUTO, &manual, 2).unwrap();
-        let without = auto_supports(&m, &params(0.0), &AUTO, &[], 1).unwrap();
-        assert_eq!(with.supports[0].source, "manual");
-        assert!(with.stats.added <= without.stats.added);
-    }
-
-    #[test]
     fn bake_adds_geometry_and_sits_on_the_plate() {
         let m = mushroom();
-        let r = auto_supports(&m, &params(0.0), &AUTO, &[], 1).unwrap();
-        let baked = bake(&m, &r.supports, &params(0.0)).unwrap();
+        let baked = bake(&m, &grid(4.0, 5.0, 2.0), &params(0.0)).unwrap();
         assert!(baked.tris.len() > m.tris.len());
         let (lo, _) = baked.bbox().unwrap();
         assert!(lo[2].abs() < 1e-9, "raft rests on z=0, got {}", lo[2]);
@@ -1040,8 +877,7 @@ mod tests {
     fn pillars_are_tied_into_a_scaffold_that_avoids_the_model() {
         let m = tall_plate();
         let p = params(0.0);
-        let auto = AutoParams { spacing: 3.0, ..AUTO };
-        let sup = auto_supports(&m, &p, &auto, &[], 1).unwrap().supports;
+        let sup: Vec<Support> = grid(8.0, 20.0, 3.0).into_iter().filter(|s| s.x.hypot(s.y) > 1.5).collect();
         assert!(sup.len() > 6, "{}", sup.len());
         let (zoff, _) = frame(&m, &p).unwrap();
         let v = tilt_mesh(&m, 0.0).into_iter().map(|q| [q[0], q[1], q[2] + zoff]).collect::<Vec<_>>();
@@ -1062,34 +898,11 @@ mod tests {
         assert!(struts.iter().any(|(a, b)| (a[2] - b[2]).abs() > 1.0));
     }
 
-    /// Writes the scaffold of a slab tilted 45 degrees (like the SatelLite screenshot) to $SCAFFOLD_STL.
-    #[test]
-    fn dump_tilted_slab() {
-        let Ok(path) = std::env::var("SCAFFOLD_STL") else { return };
-        let mut m = Mesh::new();
-        let poly = [[-30.0, -20.0], [30.0, -20.0], [30.0, 20.0], [-30.0, 20.0]];
-        let (v, t) = prism(&poly, 0.0, 4.0);
-        append(&mut m, v, t);
-        let mut p = params(45.0);
-        p.tower_span = 8.0;
-        p.brace_gap = 8.0;
-        let auto = AutoParams { spacing: 2.5, angle: 60.0, ..AUTO };
-        let sup = auto_supports(&m, &p, &auto, &[], 1).unwrap();
-        let (zoff, _) = frame(&m, &p).unwrap();
-        let t0 = std::time::Instant::now();
-        let mesh = support_mesh(Some(&m), &sup.supports, &p, zoff);
-        eprintln!("{} supports, {} tris in {:?}", sup.supports.len(), mesh.tris.len(), t0.elapsed());
-        let mut all = tilted_model(&m, &p, zoff);
-        append(&mut all, mesh.verts, mesh.tris);
-        std::fs::write(path, all.to_binary_stl()).unwrap();
-    }
-
     #[test]
     fn close_contacts_share_a_tower_through_slanted_branches() {
         let m = tall_plate();
         let mut p = params(0.0);
-        let auto = AutoParams { spacing: 2.5, ..AUTO };
-        let sup = auto_supports(&m, &p, &auto, &[], 1).unwrap().supports;
+        let sup: Vec<Support> = grid(8.0, 20.0, 2.5).into_iter().filter(|s| s.x.hypot(s.y) > 1.5).collect();
         let (zoff, _) = frame(&m, &p).unwrap();
         let own = support_parts(Some(&m), &sup, &p, zoff).len();
         p.tower_span = 8.0;
@@ -1118,8 +931,7 @@ mod tests {
     fn bracing_can_be_switched_off() {
         let m = tall_plate();
         let mut p = params(0.0);
-        let auto = AutoParams { spacing: 3.0, ..AUTO };
-        let sup = auto_supports(&m, &p, &auto, &[], 1).unwrap().supports;
+        let sup: Vec<Support> = grid(8.0, 20.0, 3.0).into_iter().filter(|s| s.x.hypot(s.y) > 1.5).collect();
         let (zoff, _) = frame(&m, &p).unwrap();
         let braced = support_parts(Some(&m), &sup, &p, zoff).len();
         p.brace_gap = 0.0;
@@ -1140,8 +952,7 @@ mod tests {
         let mut p = params(20.0);
         p.xf = Xf { spin: 37.0, scale: 1.3, mirror: true };
         p.place = [4.0, -3.0];
-        let r = auto_supports(&m, &p, &AUTO, &[], 1).unwrap();
-        assert!(!r.supports.is_empty());
+        let r = AutoResult { supports: grid(4.0, 5.0, 2.0), next_id: 99, stats: AutoStats { added: 0, kept: 0 } };
         let (zoff, _) = frame(&m, &p).unwrap();
         for s in &r.supports {
             // back in the model frame: under the 5 mm cap of the mushroom (radius 5)

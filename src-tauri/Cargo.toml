@@ -40,6 +40,11 @@ tokio-util = "0.7"
 # fetching a printer or resin profile from a URL, on request (already built for the updater)
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 include_dir = "0.7.4"
+# Encrust (AGPL-3.0), the resin slicer, linked natively: only the core crates its browser engine (web-engine) uses.
+core-engine = { git = "https://github.com/vvvlladimir/Encrust", tag = "v0.10.0" }
+core-document = { git = "https://github.com/vvvlladimir/Encrust", tag = "v0.10.0" }
+core-edit = { git = "https://github.com/vvvlladimir/Encrust", tag = "v0.10.0" }
+core-volume = { git = "https://github.com/vvvlladimir/Encrust", tag = "v0.10.0" }
 rquickjs = "0.15"
 # the same version openrscad-geom links, so there is a single copy of the C++ library
 manifold-csg = "0.3"

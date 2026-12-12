@@ -60,6 +60,7 @@ impl Xf {
     }
 
     /// And back.
+    #[cfg(test)]
     pub fn back_point(&self, p: V3) -> V3 {
         let (c, s) = self.cs();
         let (a, b, d) = (p[0] / self.scale, p[1] / self.scale, p[2] / self.scale);

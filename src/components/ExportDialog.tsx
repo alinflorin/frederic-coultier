@@ -21,6 +21,7 @@ export function ExportDialog({
   triangles,
   layout,
   onExport,
+  onSlice,
   onClose,
 }: {
   project: FcProject;
@@ -29,6 +30,8 @@ export function ExportDialog({
   /** The print layout, when there is one, for the "fits the plate" check. */
   layout: PrintLayout | null;
   onExport: (format: ExportFormat, pick: ExportPick) => void;
+  /** Slices for the project's printer with the slicer engine; hollowing is the pick's, supports and sprue are the project's. */
+  onSlice: (pick: ExportPick) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -60,6 +63,7 @@ export function ExportDialog({
         ...(project.settings.material.process === "casting" ? [{ ok: pick.sprue, key: "sprue" }] : []),
       ]
     : [];
+  const sliceable = !!pr.printerDef.toml;
   const f = EXPORT_FORMATS.find((x) => x.id === format)!;
 
   // Binary STL is exact (84 + 50 bytes per triangle); the others are rough guides.
@@ -81,6 +85,14 @@ export function ExportDialog({
             {triangles ? `${name}.${f.ext} · ${triangles.toLocaleString()} ${t("preview.tris")} · ${size}` : t("export.noModel")}
           </Text>
           <Button variant="default" onClick={onClose}>{t("common.cancel")}</Button>
+          <Button
+            variant="default"
+            title={sliceable ? undefined : t("export.sliceNoProfile", { printer: pr.printerDef.name })}
+            disabled={!triangles || !sliceable}
+            onClick={() => onSlice({ ...pick, supports: canSupports })}
+          >
+            {t("export.slice", { printer: pr.printerDef.name })}
+          </Button>
           <Button disabled={!triangles} onClick={() => onExport(format, { ...pick, supports: canSupports && pick.supports })}>
             {t("export.action")}
           </Button>

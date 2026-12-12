@@ -32,7 +32,6 @@ export const DEFAULT_SETTINGS: FcProject["settings"] = {
       tipRadius: 0.2,
       baseRadius: 0.5,
       overhangAngle: 45,
-      spacing: 4,
       raftRadius: 3,
       raftThickness: 1,
       braceSpacing: 8,

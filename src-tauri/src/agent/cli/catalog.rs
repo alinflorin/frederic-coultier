@@ -712,19 +712,12 @@ pub const COMMANDS: &[Cmd] = &[
     Cmd {
         group: "Supports and sprue",
         name: "supports auto",
-        usage: "supports auto [--angle DEG] [--spacing MM]",
-        summary: "generate supports automatically",
-        details: "Generates supports for the current tilt. Manual supports are kept, earlier automatic ones are replaced. Requires supports to be switched on.",
-        flags: SUPPORTS_AUTO_FLAGS,
-        opts: &[
-            o(
-                "angle",
-                "DEG",
-                "overhang angle above which a face needs support; this run only",
-            ),
-            o("spacing", "MM", "distance between supports; this run only"),
-        ],
-        examples: &["supports auto", "supports auto --angle 40 --spacing 3"],
+        usage: "supports auto",
+        summary: "place supports automatically with the slicer engine",
+        details: "Places supports for the current tilt, spin, scale and placement with the slicer engine (Encrust), the same planner that slices. Manual supports are kept, earlier automatic ones are replaced. Needs supports switched on and a printer with a slicer machine profile (`library ls` marks them); with the sprue on, its stub is held up too.",
+        flags: NO_FLAGS,
+        opts: &[],
+        examples: &["supports auto"],
     },
     Cmd {
         group: "Supports and sprue",
@@ -869,6 +862,31 @@ pub const COMMANDS: &[Cmd] = &[
         examples: &[
             "export /home/anna/out/ring.stl",
             "export /home/anna/out/ring.3mf --no-supports --overwrite",
+        ],
+    },
+    Cmd {
+        group: "Export",
+        name: "slice",
+        usage: "slice PATH [OPTIONS]",
+        summary: "slice the piece for the project's printer into a printer file",
+        details: "Slices the piece with the slicer engine (Encrust) into the file format of the project's printer (`.prz` for Phrozen, `.goo` for Elegoo, ...); the extension of PATH is replaced by the printer's. Tilt, spin, scale, mirror, placement, cut, supports (as stored: run `supports auto` first unless the piece needs none), the sprue and hollowing are applied while slicing, and the resin comes from the project (`library ls`, `set printing.resin.preset=NAME`). It refuses when the resin has no exposure settings, the printer has no slicer profile or the piece is off the plate. PATH must be absolute; an existing file is only replaced with `--overwrite`.",
+        flags: SLICE_FLAGS,
+        opts: &[
+            o("overwrite", "", "replace PATH if it already exists"),
+            o(
+                "supports|no-supports",
+                "",
+                "slice with the stored supports (default) or without any",
+            ),
+            o(
+                "hollow|no-hollow",
+                "",
+                "hollow the piece by the engine as set in the printing settings",
+            ),
+        ],
+        examples: &[
+            "slice /home/anna/out/ring.prz",
+            "slice /home/anna/out/ring.goo --hollow --overwrite",
         ],
     },
     // ---- Notify ----

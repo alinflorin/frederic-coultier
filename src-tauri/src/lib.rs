@@ -15,6 +15,7 @@ mod project;
 mod render;
 mod scadlib;
 mod shade;
+mod slicer;
 mod supports;
 mod xform;
 
@@ -28,7 +29,7 @@ use engine::SourceFile;
 use meshtools::{Finding, MeshStats, SimplifyReport, SimplifySpec, SprueSpec};
 use project::Project;
 use render::{RenderCache, RenderFailure};
-use supports::{AutoParams, AutoResult, PrintParams, Support, TiltRow};
+use supports::{AutoResult, PrintParams, Support, TiltRow};
 
 /// Whether the updater can replace this installation. On Linux only an AppImage can;
 /// a .deb or .rpm belongs to the package manager.
@@ -65,7 +66,10 @@ fn import_mesh(path: PathBuf) -> Result<assets::AssetInfo, String> {
         return Err("this file is too large to import (limit 256 MB)".into());
     }
     let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     assets::add_stl(&name, bytes)
 }
 
@@ -93,7 +97,8 @@ fn write_asset(request: tauri::ipc::Request<'_>) -> Result<assets::AssetInfo, St
         .and_then(|v| v.to_str().ok())
         .ok_or("missing mesh name")?;
     let name = urlencoding_decode(name);
-    assets::replace_stl(&name, bytes.clone()).ok_or_else(|| format!("could not store the sculpted mesh {name}"))
+    assets::replace_stl(&name, bytes.clone())
+        .ok_or_else(|| format!("could not store the sculpted mesh {name}"))
 }
 
 /// Minimal percent-decoding for the header above (names hold only letters, digits, `.`, `-`, `_`).
@@ -102,7 +107,10 @@ fn urlencoding_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+        {
             out.push(v);
             i += 3;
         } else {
@@ -122,7 +130,10 @@ fn remove_asset(name: String) -> bool {
 /// Saves and returns the path actually written (a `.fc` extension is added if missing).
 #[tauri::command]
 fn save_project(path: PathBuf, mut project: Project) -> Result<String, String> {
-    project.assets = assets::all().into_iter().map(|(n, b)| (n, b.to_vec())).collect();
+    project.assets = assets::all()
+        .into_iter()
+        .map(|(n, b)| (n, b.to_vec()))
+        .collect();
     project::write_project(&path, &project)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| e.to_string())
@@ -156,19 +167,31 @@ async fn render_project(
     cache: State<'_, RenderCache>,
 ) -> Result<Response, RenderFailure> {
     let cache = cache.inner().clone();
-    let rendered = tauri::async_runtime::spawn_blocking(move || {
-        render::render_files(files, &cache)
-    })
-    .await
-    .map_err(|e| RenderFailure::new(e.to_string()))??;
+    let rendered =
+        tauri::async_runtime::spawn_blocking(move || render::render_files(files, &cache))
+            .await
+            .map_err(|e| RenderFailure::new(e.to_string()))??;
 
     let empty = rendered.mesh.is_empty();
-    let mesh = if empty { Vec::new() } else { render::encode_model(&rendered.mesh) };
-    let part_meshes: Vec<(String, Vec<u8>)> =
-        rendered.parts.iter().map(|(n, m)| (n.clone(), render::encode_model(m))).collect();
+    let mesh = if empty {
+        Vec::new()
+    } else {
+        render::encode_model(&rendered.mesh)
+    };
+    let part_meshes: Vec<(String, Vec<u8>)> = rendered
+        .parts
+        .iter()
+        .map(|(n, m)| (n.clone(), render::encode_model(m)))
+        .collect();
     let mut info = serde_json::to_vec(&RenderInfo {
         model_len: mesh.len(),
-        parts: part_meshes.iter().map(|(n, b)| PartInfo { file: n.clone(), len: b.len() }).collect(),
+        parts: part_meshes
+            .iter()
+            .map(|(n, b)| PartInfo {
+                file: n.clone(),
+                len: b.len(),
+            })
+            .collect(),
         echoes: rendered.echoes,
         diagnostics: rendered.diagnostics,
         ms: rendered.ms,
@@ -270,7 +293,8 @@ async fn probe_point(
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
-        insight::probe(&mesh, point, xform::up_of(tilt, &xf.unwrap_or_default())).ok_or_else(|| "The model is empty.".to_string())
+        insight::probe(&mesh, point, xform::up_of(tilt, &xf.unwrap_or_default()))
+            .ok_or_else(|| "The model is empty.".to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -286,12 +310,19 @@ struct SourceLookup {
 
 /// Which statements of the OpenSCAD files make the surface at `point` (model coordinates).
 #[tauri::command]
-async fn locate_source(files: Vec<SourceFile>, point: [f64; 3], tol: Option<f64>) -> Result<SourceLookup, String> {
+async fn locate_source(
+    files: Vec<SourceFile>,
+    point: [f64; 3],
+    tol: Option<f64>,
+) -> Result<SourceLookup, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut hits = Vec::new();
         let mut truncated = false;
         // only OpenSCAD files have statements to point at
-        for f in files.iter().filter(|f| engine::engine_for(&f.name).is_some_and(|e| e.id() == "scad")) {
+        for f in files
+            .iter()
+            .filter(|f| engine::engine_for(&f.name).is_some_and(|e| e.id() == "scad"))
+        {
             let (found, cut) = insight::locate(&f.text, point, tol.unwrap_or(0.05))?;
             truncated |= cut;
             hits.extend(found.into_iter().map(|mut h| {
@@ -335,7 +366,14 @@ async fn suggest_tilt(
             return Err("The model is empty.".to_string());
         }
         let mesh = xform::cut_for(&mesh, &print)?;
-        Ok(supports::rank_tilts(&mesh, min, max, step.max(1.0), angle, &print))
+        Ok(supports::rank_tilts(
+            &mesh,
+            min,
+            max,
+            step.max(1.0),
+            angle,
+            &print,
+        ))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -364,22 +402,43 @@ async fn arrange_print(
     .map_err(|e| e.to_string())?
 }
 
-/// (Re)generates the automatic supports; `manual` ones are kept.
+/// The printer the slicer engine places supports for (only supports for a printer with a profile are placed).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EngineSupports {
+    printer: String,
+    plate: [f64; 2],
+    #[serde(default)]
+    sprue: Option<SprueSpec>,
+}
+
+/// (Re)generates the automatic supports with the slicer engine (Encrust); `manual` ones are kept.
 #[tauri::command]
 async fn auto_supports(
     files: Vec<SourceFile>,
     print: PrintParams,
-    auto: AutoParams,
     manual: Vec<Support>,
     next_id: u32,
+    engine: EngineSupports,
     cache: State<'_, RenderCache>,
 ) -> Result<AutoResult, String> {
     let cache = cache.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mesh = render::mesh_for(&files, &cache).map_err(failure_text)?;
         let mesh = xform::cut_for(&mesh, &print)?;
-        supports::auto_supports(&mesh, &print, &auto, &manual, next_id)
-            .ok_or_else(|| "The model is empty.".to_string())
+        if mesh.is_empty() {
+            return Err("The model is empty.".to_string());
+        }
+        // the slicer engine's own placement (with the sprue stub fused in, so it is held up too)
+        slicer::engine_supports(
+            &mesh,
+            &print,
+            &manual,
+            engine.sprue.as_ref(),
+            next_id,
+            &engine.printer,
+            engine.plate,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -500,9 +559,10 @@ async fn export_model(
         }
         let solid = mesh.clone();
         if let Some(spec) = hollow
-            && let Some((h, _)) = hollow::hollow(&mesh, &spec)? {
-                mesh = std::sync::Arc::new(h);
-            }
+            && let Some((h, _)) = hollow::hollow(&mesh, &spec)?
+        {
+            mesh = std::sync::Arc::new(h);
+        }
         if let Some(spec) = sprue {
             // placed on the solid piece, where the metal is thickest
             let (stub, _) = meshtools::plan_sprue(&solid, &spec)
@@ -521,6 +581,80 @@ async fn export_model(
         let bytes = render::encode(&format, &mesh, name)
             .ok_or_else(|| format!("unknown export format {format}"))?;
         std::fs::write(&path, bytes).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Hollowing by the slicer engine while slicing.
+#[derive(serde::Deserialize)]
+struct SliceHollow {
+    wall: f64,
+    drain: f64,
+}
+
+/// What a slice did, for the app and the agent to report.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SliceReport {
+    path: String,
+    #[serde(flatten)]
+    sliced: slicer::Sliced,
+    bytes: usize,
+}
+
+/// Slices the piece with the slicer engine into a printer file: tilt, supports, sprue and hollowing are applied
+/// while slicing. The file's extension is the printer's (`prz`, `goo`, ...), whatever `path` says.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri command: one parameter per frontend argument
+async fn slice_model(
+    files: Vec<SourceFile>,
+    path: PathBuf,
+    print: PrintSpec,
+    sprue: Option<SprueSpec>,
+    hollow: Option<SliceHollow>,
+    printer: slicer::PrinterSpec,
+    resin: slicer::ResinSpec,
+    overwrite: bool,
+    cache: State<'_, RenderCache>,
+) -> Result<SliceReport, String> {
+    let cache = cache.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mesh = render::mesh_for(&files, &cache).map_err(|e| e.message)?;
+        if mesh.is_empty() {
+            return Err("There is nothing to slice: the model is empty.".to_string());
+        }
+        let mut params = print.params;
+        let mesh = xform::cut_for(&mesh, &params)?.into_owned();
+        params.cut = None; // done here, once
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("model")
+            .to_string();
+        let sliced = slicer::slice(&slicer::SliceJob {
+            name: &name,
+            mesh: &mesh,
+            params,
+            supports: &print.supports,
+            sprue,
+            hollow: hollow.map(|h| (h.wall, h.drain)),
+            printer: &printer,
+            resin: &resin,
+        })?;
+        let target = path.with_extension(&sliced.extension);
+        if target.exists() && !overwrite {
+            return Err(format!(
+                "{} already exists; add --overwrite to replace it",
+                target.display()
+            ));
+        }
+        std::fs::write(&target, &sliced.bytes).map_err(|e| e.to_string())?;
+        Ok(SliceReport {
+            path: target.to_string_lossy().into_owned(),
+            bytes: sliced.bytes.len(),
+            sliced,
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -591,6 +725,7 @@ pub fn run() {
             remove_asset,
             read_asset,
             write_asset,
+            slice_model,
             agent::bridge::agent_reply,
             agent::mcp_status,
             agent::mcp_configure,

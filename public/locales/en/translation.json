@@ -53,7 +53,8 @@
     "discardButton": "Don't save",
     "openFailed": "Couldn't open the file: {{error}}",
     "saveFailed": "Couldn't save: {{error}}",
-    "exportFailed": "Export failed: {{error}}"
+    "exportFailed": "Export failed: {{error}}",
+    "sliceFailed": "Slicing failed: {{error}}"
   },
   "welcome": {
     "tagline": "Design jewelry by chatting. Projects are saved as .fc files.",
@@ -217,7 +218,6 @@
     "tipRadius": "Tip radius",
     "baseRadius": "Base radius",
     "overhang": "Overhang angle",
-    "spacing": "Max spacing",
     "raft": "Raft margin",
     "supportCount": "{{count}} supports ({{auto}} auto, {{manual}} manual)",
     "suggestTilt": "Suggest tilt",
@@ -245,7 +245,8 @@
     "raftThicknessHint": "0 = no raft. Must be thinner than the lift.",
     "lift": "Lift",
     "liftHint": "Gap between the piece and the plate.",
-    "autoDone": "{{added}} supports added; {{blocked}} spots skipped because a pillar would cross the piece.",
+    "autoDone": "{{added}} supports placed by the slicer engine.",
+    "autoNoProfile": "This printer has no slicer profile, so supports cannot be placed automatically: import one in the library.",
     "tiltCol": "Tilt",
     "overhangCol": "Overhang mm²",
     "flatCol": "Flat on plate mm²",
@@ -376,6 +377,10 @@
     "options": "Options",
     "action": "Export",
     "done": "Exported {{file}}",
+    "slice": "Slice for {{printer}}",
+    "slicing": "Slicing…",
+    "sliceNoProfile": "{{printer}} has no slicer profile: import one in the library to slice for it.",
+    "sliceDone": "Sliced {{file}}: {{contacts}} support contacts, {{mb}} MB in {{s}} s",
     "fmt": {
       "stl-bin": "STL (binary)",
       "stl-ascii": "STL (ASCII)",

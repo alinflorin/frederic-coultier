@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { ExportFormat, FcProject, PrintCut, SourceFile, Support } from "./types";
+import type { PrinterDef } from "./print/printer";
+import type { Resin } from "./print/resin";
 import { orientOf } from "./printFrame";
 import { MESH_HEADER, type MeshBuf } from "./components/viewer/geometry";
 import { safeName, type WireProject } from "./project";
@@ -119,6 +121,14 @@ export function pickExportPath(name: string, format: ExportFormat): Promise<stri
   });
 }
 
+/** Where a sliced file may go: the printer's own extension (`prz`, `goo`, ...). */
+export const sliceExtension = (p: PrinterDef) => p.output || "goo";
+
+export function pickSlicePath(name: string, printer: PrinterDef): Promise<string | null> {
+  const ext = sliceExtension(printer);
+  return save({ defaultPath: `${safeName(name)}.${ext}`, filters: [{ name: printer.name, extensions: [ext] }] });
+}
+
 export interface SprueOpts {
   diameter: number;
   length: number;
@@ -144,6 +154,40 @@ export const exportModel = (files: SourceFile[], path: string, format: ExportFor
     sprue: o.sprue ?? null,
     hollow: o.hollow ?? null,
     cut: o.cut ?? null,
+  });
+
+export interface SliceOptions {
+  print: PrintSpec;
+  sprue?: SprueOpts;
+  hollow?: { wall: number; drain: number };
+  printer: PrinterDef;
+  resin: Resin;
+  overwrite?: boolean;
+}
+
+export interface SliceReport {
+  path: string;
+  extension: string;
+  bytes: number;
+  contacts: number;
+  sprue: boolean;
+  hollowed: boolean;
+  size: [number, number, number];
+  ms: number;
+  notes: string[];
+}
+
+/** Slices the model with the slicer engine (Encrust) into the printer's file, off the UI thread. */
+export const sliceModel = (files: SourceFile[], path: string, o: SliceOptions) =>
+  invoke<SliceReport>("slice_model", {
+    files,
+    path,
+    print: o.print,
+    sprue: o.sprue ?? null,
+    hollow: o.hollow ?? null,
+    printer: printerSpec(o.printer),
+    resin: o.resin,
+    overwrite: o.overwrite ?? true,
   });
 
 // --- analysis ---
@@ -265,8 +309,6 @@ export const locateSource = (files: SourceFile[], point: [number, number, number
 
 // --- supports ---
 
-type SupportSettings = FcProject["settings"]["printing"]["supports"];
-
 export interface PrintParams {
   tilt: number;
   /** Turn about Z, degrees, before the tilt. */
@@ -344,23 +386,33 @@ export const arrangePrint = (files: SourceFile[], print: PrintParams) => invoke<
 export interface AutoResult {
   supports: Support[];
   nextId: number;
-  stats: { overhangFaces: number; samples: number; added: number; kept: number; blocked: number };
+  stats: { added: number; kept: number };
 }
 
+/** The printer as the slicer engine takes it: what a sliced layer is centred on, the build volume and the machine profile. */
+export const printerSpec = (d: PrinterDef) => ({ id: d.id, name: d.name, plate: d.plate, bed: d.bed, toml: d.toml ?? null, output: d.output ?? null });
+
+/**
+ * Places supports with the slicer engine (Encrust): the manual ones stay, the rest is placed under the piece as it
+ * stands on the plate. Only a printer with a slicer profile can do it.
+ */
 export const autoSupports = (
   files: SourceFile[],
   print: PrintParams,
-  s: SupportSettings,
   manual: Support[],
   nextId: number,
-) =>
-  invoke<AutoResult>("auto_supports", {
+  printer: PrinterDef,
+  sprue?: SprueOpts,
+) => {
+  if (!printer.toml) throw new Error(`${printer.name} has no slicer machine profile, so supports cannot be placed automatically: import one (library) or pick a printer that has one`);
+  return invoke<AutoResult>("auto_supports", {
     files,
     print,
-    auto: { angle: s.overhangAngle, spacing: s.spacing, step: 1, bias: 3 },
     manual,
     nextId,
+    engine: { printer: printer.id, plate: printer.plate, sprue: sprue ?? null },
   });
+};
 
 export interface PrintLayout {
   /** Identifies the model and sprue, so the backend can skip them when unchanged. */

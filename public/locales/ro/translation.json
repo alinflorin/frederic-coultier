@@ -53,7 +53,8 @@
     "discardButton": "Nu salva",
     "openFailed": "Fișierul nu s-a putut deschide: {{error}}",
     "saveFailed": "Nu s-a putut salva: {{error}}",
-    "exportFailed": "Exportul a eșuat: {{error}}"
+    "exportFailed": "Exportul a eșuat: {{error}}",
+    "sliceFailed": "Feliere eșuată: {{error}}"
   },
   "welcome": {
     "tagline": "Proiectează bijuterii prin conversație. Proiectele se salvează ca fișiere .fc.",
@@ -217,7 +218,6 @@
     "tipRadius": "Rază vârf",
     "baseRadius": "Rază bază",
     "overhang": "Unghi surplomb",
-    "spacing": "Distanță maximă",
     "raft": "Margine platformă",
     "supportCount": "{{count}} suporturi ({{auto}} automate, {{manual}} manuale)",
     "suggestTilt": "Sugerează înclinarea",
@@ -245,7 +245,8 @@
     "raftThicknessHint": "0 = fără raft. Trebuie să fie mai subțire decât înălțarea.",
     "lift": "Înălțare",
     "liftHint": "Spațiul dintre piesă și platformă.",
-    "autoDone": "{{added}} suporturi adăugate; {{blocked}} puncte sărite pentru că un stâlp ar trece prin piesă.",
+    "autoDone": "{{added}} suporturi plasate de motorul de feliere.",
+    "autoNoProfile": "Această imprimantă nu are profil de feliere, deci suporturile nu pot fi plasate automat: importă unul în bibliotecă.",
     "tiltCol": "Înclinare",
     "overhangCol": "Surplomb mm²",
     "flatCol": "Plat pe platformă mm²",
@@ -376,6 +377,10 @@
     "options": "Opțiuni",
     "action": "Exportă",
     "done": "{{file}} exportat",
+    "slice": "Feliază pentru {{printer}}",
+    "slicing": "Se feliază…",
+    "sliceNoProfile": "{{printer}} nu are profil de feliere: importă unul în bibliotecă ca să feliezi pentru ea.",
+    "sliceDone": "{{file}} feliat: {{contacts}} puncte de sprijin, {{mb}} MB în {{s}} s",
     "fmt": {
       "stl-bin": "STL (binar)",
       "stl-ascii": "STL (ASCII)",

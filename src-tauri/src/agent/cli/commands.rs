@@ -122,6 +122,7 @@ pub async fn run(c: &Ctx<'_>, inv: &Invocation) -> Result<Out, String> {
         "arrange" => arrange(c, args).await,
         "cut" => cut(c, args).await,
         "export" => export(c, args).await,
+        "slice" => slice(c, args).await,
         "kb search" => kb_search(c, args).await,
         "kb cat" => kb_cat(c, args).await,
         "kb ls" => kb_ls(c, args).await,
@@ -1089,7 +1090,6 @@ pub(super) const GREP_FLAGS: &[Flag] = &[
     FILE,
 ];
 pub(super) const CHECK_FLAGS: &[Flag] = &[switch("deep"), switch("simplify")];
-pub(super) const SUPPORTS_AUTO_FLAGS: &[Flag] = &[opt("angle"), opt("spacing")];
 pub(super) const SUPPORTS_ADD_FLAGS: &[Flag] = &[opt("tip")];
 pub(super) const SUPPORTS_RM_FLAGS: &[Flag] = &[switch("auto"), switch("manual"), switch("all")];
 pub(super) const PLACE_FLAGS: &[Flag] = &[opt("x"), opt("y"), switch("reset")];
@@ -1101,6 +1101,13 @@ pub(super) const SPRUE_FLAGS: &[Flag] = &[
     opt("length"),
     opt("at"),
     switch("auto"),
+];
+pub(super) const SLICE_FLAGS: &[Flag] = &[
+    switch("overwrite"),
+    switch("supports"),
+    switch("no-supports"),
+    switch("hollow"),
+    switch("no-hollow"),
 ];
 pub(super) const EXPORT_FLAGS: &[Flag] = &[
     opt("format"),
@@ -1871,21 +1878,11 @@ async fn supports_ls(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
 }
 
 async fn supports_auto(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
-    let p = options(args, SUPPORTS_AUTO_FLAGS)?;
-    if !p.pos.is_empty() {
-        return Err(format!("unexpected argument {:?}", p.pos[0]));
-    }
-    let mut a = Map::new();
-    if let Some(v) = p.number("angle")? {
-        a.insert("overhang_angle".into(), json!(v));
-    }
-    if let Some(v) = p.number("spacing")? {
-        a.insert("spacing".into(), json!(v));
-    }
-    let v = c.slow("supports.auto", Value::Object(a)).await?;
+    expect_no_args(args)?;
+    let v = c.slow("supports.auto", json!({})).await?;
     say(format!(
-        "ok: {} added, {} manual kept, {} blocked; {} supports in total ({} overhanging faces)",
-        v["added"], v["kept"], v["blocked"], v["total"], v["overhangFaces"]
+        "ok: {} placed by the slicer engine, {} manual kept; {} supports in total",
+        v["added"], v["kept"], v["total"]
     ))
 }
 
@@ -2197,6 +2194,61 @@ async fn export(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
     ))
 }
 
+// ---- slice ----
+
+/// Slicing takes a while on a big piece.
+const SLICE_WAIT: Duration = Duration::from_secs(600);
+
+async fn slice(c: &Ctx<'_>, args: &[String]) -> Result<Out, String> {
+    let p = options(args, SLICE_FLAGS)?;
+    let [path] = p.pos.as_slice() else {
+        return Err("give exactly one file path".into());
+    };
+    let file = Path::new(path);
+    if !file.is_absolute() {
+        return Err("the path must be absolute".into());
+    }
+    if !file.parent().is_some_and(Path::is_dir) {
+        return Err("that folder does not exist".into());
+    }
+    let mut a = Map::new();
+    a.insert("path".into(), json!(path));
+    a.insert("overwrite".into(), json!(p.has("overwrite")));
+    for key in ["supports", "hollow"] {
+        if let Some(b) = p.toggle(key)? {
+            a.insert(key.into(), json!(b));
+        }
+    }
+    let v = c
+        .bridge
+        .call("slice.run", Value::Object(a), SLICE_WAIT)
+        .await?;
+    let notes = v["notes"]
+        .as_array()
+        .map(|l| {
+            l.iter()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
+        .unwrap_or_default();
+    say(format!(
+        "sliced {} for {}, resin {}: {} support contacts, tilt {}°, {:.1} MB in {} ms{}",
+        v["path"].as_str().unwrap_or(path),
+        v["printer"].as_str().unwrap_or("the printer"),
+        v["resin"].as_str().unwrap_or("?"),
+        v["contacts"],
+        n(v["tilt"].as_f64().unwrap_or(0.0)),
+        v["bytes"].as_f64().unwrap_or(0.0) / 1e6,
+        v["ms"],
+        if notes.is_empty() {
+            String::new()
+        } else {
+            format!("; {notes}")
+        }
+    ))
+}
+
 // ---- help ----
 
 fn help(args: &[String]) -> Result<Out, String> {
@@ -2302,9 +2354,10 @@ mod tests {
             })),
             "supports.add" => Ok(json!({ "added": [5, 6], "enabled": true })),
             "supports.remove" => Ok(json!({ "removed": [5], "remaining": 3 })),
-            "supports.auto" => {
-                Ok(json!({ "added": 3, "kept": 1, "blocked": 0, "total": 4, "overhangFaces": 22 }))
-            }
+            "supports.auto" => Ok(json!({ "added": 3, "kept": 1, "total": 4 })),
+            "slice.run" => Ok(
+                json!({ "path": args["path"], "printer": "Sonic", "resin": "One", "contacts": 12, "tilt": 30, "bytes": 2_500_000, "ms": 900, "notes": ["sprue added"] }),
+            ),
             "sprue.set" => Ok(
                 json!({ "enabled": true, "diameter": 2.0, "length": 5.0, "at": [1.0, 2.0, 3.0], "manualSpot": false, "placed": true }),
             ),
@@ -2792,14 +2845,12 @@ mod tests {
     async fn supports_and_sprue() {
         let a = app("");
         assert!(
-            a.ok("supports auto --angle 40 --spacing 3")
+            a.ok("supports auto")
                 .await
-                .contains("3 added, 1 manual kept")
+                .contains("3 placed by the slicer engine, 1 manual kept")
         );
-        assert_eq!(
-            a.last("supports.auto"),
-            json!({ "overhang_angle": 40.0, "spacing": 3.0 })
-        );
+        assert_eq!(a.last("supports.auto"), json!({}));
+        assert!(a.err("supports auto --angle 40").await.contains("angle"));
         assert!(
             a.ok("supports add 1,2,3 4,5,6 --tip 0.3")
                 .await
@@ -2874,6 +2925,37 @@ mod tests {
             sent.get("sprue").is_none(),
             "unset options stay the project's choice"
         );
+    }
+
+    #[tokio::test]
+    async fn slice_checks_the_path_and_maps_its_options() {
+        let a = app("");
+        for bad in [
+            "slice relative.prz",
+            "slice /no/such/dir/x.prz",
+            "slice",
+            "slice /tmp/a.prz /tmp/b.prz",
+        ] {
+            a.err(bad).await;
+        }
+        assert!(a.calls().is_empty(), "{:?}", a.calls());
+        let path = std::env::temp_dir().join("fc-test-slice.prz");
+        let out = a
+            .ok(&format!(
+                "slice {} --hollow --no-supports --overwrite",
+                path.display()
+            ))
+            .await;
+        assert!(
+            out.contains(
+                "for Sonic, resin One: 12 support contacts, tilt 30°, 2.5 MB in 900 ms; sprue added"
+            ),
+            "{out}"
+        );
+        let sent = a.last("slice.run");
+        assert_eq!(sent["hollow"], true);
+        assert_eq!(sent["supports"], false);
+        assert_eq!(sent["overwrite"], true);
     }
 
     #[tokio::test]

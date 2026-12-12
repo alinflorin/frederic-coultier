@@ -26,6 +26,7 @@ import { chimeOn, playChime } from "../chime";
 import { orientOf, upOf } from "../printFrame";
 import { getLibrary, importUrl, removePrinter, removeResin } from "../print/library";
 import { resinMissing } from "../print/resin";
+import { sliceProject } from "../slice";
 
 /** What the agent's operations need from the running app. Every getter returns the latest value. */
 export interface AgentApi {
@@ -458,17 +459,15 @@ const OPS: Record<string, Handler> = {
     };
   },
 
-  "supports.auto": async (api, a) => {
+  "supports.auto": async (api) => {
     const p = open(api);
     const pr = p.settings.printing;
     if (!pr.supports.enabled) {
       throw new Error('Supports are turned off. Enable them first with settings_update {"printing": {"supports": {"enabled": true}}}.');
     }
-    const sup = { ...pr.supports };
-    if (a.overhang_angle !== undefined) sup.overhangAngle = num(a.overhang_angle, "overhang_angle");
-    if (a.spacing !== undefined) sup.spacing = num(a.spacing, "spacing");
     const manual = p.supports.list.filter((s) => s.source === "manual");
-    const r = await autoSupports(p.files, printParams({ ...pr, supports: sup }), sup, manual, p.supports.nextId);
+    const sprue = pr.sprue ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined;
+    const r = await autoSupports(p.files, printParams(pr), manual, p.supports.nextId, pr.printerDef, sprue);
     api.edit((q) => ({ ...q, supports: { list: r.supports, nextId: r.nextId } }));
     await settle(api);
     return { ...r.stats, kept: manual.length, total: r.supports.length };
@@ -547,6 +546,13 @@ const OPS: Record<string, Handler> = {
       sprue: (a.sprue ?? pr.sprue) ? { diameter: pr.sprueDiameter, length: pr.sprueLength, at: pr.sprueAt } : undefined,
     });
     return { path: a.path, format: a.format, supportsBakedIn: withSupports };
+  },
+
+  "slice.run": async (api, a) => {
+    const p = open(api);
+    const pr = p.settings.printing;
+    const r = await sliceProject(p, a.path, { supports: a.supports ?? true, hollow: a.hollow ?? pr.hollow.enabled }, !!a.overwrite);
+    return { ...r, printer: pr.printerDef.name, resin: pr.resin.name, tilt: pr.supports.enabled ? pr.tilt : 0 };
   },
 
   "view.capture": async (api, a) => {

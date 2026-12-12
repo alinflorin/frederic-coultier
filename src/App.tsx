@@ -20,6 +20,7 @@ import {
   canSelfUpdate,
   openProject,
   pickExportPath,
+  pickSlicePath,
   pickProjectToOpen,
   pickProjectToSave,
   printLayout,
@@ -44,6 +45,7 @@ import { ChatPane } from "./components/ChatPane";
 import { PreviewPane, type RenderState } from "./components/PreviewPane";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { ExportDialog } from "./components/ExportDialog";
+import { sliceProject } from "./slice";
 import { PreferencesDialog } from "./components/PreferencesDialog";
 import { getPref, setPref } from "./prefs";
 import { KbDialog } from "./components/KbDialog";
@@ -393,6 +395,20 @@ function App() {
       setRender(IDLE);
       setTriangles(null);
     });
+
+  const doSlice = async (pick: ExportPick) => {
+    if (!project) return;
+    setDialog(null);
+    try {
+      const target = await pickSlicePath(docName, project.settings.printing.printerDef);
+      if (!target) return;
+      notify(t("export.slicing"));
+      const r = await sliceProject(project, target, { supports: pick.supports, hollow: pick.hollow });
+      notify(t("export.sliceDone", { file: baseName(r.path), contacts: r.contacts, mb: (r.bytes / 1e6).toFixed(1), s: (r.ms / 1000).toFixed(1) }));
+    } catch (e) {
+      notify(t("file.sliceFailed", { error: errorText(e) }));
+    }
+  };
 
   const doExport = async (format: ExportFormat, pick: ExportPick) => {
     if (!project) return;
@@ -827,7 +843,7 @@ function App() {
         <SettingsDialog project={project} layout={layout} onChange={patchSettings} onSupports={patchSupports} onClose={() => setDialog(null)} />
       )}
       {dialog === "export" && project && (
-        <ExportDialog project={project} name={docName} triangles={triangles} layout={layout} onClose={() => setDialog(null)} onExport={doExport} />
+        <ExportDialog project={project} name={docName} triangles={triangles} layout={layout} onClose={() => setDialog(null)} onExport={doExport} onSlice={doSlice} />
       )}
       {dialog === "history" && project && (
         <HistoryDialog
