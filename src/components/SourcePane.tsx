@@ -208,7 +208,8 @@ export function SourcePane({
 
   return (
     <Stack className="pane" component="section" gap={0} aria-label={t("source.title")}>
-      <Group component="header" className="pane-head" wrap="nowrap" gap={4} style={{ overflowX: "auto" }}>
+      <Group component="header" className="pane-head" wrap="nowrap" gap={4}>
+        <Group wrap="nowrap" gap={4} style={{ flex: 1, minWidth: 0, overflowX: "auto" }}>
         <Box c="var(--accent)" style={{ display: "flex" }}><Icon name="code" size={15} /></Box>
         {files.map((f) => {
           const on = f.name === active;
@@ -296,6 +297,7 @@ export function SourcePane({
             )}
           </Menu.Dropdown>
         </Menu>
+        </Group>
         {assets.length > 0 && (
           <Menu position="bottom-end" withinPortal closeOnItemClick={false}>
             <Menu.Target>

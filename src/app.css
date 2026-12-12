@@ -141,3 +141,8 @@ html[data-glass="off"] .scene { display: none; }
 
 /* syntax colours of the code in chat tool cards */
 .tk-kw{color:#c678dd}.tk-str{color:#2f9e5b}.tk-num{color:#d08a1c}.tk-com{color:#8a8f98;font-style:italic}.tk-fn{color:#3b82f6}.tk-prop{color:#4aa3b5}
+
+/* dialog footers wrap instead of squeezing their buttons */
+.dialog-footer > * { flex: none; max-width: 100%; }
+.dialog-footer > .mantine-Text-root { flex: 1 1 100%; min-width: 0; }
+.dialog-footer > .mantine-Button-root:first-of-type, .dialog-footer > .mantine-Text-root + .mantine-Button-root { margin-left: auto; }

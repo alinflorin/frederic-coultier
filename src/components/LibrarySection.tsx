@@ -43,12 +43,17 @@ export function PrinterResin({ control, printing, set }: { control: Control<Proj
         <NativeSelect
           size="xs"
           label={t("library.resin")}
-          description={missing.length ? t("library.resinMissing", { what: missing.join(", ") }) : printing.resin.name ? undefined : t("library.resinHint")}
+          description={missing.length ? undefined : printing.resin.name ? undefined : t("library.resinHint")}
           data={[{ value: "", label: t("library.noResin") }, ...(resinKnown ? [] : [{ value: printing.resin.name, label: printing.resin.name }]), ...lib.resins.map((r) => ({ value: r.name, label: r.name }))]}
           value={printing.resin.name}
           onChange={(e) => (e.currentTarget.value ? pickResin(e.currentTarget.value) : set("printing.resin", { ...printing.resin, name: "" }))}
         />
       </Group>
+      {missing.length > 0 && (
+        <Text c="dimmed" fz={12} mt={6}>
+          {t("library.resinMissing", { what: missing.map((m) => t(m.endsWith(".name") ? "library.resin" : `library.${m.split(".").pop()}`)).join(", ") })}
+        </Text>
+      )}
       <NumField control={control} name="printing.resin.layerHeight" label={t("library.layerHeight")} step={0.005} unit="mm" />
       <NumField control={control} name="printing.resin.exposure" label={t("library.exposure")} step={0.5} unit="s" />
       <NumField control={control} name="printing.resin.bottomExposure" label={t("library.bottomExposure")} step={1} unit="s" />

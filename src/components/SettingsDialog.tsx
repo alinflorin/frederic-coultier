@@ -207,7 +207,7 @@ export function SettingsDialog({
           <Field label={t("settings.cut")} hint={t("settings.cutHint")}>
             <NativeSelect size="xs" w={70} data={["x", "y", "z"]} value={s.printing.cut?.axis ?? "z"} onChange={(e) => set("printing.cut", { at: 0, keep: "high", ...s.printing.cut, axis: e.currentTarget.value })} />
             <Num value={s.printing.cut?.at ?? 0} onChange={(v) => typeof v === "number" && set("printing.cut", { axis: "z", keep: "high", ...s.printing.cut, at: v })} step={0.5} unit="mm" />
-            <NativeSelect size="xs" w={110} data={[{ value: "high", label: t("settings.cutHigh") }, { value: "low", label: t("settings.cutLow") }]} value={s.printing.cut?.keep ?? "high"} onChange={(e) => set("printing.cut", { axis: "z", at: 0, ...s.printing.cut, keep: e.currentTarget.value })} />
+            <NativeSelect size="xs" w={200} maw="100%" data={[{ value: "high", label: t("settings.cutHigh") }, { value: "low", label: t("settings.cutLow") }]} value={s.printing.cut?.keep ?? "high"} onChange={(e) => set("printing.cut", { axis: "z", at: 0, ...s.printing.cut, keep: e.currentTarget.value })} />
             <Button variant="default" size="xs" disabled={!s.printing.cut} onClick={() => set("printing.cut", null)}>{t("settings.cutOff")}</Button>
           </Field>
 
