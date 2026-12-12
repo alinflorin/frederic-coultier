@@ -135,7 +135,9 @@
     "default": "Implicit agent",
     "defaultNamed": "{{name}} · implicit",
     "effort": "Nivel de gândire",
-    "effortDefault": "Implicit agent"
+    "effortDefault": "Implicit agent",
+    "upload": "Încarcă imagine",
+    "sketch": "Desenează o schiță"
   },
   "preview": {
     "title": "Previzualizare",
@@ -725,5 +727,25 @@
     "fail": "eșuat",
     "line": "linia {{n}}",
     "cut": "Rularea s-a oprit mai devreme: {{why}}"
+  },
+  "sketch": {
+    "title": "Schiță",
+    "attach": "Atașează",
+    "tool": "Unealtă",
+    "tools": {
+      "pen": "Creion",
+      "line": "Linie",
+      "rect": "Dreptunghi",
+      "ellipse": "Elipsă",
+      "eraser": "Radieră"
+    },
+    "color": "Culoare",
+    "customColor": "Culoare proprie",
+    "width": "Grosime: {{px}} px",
+    "undo": "Anulează",
+    "redo": "Refă",
+    "clear": "Șterge tot",
+    "grid": "Grilă",
+    "paper": "Foaie de desen"
   }
 }

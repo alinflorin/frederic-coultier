@@ -135,7 +135,9 @@
     "default": "Agent default",
     "defaultNamed": "{{name}} · default",
     "effort": "Thinking level",
-    "effortDefault": "Agent default"
+    "effortDefault": "Agent default",
+    "upload": "Upload image",
+    "sketch": "Sketch image"
   },
   "preview": {
     "title": "Preview",
@@ -725,5 +727,25 @@
     "fail": "failed",
     "line": "line {{n}}",
     "cut": "The run ended early: {{why}}"
+  },
+  "sketch": {
+    "title": "Sketch",
+    "attach": "Attach",
+    "tool": "Tool",
+    "tools": {
+      "pen": "Pencil",
+      "line": "Line",
+      "rect": "Rectangle",
+      "ellipse": "Ellipse",
+      "eraser": "Eraser"
+    },
+    "color": "Colour",
+    "customColor": "Custom colour",
+    "width": "Thickness: {{px}} px",
+    "undo": "Undo",
+    "redo": "Redo",
+    "clear": "Clear",
+    "grid": "Grid",
+    "paper": "Drawing paper"
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { SketchDialog } from "./SketchDialog";
 import { ActionIcon, Box, Button, Checkbox, CloseButton, Collapse, Group, Image, Indicator, Loader, Menu, NativeSelect, Popover, Progress, Stack, Text, Textarea, Title, Tooltip, UnstyledButton, type BoxProps } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import Markdown from "react-markdown";
@@ -313,6 +314,8 @@ export function ChatPane({
     setProblem(null);
   }
 
+  const [sketching, setSketching] = useState(false);
+
   async function attach(list: File[]) {
     const ok: File[] = [];
     let bad: string | null = null;
@@ -593,11 +596,28 @@ export function ChatPane({
                 e.currentTarget.value = "";
               }}
             />
-            <Tooltip label={t("chat.attach")}>
-              <ActionIcon type="button" variant="subtle" color="gray" disabled={!!unavailable} aria-label={t("chat.attach")} onClick={() => picker.current?.click()}>
-                <Icon name="attach" size={16} />
-              </ActionIcon>
-            </Tooltip>
+            <Menu position="top-start" offset={6} disabled={!!unavailable}>
+              <Tooltip label={t("chat.attach")}>
+                <Menu.Target>
+                  <ActionIcon type="button" variant="subtle" color="gray" disabled={!!unavailable} aria-label={t("chat.attach")}>
+                    <Icon name="attach" size={16} />
+                  </ActionIcon>
+                </Menu.Target>
+              </Tooltip>
+              <Menu.Dropdown>
+                <Menu.Item leftSection={<Icon name="upload" size={14} />} onClick={() => picker.current?.click()}>{t("chat.upload")}</Menu.Item>
+                <Menu.Item leftSection={<Icon name="pen" size={14} />} onClick={() => setSketching(true)}>{t("chat.sketch")}</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+            {sketching && (
+              <SketchDialog
+                onClose={() => setSketching(false)}
+                onDone={(png) => {
+                  setSketching(false);
+                  void attach([new File([png], `sketch-${Date.now() % 100000}.png`, { type: "image/png" })]);
+                }}
+              />
+            )}
             <Text visibleFrom="md" className="hide-narrow" flex={1} fz={11} c="dimmed" pl={4}>{t("chat.hint")}</Text>
             <Box flex={1} hiddenFrom="md" />
             {busy ? (
