@@ -268,6 +268,32 @@ fn bbox(m: &Mesh) -> Option<(V3, V3)> {
     supports::bounds(&m.verts)
 }
 
+/// Where the free end of a sprue stub is and the contact that holds it up from below (model frame): the lowest point
+/// of the end's rim for the build direction `up`, drawn a little inwards. The engine's planner may judge a short,
+/// thin stub self-supporting, but a casting sprue must not hang loose.
+fn stub_end(stub: &Mesh, root: V3, up: V3) -> Option<(V3, V3)> {
+    let d = |p: V3| ((p[0] - root[0]).powi(2) + (p[1] - root[1]).powi(2) + (p[2] - root[2]).powi(2)).sqrt();
+    let far = stub.verts.iter().map(|p| d(*p)).fold(0.0, f64::max);
+    let ring: Vec<V3> = stub.verts.iter().copied().filter(|p| d(*p) >= far - 0.5).collect();
+    if ring.is_empty() {
+        return None;
+    }
+    let n = ring.len() as f64;
+    let c = [0, 1, 2].map(|k| ring.iter().map(|p| p[k]).sum::<f64>() / n);
+    let low = ring
+        .iter()
+        .copied()
+        .min_by(|a, b| (a[0] * up[0] + a[1] * up[1] + a[2] * up[2]).total_cmp(&(b[0] * up[0] + b[1] * up[1] + b[2] * up[2])))?;
+    Some((c, [0, 1, 2].map(|k| low[k] + (c[k] - low[k]) * 0.3)))
+}
+
+/// Is a contact within reach of the stub's end?
+fn holds_end(points: &[V3], end: V3) -> bool {
+    points
+        .iter()
+        .any(|p| (0..3).map(|k| (p[k] - end[k]).powi(2)).sum::<f64>().sqrt() < 2.5)
+}
+
 /// Contacts that hold up the sprue stub, in model coordinates: the engine places them on the piece with the stub
 /// fused in (the supports already placed stay, and are not repeated).
 fn sprue_contacts(
@@ -276,13 +302,16 @@ fn sprue_contacts(
     params: &PrintParams,
     printer: &PrinterSpec,
     have: &[V3],
+    root: V3,
 ) -> Result<Vec<V3>, String> {
     let Some((lo, hi)) = bbox(stub) else {
         return Ok(Vec::new());
     };
     let near = |p: V3| (0..3).all(|k| p[k] >= lo[k] - 1.0 && p[k] <= hi[k] + 1.0);
-    // supports already standing on the stub hold it up
-    if have.iter().any(|p| near(*p)) {
+    let up = crate::xform::up_of(params.tilt, &params.xf);
+    let end = stub_end(stub, root, up);
+    // supports already standing at the stub's end hold it up
+    if end.is_none_or(|(c, _)| holds_end(have, c)) {
         return Ok(Vec::new());
     }
     let mut known = have.to_vec();
@@ -297,12 +326,18 @@ fn sprue_contacts(
         &stand(printer, "", "supports", params, "goo"),
     )?;
     let found = auto_points(&bytes, false)?;
-    Ok(found
+    let mut got: Vec<V3> = found
         .into_iter()
         .skip(known.len())
         .map(|q| if params.xf.mirror { mirror_point(q) } else { q })
         .filter(|p| near(*p))
-        .collect())
+        .collect();
+    if let Some((c, contact)) = end
+        && !holds_end(&got, c)
+    {
+        got.push(contact);
+    }
+    Ok(got)
 }
 
 /// What goes into the slicer for a piece: the mesh (stub fused in), its contact points, all in the model frame
@@ -327,11 +362,11 @@ pub fn prepare(
     let mut model = mesh.clone();
     let mut has_stub = false;
     if let Some(spec) = sprue
-        && let Some((stub, _)) = meshtools::plan_sprue(mesh, spec)
+        && let Some((stub, _, root)) = meshtools::plan_sprue_at(mesh, spec)
     {
         model = joined(mesh, &stub);
         let have = points.clone();
-        points.extend(sprue_contacts(&model, &stub, params, printer, &have)?);
+        points.extend(sprue_contacts(&model, &stub, params, printer, &have, root)?);
         has_stub = true;
     }
     if params.xf.mirror {
@@ -483,10 +518,12 @@ pub fn engine_supports(
     plate: [f64; 2],
 ) -> Result<AutoResult, String> {
     let mut piece = mesh.clone();
+    let mut stub_ends = None;
     if let Some(spec) = sprue
-        && let Some((stub, _)) = meshtools::plan_sprue(mesh, spec)
+        && let Some((stub, _, root)) = meshtools::plan_sprue_at(mesh, spec)
     {
         piece = joined(mesh, &stub);
+        stub_ends = stub_end(&stub, root, crate::xform::up_of(params.tilt, &params.xf));
     }
     let mut points: Vec<V3> = manual.iter().map(|s| [s.x, s.y, s.z]).collect();
     let mirror = params.xf.mirror;
@@ -521,6 +558,14 @@ pub fn engine_supports(
             tip: None,
         });
         id += 1;
+    }
+    // a sprue must not hang loose: if the planner left its end alone, one contact goes under it
+    if let Some((end, contact)) = stub_ends {
+        let all: Vec<V3> = list.iter().map(|s| [s.x, s.y, s.z]).collect();
+        if !holds_end(&all, end) {
+            list.push(Support { id, x: contact[0], y: contact[1], z: contact[2], source: "auto".into(), tip: None });
+            id += 1;
+        }
     }
     let added = list.len() - manual.len();
     Ok(AutoResult {
