@@ -5,16 +5,16 @@ import { ActionIcon, Button, Group, List, NativeSelect, Slider, Table, Tabs, Tex
 import { useMediaQuery } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
 import type { FcProject, Finish, Metal, ProjectSettings, Support, SupportsData, Zone } from "../types";
-import { arrangePrint, autoSupports, extraChecks, layerReport, type LayerReport, type PrintLayout, meshReport, printParams, suggestTilt, type MeshReport, type TiltRow } from "../api";
+import { arrangePrint, autoSupports, extraChecks, type PrintLayout, meshReport, printParams, suggestTilt, type MeshReport, type TiltRow } from "../api";
 import { DENSITY } from "../materials";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { settingsSchema } from "../validation";
 import { findingParams } from "../findings";
 import { CheckField, ColorField, Enabled, Field, Num, NumField, Section, SelectField, Stat } from "./form";
-import { LibrarySection, PrinterField } from "./LibrarySection";
+import { LibrarySection, PrinterResin } from "./LibrarySection";
 
-type Tab = "general" | "material" | "printing" | "optimization" | "checks";
+export type Tab = "general" | "material" | "printing" | "optimization" | "checks";
 /** Each tab scrolls on its own, so the tab list stays put. */
 const PANEL = { flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto", paddingRight: 4 } as const;
 const TABS: Tab[] = ["general", "material", "printing", "optimization", "checks"];
@@ -26,17 +26,19 @@ export function SettingsDialog({
   layout,
   onChange,
   onSupports,
+  tab: initialTab = "general",
   onClose,
 }: {
   project: FcProject;
   layout: PrintLayout | null;
   onChange: (s: ProjectSettings) => void;
   onSupports: (s: SupportsData) => void;
+  tab?: Tab;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const compact = useMediaQuery("(max-width: 899px)");
-  const [tab, setTab] = useState<Tab>("general");
+  const [tab, setTab] = useState<Tab>(initialTab);
   // The form holds the project settings. A message shows for a field once it was touched and left; every
   // valid change is applied to the project at once, a change that does not validate waits until it does.
   const schema = useMemo(() => settingsSchema(t), [t]);
@@ -68,9 +70,7 @@ export function SettingsDialog({
   const list = project.supports.list;
   const nAuto = list.filter((x) => x.source === "auto").length;
   const nManual = list.length - nAuto;
-  const [working, setWorking] = useState<"tilt" | "auto" | "arrange" | "layers" | null>(null);
-  const [layers, setLayers] = useState<LayerReport | null>(null);
-  const [layer, setLayer] = useState(0);
+  const [working, setWorking] = useState<"tilt" | "auto" | "arrange" | null>(null);
   const [rows, setRows] = useState<TiltRow[] | null>(null);
   const [report, setReport] = useState<MeshReport | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -94,7 +94,7 @@ export function SettingsDialog({
   };
   const [note, setNote] = useState<string | null>(null);
 
-  const guard = async (kind: "tilt" | "auto" | "arrange" | "layers", fn: () => Promise<void>) => {
+  const guard = async (kind: "tilt" | "auto" | "arrange", fn: () => Promise<void>) => {
     setWorking(kind);
     setNote(null);
     try {
@@ -125,15 +125,6 @@ export function SettingsDialog({
       const r = await autoSupports(project.files, printParams(pr), manual, project.supports.nextId, pr.printerDef, sprue, pr.zones);
       onSupports({ list: r.supports, nextId: r.nextId });
       setNote(t("settings.autoDone", { added: r.stats.added }) + (pr.zones.length ? " " + t("settings.autoZones", r.stats.zones) : ""));
-    });
-  // the layer preview: the piece as the print scene stands it (supports on) or as modelled, with the support tips holding islands up
-  const runLayers = () =>
-    guard("layers", async () => {
-      const pr = s.printing;
-      const params = pr.supports.enabled ? printParams(pr) : { ...printParams(pr, false), lift: 0, raft: 0 };
-      const r = await layerReport(project.files, params, pr.supports.enabled ? list : [], pr.resin.layerHeight);
-      setLayers(r);
-      setLayer((k) => (k >= r.first && k < r.layers ? k : r.first));
     });
   const zones = s.printing.zones;
   const setZones = (next: Zone[]) => set("printing.zones", next);
@@ -197,7 +188,9 @@ export function SettingsDialog({
         </Tabs.Panel>
 
         <Tabs.Panel value="printing" style={PANEL}>
-          <PrinterField printing={s.printing} set={set} />
+          <PrinterResin control={control} printing={s.printing} set={set} />
+
+          <Section>{t("settings.printTitle")}</Section>
           <NumField control={control} name="printing.minWall" label={t("settings.minWall")} hint={t("settings.minWallHint")} unit="mm" />
           <NumField control={control} name="printing.tilt" label={t("settings.tilt")} hint={t("settings.tiltHint")} step={5} unit="°" />
 
@@ -326,45 +319,6 @@ export function SettingsDialog({
             )}
           </Enabled>
 
-          <Section>{t("settings.layersTitle")}</Section>
-          <Text c="dimmed" fz={12} mb={6}>{t("settings.layersHint")}</Text>
-          <Group gap={6} wrap="wrap">
-            <Button variant="default" size="xs" disabled={working !== null || !(s.printing.resin.layerHeight > 0)} onClick={runLayers}>{working === "layers" ? "…" : t("settings.layersRun")}</Button>
-            {layers && layers.layers > 0 && (
-              <Text c="dimmed" flex={1}>{t("settings.layersSummary", { count: layers.layers, height: layers.height, first: layers.first, islands: layers.islands.length })}</Text>
-            )}
-          </Group>
-          {layers && layers.layers > 0 && (
-            <>
-              <Group gap={10} mt={8} wrap="nowrap">
-                <Slider flex={1} size="sm" label={null} min={layers.first} max={layers.layers - 1} value={layer} onChange={setLayer} />
-                <Text fz={12.5} w={190} ta="right">
-                  {t("settings.layerInfo", { layer, z: ((layer + 0.5) * layers.height).toFixed(2), area: (layers.areas[layer] ?? 0).toFixed(2) })}
-                </Text>
-              </Group>
-              {layers.islands.length === 0 ? (
-                <Text c="var(--ok)" mt={6}>{t("settings.islandsNone")}</Text>
-              ) : (
-                <Table mt={6} fz={12} withRowBorders={false}>
-                  <Table.Thead>
-                    <Table.Tr><Table.Th>{t("settings.islandLayer")}</Table.Th><Table.Th>Z</Table.Th><Table.Th>{t("settings.islandArea")}</Table.Th><Table.Th>{t("settings.islandAt")}</Table.Th><Table.Th /></Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {layers.islands.map((i, n) => (
-                      <Table.Tr key={n}>
-                        <Table.Td>{i.layer}</Table.Td>
-                        <Table.Td>{i.z.toFixed(2)} mm</Table.Td>
-                        <Table.Td>{i.area.toFixed(2)} mm²</Table.Td>
-                        <Table.Td c="dimmed">{i.at.map((x) => x.toFixed(1)).join(", ")}</Table.Td>
-                        <Table.Td><Button variant="default" size="compact-xs" onClick={() => setLayer(i.layer)}>{t("settings.islandGo")}</Button></Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              )}
-            </>
-          )}
-
           <Section>{t("settings.hollowTitle")}</Section>
           <CheckField control={control} name="printing.hollow.enabled" label={t("settings.hollowEnable")} />
           <Enabled on={s.printing.hollow.enabled}>
@@ -382,7 +336,7 @@ export function SettingsDialog({
               <Button variant="default" size="xs" disabled={!s.printing.sprueAt} onClick={() => set("printing.sprueAt", null)}>{t("settings.sprueReset")}</Button>
             </Field>
           </Enabled>
-          <LibrarySection control={control} printing={s.printing} set={set} />
+          <LibrarySection />
         </Tabs.Panel>
 
         <Tabs.Panel value="optimization" style={PANEL}>

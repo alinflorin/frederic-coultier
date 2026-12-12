@@ -1,6 +1,6 @@
-import { ActionIcon, Box, Group, Stack, Text } from "@mantine/core";
+import { ActionIcon, Box, Button, Group, Slider, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import type { Finding, SourceHit } from "../../api";
+import type { Finding, LayerReport, SourceHit } from "../../api";
 import { findingText } from "../../findings";
 import type { Measurement } from "./measure";
 import type { Probe } from "./Viewer";
@@ -151,6 +151,64 @@ export function LocateCard({ hits, truncated, busy, current, onPick, onClose }: 
         ))
       )}
       {truncated && <Text inherit c="var(--warn)">{t("analysis.truncated")}</Text>}
+    </Stack>
+  );
+}
+
+/** Painting zones on the piece: the brush radius, how many balls there are, and a way to start over. */
+export function ZoneCard({ kind, radius, count, onRadius, onClear, onClose }: { kind: "block" | "force"; radius: number; count: number; onRadius: (r: number) => void; onClear: () => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Stack data-vp-ui gap={4} pos="absolute" top={92} left={12} px={10} py={6} fz={12} {...card} style={{ ...card.style, width: 240 }} onPointerDown={(e) => e.stopPropagation()}>
+      <Group gap={6} justify="space-between" wrap="nowrap">
+        <Text inherit fw={700}>{t(kind === "block" ? "preview.zone.paintBlock" : "preview.zone.paintForce")}</Text>
+        <ActionIcon size={22} variant="subtle" color="gray" onClick={onClose} title={t("analysis.done")} aria-label={t("analysis.done")}><Icon name="close" size={13} /></ActionIcon>
+      </Group>
+      <Text inherit c="dimmed">{t(kind === "block" ? "preview.zone.hintBlock" : "preview.zone.hintForce")}</Text>
+      <Group gap={8} wrap="nowrap">
+        <Text inherit>{t("preview.zone.radius")}</Text>
+        <Slider flex={1} size="sm" label={null} min={0.5} max={6} step={0.1} value={radius} onChange={onRadius} aria-label={t("preview.zone.radius")} />
+        <Text inherit ff="monospace" w={44} ta="right">{radius.toFixed(1)} mm</Text>
+      </Group>
+      <Group gap={8} justify="space-between">
+        <Text inherit c="dimmed">{t("preview.zone.count", { count })}</Text>
+        <Button size="compact-xs" variant="default" disabled={count === 0} onClick={onClear}>{t("preview.zone.clear")}</Button>
+      </Group>
+    </Stack>
+  );
+}
+
+/** The layers the printer cuts the piece into: pick one to see its outline on the piece, and where islands start in mid-air. */
+export function LayerCard({ report, busy, error, layer, onLayer, onClose }: { report: LayerReport | null; busy: boolean; error: string | null; layer: number; onLayer: (n: number) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const ok = report && report.layers > 0;
+  return (
+    <Stack data-vp-ui gap={4} pos="absolute" top={92} left={12} px={10} py={6} fz={12} {...card} style={{ ...card.style, width: 290, maxHeight: "60%", overflow: "auto" }} onPointerDown={(e) => e.stopPropagation()}>
+      <Group gap={6} justify="space-between" wrap="nowrap">
+        <Text inherit fw={700}>{t("analysis.layers")}</Text>
+        <ActionIcon size={22} variant="subtle" color="gray" onClick={onClose} title={t("analysis.done")} aria-label={t("analysis.done")}><Icon name="close" size={13} /></ActionIcon>
+      </Group>
+      {busy && !report && <Text inherit c="dimmed">{t("analysis.checking")}</Text>}
+      {error && <Text inherit c="var(--bad)" role="alert">{error}</Text>}
+      {ok && (
+        <>
+          <Text inherit c="dimmed">{t("settings.layersSummary", { count: report.layers, height: report.height, first: report.first, islands: report.islands.length })}</Text>
+          <Group gap={10} wrap="nowrap">
+            <Slider flex={1} size="sm" label={null} min={report.first} max={report.layers - 1} value={layer} onChange={onLayer} aria-label={t("analysis.layer")} />
+          </Group>
+          <Text inherit ff="monospace">{t("settings.layerInfo", { layer, z: ((layer + 0.5) * report.height).toFixed(2), area: (report.areas[layer] ?? 0).toFixed(2) })}</Text>
+          {report.islands.length === 0 ? (
+            <Text inherit c="var(--ok)">{t("settings.islandsNone")}</Text>
+          ) : (
+            report.islands.map((i, n) => (
+              <Group key={n} gap={6} wrap="nowrap" justify="space-between">
+                <Text inherit c="var(--warn)">{t("settings.islandLayer")} {i.layer} · {i.z.toFixed(2)} mm · {i.area.toFixed(2)} mm²</Text>
+                <Button size="compact-xs" variant="default" onClick={() => onLayer(i.layer)}>{t("settings.islandGo")}</Button>
+              </Group>
+            ))
+          )}
+        </>
+      )}
     </Stack>
   );
 }

@@ -195,18 +195,22 @@
     "section": "Secțiune transversală",
     "sectionFlip": "Inversează",
     "partColors": "Părți în culori proprii",
-    "solo": "Doar partea fișierului deschis"
+    "solo": "Doar partea fișierului deschis",
+    "rotate": "Rotește piesa: trage inelele roșu (înclinare) și albastru (rotire)",
+    "capture": "Salvează o imagine (PNG)",
+    "zone": {
+      "paintBlock": "Pictează zone fără suporți: trage peste piesă",
+      "paintForce": "Pictează zone cu suporți forțați: trage peste piesă",
+      "hintBlock": "Niciun suport automat în aceste bile.",
+      "hintForce": "Se doresc suporți în aceste bile.",
+      "radius": "Pensulă",
+      "count": "{{count}} zone",
+      "clear": "Șterge tot"
+    }
   },
   "settings": {
     "title": "Setările proiectului",
     "autosave": "Modificările se aplică proiectului; salvează pentru a le păstra.",
-    "tab": {
-      "general": "General",
-      "material": "Material și randare",
-      "printing": "Imprimare",
-      "optimization": "Optimizare",
-      "checks": "Verificări"
-    },
     "name": "Nume",
     "notes": "Note",
     "materialTitle": "Material",
@@ -266,15 +270,10 @@
     "addZoneBlock": "Adaugă zonă fără suport",
     "addZoneForce": "Adaugă zonă forțată",
     "removeZone": "Elimină zona",
-    "layersTitle": "Previzualizarea straturilor",
-    "layersHint": "Taie piesa așa cum o face imprimanta. O insulă este un contur care începe în aer: nimic sub el și niciun vârf de suport aproape.",
-    "layersRun": "Analizează straturile",
     "layersSummary": "{{count}} straturi de {{height}} mm, piesa începe la stratul {{first}}; {{islands}} insule.",
     "layerInfo": "Stratul {{layer}} · {{z}} mm · {{area}} mm²",
     "islandsNone": "Nicio insulă: fiecare strat stă pe cel de dedesubt sau pe un suport.",
     "islandLayer": "Strat",
-    "islandArea": "Arie",
-    "islandAt": "Locul (model)",
     "islandGo": "Mergi",
     "autoNoProfile": "Această imprimantă nu are profil de feliere, deci suporturile nu pot fi plasate automat: importă unul în bibliotecă.",
     "tiltCol": "Înclinare",
@@ -325,7 +324,15 @@
     "cutLow": "păstrează partea de jos",
     "cutOff": "Fără tăiere",
     "arrangeFits": "Rotit cu {{spin}}° și centrat: {{size}} mm, încape pe platformă.",
-    "arrangeNoFit": "Rotit cu {{spin}}° și centrat: {{size}} mm, NU încape pe platformă."
+    "arrangeNoFit": "Rotit cu {{spin}}° și centrat: {{size}} mm, NU încape pe platformă.",
+    "printTitle": "Imprimare",
+    "tab": {
+      "general": "General",
+      "material": "Material și randare",
+      "printing": "Imprimare",
+      "optimization": "Optimizare",
+      "checks": "Verificări"
+    }
   },
   "metal": {
     "silver925": "Argint 925",
@@ -368,41 +375,7 @@
   },
   "export": {
     "title": "Exportă",
-    "presetTitle": "Presetare",
     "preflight": "Înainte să imprimi",
-    "preset": {
-      "custom": {
-        "name": "Personalizat",
-        "about": "Alegi singur formatul și pașii"
-      },
-      "resin": {
-        "name": "{{printer}}",
-        "about": "STL binar, suporturi și canal de turnare ca în proiect, fără simplificare",
-        "check": {
-          "fits": {
-            "ok": "Încape pe platforma de {{bed}} mm.",
-            "warn": "Nu încape pe platforma de {{bed}} mm: micșorează piesa sau schimbă înclinarea.",
-            "unknown": "Încadrarea pe platforma de {{bed}} mm nu e verificată: activează suporturile sau canalul de turnare în Setările proiectului."
-          },
-          "supports": {
-            "ok": "{{n}} suporturi vor fi exportate cu piesa.",
-            "warn": "Nu există suporturi de exportat. Imprimarea în rășină are nevoie de ele: activează-le și generează-le în Setări → Imprimare."
-          },
-          "tilt": {
-            "ok": "Se imprimă înclinat cu {{tilt}}° pentru mai puțină succiune și linii de strat pe fețele vizibile."
-          },
-          "sprue": {
-            "ok": "Canal de turnare inclus.",
-            "warn": "Model de turnare fără canal: activează-l sau adaugă o gură de turnare în slicer."
-          }
-        },
-        "hint": {
-          "layer": "Folosește înălțimea stratului și expunerea din fișa tehnică a rășinii și testează expunerea pe mașina ta.",
-          "orientation": "Înclinare 30–45° cu fețele vizibile departe de suporturi; ține piesa ridicată de platformă cu un raft.",
-          "slicer": "Deschide STL-ul în slicer, alege {{printer}} și un profil de rășină pentru turnare; verifică previzualizarea insulelor înainte de feliere."
-        }
-      }
-    },
     "format": "Format",
     "options": "Opțiuni",
     "action": "Exportă",
@@ -437,7 +410,32 @@
       "simplify": "Simplifică mesh-ul",
       "hollow": "Golește piesa",
       "sprue": "Adaugă canal de turnare"
-    }
+    },
+    "check": {
+      "fits": {
+        "ok": "Încape pe platforma de {{bed}} mm.",
+        "warn": "Nu încape pe platforma de {{bed}} mm: micșorează piesa sau schimbă înclinarea.",
+        "unknown": "Încadrarea pe platforma de {{bed}} mm nu e verificată: activează suporturile sau canalul de turnare în Setările proiectului."
+      },
+      "supports": {
+        "ok": "{{n}} suporturi vor fi exportate cu piesa.",
+        "warn": "Nu există suporturi de exportat. Imprimarea în rășină are nevoie de ele: activează-le și generează-le în Setări → Imprimare."
+      },
+      "tilt": {
+        "ok": "Se imprimă înclinat cu {{tilt}}° pentru mai puțină succiune și linii de strat pe fețele vizibile."
+      },
+      "sprue": {
+        "ok": "Canal de turnare inclus.",
+        "warn": "Model de turnare fără canal: activează-l sau adaugă o gură de turnare în slicer."
+      }
+    },
+    "hint": {
+      "layer": "Folosește înălțimea stratului și expunerea din fișa tehnică a rășinii și testează expunerea pe mașina ta.",
+      "orientation": "Înclinare 30–45° cu fețele vizibile departe de suporturi; ține piesa ridicată de platformă cu un raft.",
+      "slicer": "Deschide STL-ul în slicer, alege {{printer}} și un profil de rășină pentru turnare; verifică previzualizarea insulelor înainte de feliere."
+    },
+    "printer": "Imprimantă și rășină",
+    "changePrinter": "Schimbă imprimanta sau rășina în Setările proiectului → Imprimare"
   },
   "mcp": {
     "agent": "Agent",
@@ -501,7 +499,12 @@
     "noSource": "Nicio instrucțiune singură nu creează acest loc (provine dintr-o formă combinată sau învelită).",
     "truncated": "Căutarea s-a oprit mai devreme; lista poate fi incompletă.",
     "healthOk": "Rețeaua este în regulă",
-    "healthBad": "Rețea: {{open}} muchii deschise, {{shared}} comune, {{flipped}} întoarse, {{empty}} triunghiuri goale"
+    "healthBad": "Rețea: {{open}} muchii deschise, {{shared}} comune, {{flipped}} întoarse, {{empty}} triunghiuri goale",
+    "layers": "Straturi și insule",
+    "layersHint": "Taie piesa ca imprimanta; vezi conturul unui strat și insulele",
+    "layer": "Strat",
+    "layersNone": "Piesa nu are straturi (e pe placă?).",
+    "layersNoResin": "Alege o rășină cu înălțime de strat în Setările proiectului → Imprimare."
   },
   "kb": {
     "title": "Bază de cunoștințe",
@@ -718,7 +721,10 @@
     "fromFile": "Importă fișier…",
     "reset": "Restaurează lista inclusă",
     "imported": "Importat: {{what}}.",
-    "note": "Fișiere: .toml de mașină sau rășină Encrust, .json Owl, .ini PrusaSlicer. Un link se descarcă doar când apeși butonul. Proiectul își păstrează propria copie a imprimantei și rășinii folosite."
+    "note": "Fișiere: .toml de mașină sau rășină Encrust, .json Owl, .ini PrusaSlicer. Un link se descarcă doar când apeși butonul. Proiectul își păstrează propria copie a imprimantei și rășinii folosite.",
+    "projectTitle": "Imprimanta și rășina acestui proiect",
+    "resinHint": "Alege rășina ca să primești înălțimea stratului și expunerile.",
+    "deviceHint": "Ce se oferă în cele două liste de mai sus. Importul adaugă aici; proiectul își păstrează propria copie a ce folosește."
   },
   "tests": {
     "title": "Teste",

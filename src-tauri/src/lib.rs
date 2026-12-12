@@ -47,6 +47,14 @@ fn write_text_file(path: PathBuf, text: String) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Writes a file from base64 data (a picture of the viewer) to a path the user picked in a save dialog.
+#[tauri::command]
+fn write_base64_file(path: PathBuf, data: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 #[tauri::command]
 fn open_project(path: PathBuf) -> Result<Project, String> {
     let mut p = project::read_project(&path).map_err(|e| e.to_string())?;
@@ -811,6 +819,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             can_self_update,
             write_text_file,
+            write_base64_file,
             clear_assets,
             list_assets,
             import_mesh,

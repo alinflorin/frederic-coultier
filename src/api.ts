@@ -132,6 +132,14 @@ export async function saveRawLog(fileName: string, text: string): Promise<boolea
   return true;
 }
 
+/** Asks where to save a picture of the viewer (base64 PNG) and writes it there; false when the dialog was cancelled. */
+export async function savePicture(fileName: string, png: string): Promise<boolean> {
+  const path = await save({ defaultPath: fileName, filters: [{ name: "PNG", extensions: ["png"] }] });
+  if (!path) return false;
+  await invoke<void>("write_base64_file", { path, data: png });
+  return true;
+}
+
 export function pickSlicePath(name: string, printer: PrinterDef): Promise<string | null> {
   const ext = sliceExtension(printer);
   return save({ defaultPath: `${safeName(name)}.${ext}`, filters: [{ name: printer.name, extensions: [ext] }] });

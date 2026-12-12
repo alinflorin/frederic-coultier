@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { Button, List, SimpleGrid, Text, UnstyledButton } from "@mantine/core";
+import { Button, Group, List, SimpleGrid, Text, UnstyledButton } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { EXPORT_FORMATS, type PrintLayout } from "../api";
-import { EXPORT_PRESETS, presetById } from "../exportPresets";
-import { getPref, setPref } from "../prefs";
 import type { ExportFormat, FcProject } from "../types";
 import { Dialog } from "./Dialog";
 import { Check, Section } from "./form";
@@ -22,6 +20,7 @@ export function ExportDialog({
   layout,
   onExport,
   onSlice,
+  onPrinting,
   onClose,
 }: {
   project: FcProject;
@@ -32,37 +31,30 @@ export function ExportDialog({
   onExport: (format: ExportFormat, pick: ExportPick) => void;
   /** Slices for the project's printer with the slicer engine; hollowing is the pick's, supports and sprue are the project's. */
   onSlice: (pick: ExportPick) => void;
+  /** Opens Project settings on the Printing tab, where the printer and resin are chosen or imported. */
+  onPrinting: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const canSupports = project.settings.printing.supports.enabled && project.supports.list.length > 0;
-  const [presetId, setPresetId] = useState<string>(() => getPref<string>("exportPreset") ?? EXPORT_PRESETS[0].id);
-  const preset = presetById(presetId);
-  const custom = (): ExportPick => ({
+  const pick0 = (): ExportPick => ({
     supports: canSupports,
-    simplify: project.settings.optimization.simplify,
-    sprue: project.settings.printing.sprue,
-    hollow: project.settings.printing.hollow.enabled,
+    simplify: false,
+    // a casting master is burned out, so it stays solid; a piece printed directly may be hollowed
+    sprue: project.settings.material.process === "casting",
+    hollow: project.settings.material.process !== "casting" && project.settings.printing.hollow.enabled,
   });
-  const [format, setFormat] = useState<ExportFormat>(preset?.format ?? "stl-bin");
-  const [pick, setPick] = useState<ExportPick>(() => (preset ? preset.pick(project, canSupports) : custom()));
-  const choosePreset = (id: string) => {
-    setPresetId(id);
-    setPref("exportPreset", id);
-    const next = presetById(id);
-    setFormat(next?.format ?? "stl-bin");
-    setPick(next ? next.pick(project, canSupports) : custom());
-  };
+  const [format, setFormat] = useState<ExportFormat>("stl-bin");
+  const [pick, setPick] = useState<ExportPick>(pick0);
   // what to check before sending to the printer
   const pr = project.settings.printing;
-  const checks: { ok: boolean | null; key: string; values?: Record<string, unknown> }[] = preset
-    ? [
-        { ok: layout ? layout.fits : null, key: "fits", values: { bed: preset.bed(project).join(" × ") } },
-        { ok: canSupports, key: "supports", values: { n: project.supports.list.length } },
-        ...(pr.supports.enabled && pr.tilt !== 0 ? [{ ok: true, key: "tilt", values: { tilt: pr.tilt } }] : []),
-        ...(project.settings.material.process === "casting" ? [{ ok: pick.sprue, key: "sprue" }] : []),
-      ]
-    : [];
+  const bed = pr.printerDef.bed.join(" × ");
+  const checks: { ok: boolean | null; key: string; values?: Record<string, unknown> }[] = [
+    { ok: layout ? layout.fits : null, key: "fits", values: { bed } },
+    { ok: canSupports, key: "supports", values: { n: project.supports.list.length } },
+    ...(pr.supports.enabled && pr.tilt !== 0 ? [{ ok: true, key: "tilt", values: { tilt: pr.tilt } }] : []),
+    ...(project.settings.material.process === "casting" ? [{ ok: pick.sprue, key: "sprue" }] : []),
+  ];
   const sliceable = !!pr.printerDef.toml;
   const f = EXPORT_FORMATS.find((x) => x.id === format)!;
 
@@ -99,35 +91,28 @@ export function ExportDialog({
         </>
       }
     >
-      <Section first>{t("export.presetTitle")}</Section>
-      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={8} role="radiogroup" aria-label={t("export.presetTitle")}>
-        {EXPORT_PRESETS.map((x) => (
-          <UnstyledButton key={x.id} role="radio" aria-checked={presetId === x.id} {...card(presetId === x.id)} onClick={() => choosePreset(x.id)}>
-            <Text fw={700} inherit>{t(`export.preset.${x.id}.name`, { printer: project.settings.printing.printerDef.name })}</Text>
-            <Text c="dimmed" inherit>{t(`export.preset.${x.id}.about`)}</Text>
-          </UnstyledButton>
+      <Section first>{t("export.printer")}</Section>
+      <Group gap={8} wrap="nowrap">
+        <Text fw={700} fz={13}>{pr.printerDef.name}</Text>
+        <Text c="dimmed" fz={13} flex={1}>{bed} mm</Text>
+      </Group>
+      <Group gap={8} wrap="nowrap">
+        <Text fw={700} fz={13}>{pr.resin.name || t("library.noResin")}</Text>
+        {pr.resin.name && <Text c="dimmed" fz={13}>{pr.resin.layerHeight} mm · {pr.resin.exposure} s</Text>}
+      </Group>
+      <Button variant="subtle" size="compact-xs" px={0} onClick={onPrinting}>{t("export.changePrinter")}</Button>
+      <List listStyleType="none" aria-label={t("export.preflight")} mt={10} mb={4} spacing={3} fz={13}>
+        {checks.map((c) => (
+          <List.Item key={c.key} c={c.ok === null ? "dimmed" : c.ok ? undefined : "var(--bad)"}>
+            {c.ok === null ? "•" : c.ok ? <Text span inherit c="var(--ok)">✓</Text> : "!"} {t(`export.check.${c.key}.${c.ok === null ? "unknown" : c.ok ? "ok" : "warn"}`, { printer: pr.printerDef.name, ...c.values })}
+          </List.Item>
         ))}
-        <UnstyledButton role="radio" aria-checked={!preset} {...card(!preset)} onClick={() => choosePreset("custom")}>
-          <Text fw={700} inherit>{t("export.preset.custom.name")}</Text>
-          <Text c="dimmed" inherit>{t("export.preset.custom.about")}</Text>
-        </UnstyledButton>
-      </SimpleGrid>
-      {preset && (
-        <>
-          <List listStyleType="none" aria-label={t("export.preflight")} mt={10} mb={4} spacing={3} fz={13}>
-            {checks.map((c) => (
-              <List.Item key={c.key} c={c.ok === null ? "dimmed" : c.ok ? undefined : "var(--bad)"}>
-                {c.ok === null ? "•" : c.ok ? <Text span inherit c="var(--ok)">✓</Text> : "!"} {t(`export.preset.${preset.id}.check.${c.key}.${c.ok === null ? "unknown" : c.ok ? "ok" : "warn"}`, { printer: pr.printerDef.name, ...c.values })}
-              </List.Item>
-            ))}
-          </List>
-          <List mt={6} fz={12.5} c="dimmed" pl={4}>
-            {preset.hints.map((h) => (
-              <List.Item key={h}>{t(`export.preset.${preset.id}.hint.${h}`, { printer: pr.printerDef.name })}</List.Item>
-            ))}
-          </List>
-        </>
-      )}
+      </List>
+      <List mt={6} fz={12.5} c="dimmed" pl={4}>
+        {["layer", "orientation", "slicer"].map((h) => (
+          <List.Item key={h}>{t(`export.hint.${h}`, { printer: pr.printerDef.name })}</List.Item>
+        ))}
+      </List>
 
       <Section>{t("export.format")}</Section>
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing={8} role="radiogroup" aria-label={t("export.format")}>

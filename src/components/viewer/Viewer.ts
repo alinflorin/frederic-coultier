@@ -629,8 +629,7 @@ export class Viewer {
     this.box.setFromObject(this.model);
     this.box.getCenter(this.center);
     this.radius = Math.max(this.box.getBoundingSphere(new THREE.Sphere()).radius, 0.5);
-    this.controls.minDistance = this.radius * 0.4;
-    this.controls.maxDistance = this.radius * 40;
+    this.limitZoom();
     this.layoutStage();
     this.applySection();
     if (this.style) this.setStyle(this.style);
@@ -1521,6 +1520,19 @@ export class Viewer {
       : ORTHO_HALF / (this.ortho.zoom * TAN_HALF);
   }
 
+  /**
+   * The camera may come as close as a third of the piece's radius and go as far as four times the distance that
+   * frames it, so zooming out never loses the piece (wheel, pinch and dolly all go through these limits).
+   */
+  private limitZoom() {
+    const min = this.radius * 0.3;
+    const max = this.fitDistance() * 4;
+    this.controls.minDistance = min;
+    this.controls.maxDistance = max;
+    this.controls.minZoom = ORTHO_HALF / (max * TAN_HALF);
+    this.controls.maxZoom = ORTHO_HALF / (min * TAN_HALF);
+  }
+
   private fitDistance() {
     const aspect = this.persp.aspect;
     const half = Math.atan(TAN_HALF * Math.min(1, aspect)); // limiting half-angle
@@ -1584,6 +1596,7 @@ export class Viewer {
     const h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h);
     this.setViewport(w, h);
+    this.limitZoom();
     this.dirty = true;
   }
 

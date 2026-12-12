@@ -43,7 +43,7 @@ import { MenuBar, type Menu } from "./components/MenuBar";
 import { SourcePane } from "./components/SourcePane";
 import { ChatPane } from "./components/ChatPane";
 import { PreviewPane, type RenderState } from "./components/PreviewPane";
-import { SettingsDialog } from "./components/SettingsDialog";
+import { SettingsDialog, type Tab as SettingsTab } from "./components/SettingsDialog";
 import { ExportDialog } from "./components/ExportDialog";
 import { sliceProject } from "./slice";
 import { PreferencesDialog } from "./components/PreferencesDialog";
@@ -89,6 +89,7 @@ function App() {
   const [projectId, setProjectId] = useState(0);
 
   const [dialog, setDialog] = useState<DialogId>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   /** An STL just imported, waiting for the user to choose what to remove from it. */
   const [imported, setImported] = useState<AssetInfo | null>(null);
   /** The meshes in the project, while the sculpt window is open. */
@@ -777,6 +778,13 @@ function App() {
               }
             : undefined
         }
+        onPatchPrinting={(patch) =>
+          edit((p) => {
+            const pr = p.settings.printing;
+            const next = typeof patch === "function" ? patch(pr) : patch;
+            return next ? { ...p, settings: { ...p.settings, printing: { ...pr, ...next } } } : p;
+          })
+        }
         onPatchRender={(r) => edit((p) => ({ ...p, settings: { ...p.settings, render: { ...p.settings.render, ...r } } }))}
       />
     ),
@@ -854,10 +862,10 @@ function App() {
       )}
       {imported && <ImportDialog asset={imported} onInsert={insertImport} onClose={() => setImported(null)} />}
       {dialog === "settings" && project && (
-        <SettingsDialog project={project} layout={layout} onChange={patchSettings} onSupports={patchSupports} onClose={() => setDialog(null)} />
+        <SettingsDialog project={project} layout={layout} onChange={patchSettings} onSupports={patchSupports} tab={settingsTab} onClose={() => { setDialog(null); setSettingsTab("general"); }} />
       )}
       {dialog === "export" && project && (
-        <ExportDialog project={project} name={docName} triangles={triangles} layout={layout} onClose={() => setDialog(null)} onExport={doExport} onSlice={doSlice} />
+        <ExportDialog project={project} name={docName} triangles={triangles} layout={layout} onClose={() => setDialog(null)} onExport={doExport} onSlice={doSlice} onPrinting={() => { setSettingsTab("printing"); setDialog("settings"); }} />
       )}
       {dialog === "history" && project && (
         <HistoryDialog

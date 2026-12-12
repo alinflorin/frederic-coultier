@@ -6,51 +6,68 @@ import { findPrinter, findResin, importText, importUrl, removePrinter, removeRes
 import { resinMissing } from "../print/resin";
 import type { ProjectSettings } from "../types";
 import { Icon } from "./Icon";
-import { Field, Note, NumField, Section } from "./form";
+import { Note, NumField, Section } from "./form";
 
 const msg = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : String(e));
 
-/** The printer of the project: a pick from the library, copied into the project (which keeps its own copy). */
-export function PrinterField({ printing, set }: { printing: ProjectSettings["printing"]; set: (path: string, value: unknown) => void }) {
+/** The project's printer and resin, side by side (a pick copies the library entry into the project), and the resin's numbers. */
+export function PrinterResin({ control, printing, set }: { control: Control<ProjectSettings>; printing: ProjectSettings["printing"]; set: (path: string, value: unknown) => void }) {
   const { t } = useTranslation();
   const lib = useLibrary();
-  const inLibrary = lib.printers.some((p) => p.id === printing.printerDef.id);
-  const printers = inLibrary ? lib.printers : [printing.printerDef, ...lib.printers];
-  const pick = (id: string) => {
+  const missing = resinMissing(printing.resin);
+  const resinKnown = !printing.resin.name || lib.resins.some((r) => r.name === printing.resin.name);
+  const d = printing.printerDef;
+  const printers = lib.printers.some((p) => p.id === d.id) ? lib.printers : [d, ...lib.printers];
+  const pickPrinter = (id: string) => {
     const def = printers.find((p) => p.id === id) ?? findPrinter(id);
     if (!def) return;
     set("printing.printer", def.id);
     set("printing.printerDef", def);
   };
-  const d = printing.printerDef;
+  const pickResin = (name: string) => {
+    const r = findResin(name);
+    if (r) set("printing.resin", { ...r });
+  };
   return (
-    <Field label={t("settings.printer")} hint={d.toml ? `${d.bed.join(" × ")} mm · .${d.output ?? "?"}` : t("library.noProfile", { bed: d.bed.join(" × ") })}>
-      <NativeSelect size="xs" data={printers.map((p) => ({ value: p.id, label: p.name }))} value={d.id} onChange={(e) => pick(e.currentTarget.value)} />
-    </Field>
+    <>
+      <Section first>{t("library.projectTitle")}</Section>
+      <Group gap={12} align="flex-start" wrap="wrap" grow>
+        <NativeSelect
+          size="xs"
+          label={t("settings.printer")}
+          description={d.toml ? `${d.bed.join(" × ")} mm · .${d.output ?? "?"}` : t("library.noProfile", { bed: d.bed.join(" × ") })}
+          data={printers.map((p) => ({ value: p.id, label: p.name }))}
+          value={d.id}
+          onChange={(e) => pickPrinter(e.currentTarget.value)}
+        />
+        <NativeSelect
+          size="xs"
+          label={t("library.resin")}
+          description={missing.length ? t("library.resinMissing", { what: missing.join(", ") }) : printing.resin.name ? undefined : t("library.resinHint")}
+          data={[{ value: "", label: t("library.noResin") }, ...(resinKnown ? [] : [{ value: printing.resin.name, label: printing.resin.name }]), ...lib.resins.map((r) => ({ value: r.name, label: r.name }))]}
+          value={printing.resin.name}
+          onChange={(e) => (e.currentTarget.value ? pickResin(e.currentTarget.value) : set("printing.resin", { ...printing.resin, name: "" }))}
+        />
+      </Group>
+      <NumField control={control} name="printing.resin.layerHeight" label={t("library.layerHeight")} step={0.005} unit="mm" />
+      <NumField control={control} name="printing.resin.exposure" label={t("library.exposure")} step={0.5} unit="s" />
+      <NumField control={control} name="printing.resin.bottomExposure" label={t("library.bottomExposure")} step={1} unit="s" />
+      <NumField control={control} name="printing.resin.bottomLayers" label={t("library.bottomLayers")} step={1} />
+      <NumField control={control} name="printing.resin.liftDistance" label={t("library.liftDistance")} step={0.5} unit="mm" />
+      <NumField control={control} name="printing.resin.liftSpeed" label={t("library.liftSpeed")} step={5} unit="mm/min" />
+      <NumField control={control} name="printing.resin.retractSpeed" label={t("library.retractSpeed")} step={5} unit="mm/min" />
+
+    </>
   );
 }
 
-/**
- * The resin of the project, and the printers and resins on this device, and the project's own copy of the printer and resin it uses. Picking one copies
- * it into the project; importing adds to the library (a settings file, or an https URL on request).
- */
-export function LibrarySection({
-  control,
-  printing,
-  set,
-}: {
-  control: Control<ProjectSettings>;
-  printing: ProjectSettings["printing"];
-  set: (path: string, value: unknown) => void;
-}) {
+/** The printers and resins on this device: remove one, import a settings file or an https link. */
+export function LibrarySection() {
   const { t } = useTranslation();
   const lib = useLibrary();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const missing = resinMissing(printing.resin);
-  const resinKnown = !printing.resin.name || lib.resins.some((r) => r.name === printing.resin.name);
-
   const run = async (fn: () => Promise<string> | string) => {
     setBusy(true);
     setNote(null);
@@ -62,31 +79,10 @@ export function LibrarySection({
       setBusy(false);
     }
   };
-  const pickResin = (name: string) => {
-    const r = findResin(name);
-    if (r) set("printing.resin", { ...r });
-  };
-
   return (
     <>
-      <Section>{t("library.title")}</Section>
-      <Field label={t("library.resin")} hint={missing.length ? t("library.resinMissing", { what: missing.join(", ") }) : undefined}>
-        <NativeSelect
-          size="xs"
-          data={[{ value: "", label: t("library.noResin") }, ...(resinKnown ? [] : [{ value: printing.resin.name, label: printing.resin.name }]), ...lib.resins.map((r) => ({ value: r.name, label: r.name }))]}
-          value={printing.resin.name}
-          onChange={(e) => (e.currentTarget.value ? pickResin(e.currentTarget.value) : set("printing.resin", { ...printing.resin, name: "" }))}
-        />
-      </Field>
-      <NumField control={control} name="printing.resin.layerHeight" label={t("library.layerHeight")} step={0.005} unit="mm" />
-      <NumField control={control} name="printing.resin.exposure" label={t("library.exposure")} step={0.5} unit="s" />
-      <NumField control={control} name="printing.resin.bottomExposure" label={t("library.bottomExposure")} step={1} unit="s" />
-      <NumField control={control} name="printing.resin.bottomLayers" label={t("library.bottomLayers")} step={1} />
-      <NumField control={control} name="printing.resin.liftDistance" label={t("library.liftDistance")} step={0.5} unit="mm" />
-      <NumField control={control} name="printing.resin.liftSpeed" label={t("library.liftSpeed")} step={5} unit="mm/min" />
-      <NumField control={control} name="printing.resin.retractSpeed" label={t("library.retractSpeed")} step={5} unit="mm/min" />
-
       <Section>{t("library.deviceTitle")}</Section>
+      <Text c="dimmed" fz={12} mb={6}>{t("library.deviceHint")}</Text>
       <Stack gap={2}>
         {lib.printers.map((p) => (
           <Group key={p.id} gap={6} wrap="nowrap">

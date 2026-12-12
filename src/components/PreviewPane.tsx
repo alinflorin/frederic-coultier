@@ -4,12 +4,13 @@ import { useMediaQuery } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
 import type { SourceFile, Attached, FcProject, ShadingMode } from "../types";
 import { DENSITY, ROUGHNESS } from "../materials";
-import { Viewer, type Pin, type Probe, type Section, type ViewerStats } from "./viewer/Viewer";
+import { Viewer, type ViewName, type Pin, type Probe, type Section, type ViewerStats } from "./viewer/Viewer";
 import type { Measurement, P3 } from "./viewer/measure";
-import { FindingsCard, LocateCard, MeasurePanel, Readout } from "./viewer/Panels";
+import { FindingsCard, LayerCard, LocateCard, MeasurePanel, Readout, ZoneCard } from "./viewer/Panels";
+import { loopsToSegments, paintStep } from "./viewer/overlay";
 import { Gizmo } from "./viewer/Gizmo";
 import { Annotator } from "./viewer/Annotator";
-import { type PartMesh, extraChecks, locateSource, meshHealth, meshReport, type Diagnostic, type Finding, type Health, type PrintLayout, type RenderError, type SourceHit } from "../api";
+import { type PartMesh, extraChecks, layerReport, type LayerReport, locateSource, meshHealth, meshReport, printParams, savePicture, type Diagnostic, type Finding, type Health, type PrintLayout, type RenderError, type SourceHit } from "../api";
 import type { MeshBuf } from "./viewer/geometry";
 import { Icon } from "./Icon";
 import { NumberTween } from "./NumberTween";
@@ -18,6 +19,9 @@ import { getPref, setPref } from "../prefs";
 import { orientOf, upOf } from "../printFrame";
 
 const MODES: ShadingMode[] = ["shaded", "edges", "wireframe", "xray"];
+const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
+type Printing = FcProject["settings"]["printing"];
+type EditMode = "supports" | "sprue" | "measure" | "locate" | "zoneBlock" | "zoneForce";
 
 export interface RenderState {
   status: "idle" | "rendering" | "ok" | "error";
@@ -41,6 +45,7 @@ export function PreviewPane({
   onPickSupport,
   onPickSprue,
   onPatchRender,
+  onPatchPrinting,
   onStats,
   onViewer,
   onAnnotated,
@@ -58,6 +63,8 @@ export function PreviewPane({
   /** Sprue-move mode: a click on the piece, in print coordinates. */
   onPickSprue: (point: [number, number, number]) => void;
   onPatchRender: (p: Partial<FcProject["settings"]["render"]>) => void;
+  /** Changes to the print settings (the piece moved or turned on the plate, painted zones); a function sees the current ones and may return null for no change. */
+  onPatchPrinting: (p: Partial<Printing> | ((pr: Printing) => Partial<Printing> | null)) => void;
   onStats: (s: ViewerStats | null) => void;
   /** The 3D viewer, once it exists (null again when it goes away). */
   onViewer?: (v: Viewer | null) => void;
@@ -81,8 +88,8 @@ export function PreviewPane({
   const compact = useMediaQuery("(max-width: 899px)");
   const [console_, setConsole] = useState(false);
   const [annotate, setAnnotate] = useState(false);
-  const [editMode, setEditMode] = useState<"supports" | "sprue" | "measure" | "locate" | null>(null);
-  const toggleEdit = (m: "supports" | "sprue" | "measure" | "locate") => setEditMode((v) => (v === m ? null : m));
+  const [editMode, setEditMode] = useState<EditMode | null>(null);
+  const toggleEdit = (m: EditMode) => setEditMode((v) => (v === m ? null : m));
   // analysis: what the piece is like, drawn over it. None of it is part of a picture unless asked for.
   const [overhangOn, setOverhangOn] = useState(false);
   const [healthOn, setHealthOn] = useState(false);
@@ -94,6 +101,10 @@ export function PreviewPane({
   const [mPoints, setMPoints] = useState<P3[]>([]);
   const [measurement, setMeasurement] = useState<Measurement | null>(null);
   const [located, setLocated] = useState<{ hits: SourceHit[] | null; truncated: boolean; busy: boolean; current: SourceHit | null }>({ hits: null, truncated: false, busy: false, current: null });
+  const [rotateOn, setRotateOn] = useState(false); // print view: a drag turns the piece (tilt and spin rings) instead of moving it
+  const [zoneRadius, setZoneRadius] = useState(1.5);
+  const [layersOn, setLayersOn] = useState(false);
+  const [lr, setLr] = useState<{ report: LayerReport | null; busy: boolean; error: string | null; layer: number }>({ report: null, busy: false, error: null, layer: 0 });
   const probeFrame = useRef(0);
   const down = useRef<{ x: number; y: number } | null>(null);
 
@@ -107,6 +118,16 @@ export function PreviewPane({
   const measuring = !annotate && editMode === "measure";
   const locating = !annotate && editMode === "locate";
   const pr = project.settings.printing;
+  // print view proper: the piece as printed on the plate, where it can be moved, turned and painted on
+  const onPlate = supOn && printView && !!showLayout;
+  const painting = !annotate && onPlate && (editMode === "zoneBlock" || editMode === "zoneForce");
+  const zoneKind = editMode === "zoneBlock" ? "block" : "force";
+  const paintRef = useRef({ on: false, kind: "block" as "block" | "force", r: 1.5, last: null as P3 | null });
+  paintRef.current.on = painting;
+  paintRef.current.kind = zoneKind;
+  paintRef.current.r = zoneRadius;
+  const patchRef = useRef(onPatchPrinting);
+  patchRef.current = onPatchPrinting;
   // the build direction in scene coordinates: straight up in the print layout, tilted for the piece as modelled
   const buildUp: P3 = showLayout ? [0, 0, 1] : upOf(orientOf(pr));
   const upKey = buildUp.join(",");
@@ -159,6 +180,91 @@ export function PreviewPane({
     onStats(st);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewer, render.mesh, render.parts, layout, showLayout, project.files, r.metalColor]);
+
+  // print view: the build volume (what leaves it is tinted red) and the plate's outline
+  useEffect(() => {
+    viewer?.setBed(onPlate ? pr.printerDef.bed : null);
+  }, [viewer, onPlate, pr.printerDef.bed]);
+
+  // dragging the piece on the plate moves it, the rings turn it: the pose is committed when the button is released
+  useEffect(() => {
+    if (!viewer) return;
+    viewer.onPlace = (e) => {
+      if (e.done) patchRef.current({ place: { x: e.place[0], y: e.place[1] }, spin: e.spin, tilt: e.tilt });
+    };
+    viewer.onPaint = (p) => {
+      const s = paintRef.current;
+      if (!p) {
+        s.last = null;
+        return;
+      }
+      if (!s.on || !paintStep(s.last, p, s.r)) return;
+      s.last = p;
+      const at = p.map((x) => +x.toFixed(3)) as P3;
+      patchRef.current((cur) => {
+        // a click on the spot of an earlier ball adds nothing
+        if (cur.zones.some((z) => Math.hypot(z.x - at[0], z.y - at[1], z.z - at[2]) < Math.min(z.r, s.r) * 0.7)) return null;
+        return { zones: [...cur.zones, { id: cur.zones.reduce((m, z) => Math.max(m, z.id), 0) + 1, x: at[0], y: at[1], z: at[2], r: s.r, kind: s.kind }] };
+      });
+    };
+    return () => {
+      viewer.onPlace = null;
+      viewer.onPaint = null;
+    };
+  }, [viewer]);
+  useEffect(() => {
+    viewer?.setTool(painting ? { kind: "paint" } : onPlate && editMode === null && !probeOn && !annotate ? { kind: "place", rotate: rotateOn } : { kind: "orbit" });
+  }, [viewer, painting, onPlate, editMode, probeOn, annotate, rotateOn]);
+
+  // the plane the print is cut along, and the painted zones (only in print view)
+  useEffect(() => {
+    viewer?.setCutPlane(pr.cut);
+  }, [viewer, pr.cut, render.mesh, layout, showLayout]);
+  useEffect(() => {
+    if (!viewer) return;
+    for (const kind of ["block", "force"] as const) {
+      const list = pr.zones.filter((z) => z.kind === kind);
+      viewer.setOverlay(`zones:${kind}`, list.length && onPlate ? { balls: list.map((z) => ({ at: [z.x, z.y, z.z] as P3, r: z.r })), color: kind === "block" ? "#ef4444" : "#22c55e" } : null);
+    }
+  }, [viewer, pr.zones, onPlate, render.mesh, layout]);
+
+  // the layer preview: the piece cut the way the printer cuts it, the layer's outline and the islands drawn on it
+  const layerKey = JSON.stringify([printParams(pr), supOn, pr.resin.layerHeight, supOn ? project.supports.list : null]);
+  const layerParams = () => (supOn ? printParams(pr) : { ...printParams(pr, false), lift: 0, raft: 0 });
+  const layerList = supOn ? project.supports.list : [];
+  useEffect(() => {
+    if (!layersOn || render.status !== "ok" || !render.mesh || !(pr.resin.layerHeight > 0)) {
+      setLr((l) => ({ ...l, report: null, busy: false, error: layersOn && !(pr.resin.layerHeight > 0) ? t("analysis.layersNoResin") : null }));
+      return;
+    }
+    let live = true;
+    setLr((l) => ({ ...l, busy: true, error: null }));
+    layerReport(renderedSource, layerParams(), layerList, pr.resin.layerHeight)
+      .then((r) => live && setLr((l) => ({ report: r, busy: false, error: r.layers > 0 ? null : t("analysis.layersNone"), layer: l.layer >= r.first && l.layer < r.layers ? l.layer : r.first })))
+      .catch((e) => live && setLr((l) => ({ ...l, report: null, busy: false, error: typeof e === "string" ? e : e instanceof Error ? e.message : String(e) })));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layersOn, render.mesh, layerKey]);
+  useEffect(() => {
+    if (!viewer) return;
+    const r = lr.report;
+    if (!layersOn || !r || r.layers === 0) {
+      viewer.setOverlay("layer", null);
+      viewer.setOverlay("islands", null);
+      return;
+    }
+    viewer.setOverlay("islands", r.islands.length ? { balls: r.islands.map((i) => ({ at: i.at, r: 1 })), color: "#f59e0b" } : null);
+    let live = true;
+    layerReport(renderedSource, layerParams(), layerList, pr.resin.layerHeight, lr.layer)
+      .then((x) => live && viewer.setOverlay("layer", x.outline?.length ? { segments: loopsToSegments(x.outline), color: "#38bdf8" } : null))
+      .catch(() => live && viewer.setOverlay("layer", null));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewer, layersOn, lr.report, lr.layer]);
 
   // only the open file's part
   const [solo, setSolo] = useState(() => getPref<boolean>("viewSolo") ?? false);
@@ -270,6 +376,13 @@ export function PreviewPane({
     }
   }
 
+  /** A picture of the piece as on screen, without the grid, axes and dimensions, saved where the user says. */
+  const capture = async () => {
+    if (!viewer) return;
+    const shot = viewer.capture({ width: 1600, height: 1200, grid: false, axes: false, dimensions: false, background: "transparent" });
+    await savePicture(`${project.settings.general.name || "model"}.png`, shot.png).catch(() => false);
+  };
+
   const cycle = () => onPatchRender({ shading: MODES[(MODES.indexOf(r.shading) + 1) % MODES.length] });
   const onKey = (e: React.KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -299,7 +412,7 @@ export function PreviewPane({
         tabIndex={0}
         onKeyDown={onKey}
         bg="var(--vp-bg)"
-        style={{ flex: 1, minHeight: 160, overflow: "hidden", outline: "none", cursor: editSup || editSprue || measuring || locating ? "crosshair" : undefined }}
+        style={{ flex: 1, minHeight: 160, overflow: "hidden", outline: "none", cursor: editSup || editSprue || measuring || locating || painting ? "crosshair" : undefined }}
         onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
         onPointerLeave={() => setReadout(null)}
         onPointerMove={(e) => {
@@ -347,6 +460,12 @@ export function PreviewPane({
             }}
             onClose={() => setEditMode(null)}
           />
+        )}
+        {painting && (
+          <ZoneCard kind={zoneKind} radius={zoneRadius} count={pr.zones.length} onRadius={setZoneRadius} onClear={() => onPatchPrinting({ zones: [] })} onClose={() => setEditMode(null)} />
+        )}
+        {layersOn && !measuring && !locating && !painting && (
+          <LayerCard report={lr.report} busy={lr.busy} error={lr.error} layer={lr.layer} onLayer={(n) => setLr((l) => ({ ...l, layer: n }))} onClose={() => setLayersOn(false)} />
         )}
         {findingsOn && (
           <FindingsCard items={found.items} busy={found.busy} error={found.error} onFocus={(f) => f.at?.[0] && viewer?.focus(f.at[0])} onClose={() => setFindingsOn(false)} />
@@ -403,6 +522,20 @@ export function PreviewPane({
           <ActionIcon variant="subtle" color="gray" size={compact ? 40 : 34} onClick={() => viewer?.fit()} title={t("preview.fit")} aria-label={t("preview.fit")}>
             <Icon name="fit" size={18} />
           </ActionIcon>
+          <Menu position="left-start" offset={8} shadow="md" withinPortal>
+            <Menu.Target>
+              <ActionIcon variant="subtle" color="gray" size={compact ? 40 : 34} title={t("preview.views")} aria-label={t("preview.views")}>
+                <Icon name="orbit" size={18} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown miw={130}>
+              {VIEWS.map((v) => (
+                <Menu.Item key={v} onClick={() => viewer?.setView(v)}>
+                  {t(`preview.view.${v}`)}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
           <ActionIcon {...tool(r.orthographic)} onClick={() => onPatchRender({ orthographic: !r.orthographic })} title={t("preview.orthoHint")} aria-label={t("preview.ortho")}>
             <Icon name="ortho" size={18} />
           </ActionIcon>
@@ -422,7 +555,7 @@ export function PreviewPane({
           </Menu>
           <Menu position="left-start" offset={8} shadow="md" withinPortal closeOnItemClick={false}>
             <Menu.Target>
-              <ActionIcon {...tool(overhangOn || healthOn || findingsOn || probeOn || measuring || locating)} title={t("analysis.title")} aria-label={t("analysis.title")}>
+              <ActionIcon {...tool(overhangOn || healthOn || findingsOn || probeOn || measuring || locating || layersOn)} title={t("analysis.title")} aria-label={t("analysis.title")}>
                 <Icon name="scan" size={18} />
               </ActionIcon>
             </Menu.Target>
@@ -435,6 +568,7 @@ export function PreviewPane({
                   ["probe", probeOn, () => setProbeOn((v) => !v)],
                   ["measure", measuring, () => toggleEdit("measure")],
                   ["locate", locating, () => toggleEdit("locate")],
+                  ["layers", layersOn, () => setLayersOn((v) => !v)],
                 ] as const
               ).map(([id, on, toggle]) => (
                 <Menu.Item key={id} role="menuitemcheckbox" aria-checked={on} c={on ? "var(--accent)" : undefined} bg={on ? "var(--accent-soft)" : undefined} onClick={toggle} title={t(`analysis.${id}Hint`)}>
@@ -448,10 +582,25 @@ export function PreviewPane({
               <Icon name="supports" size={18} />
             </ActionIcon>
           )}
+          {onPlate && (
+            <ActionIcon {...tool(rotateOn)} onClick={() => setRotateOn(!rotateOn)} title={t("preview.rotate")} aria-label={t("preview.rotate")}>
+              <Icon name="rotate" size={18} />
+            </ActionIcon>
+          )}
           {supOn && printView && (
             <ActionIcon {...tool(editSup)} onClick={() => toggleEdit("supports")} title={t("preview.editSupports")} aria-label={t("preview.editSupports")}>
               <Icon name="plus" size={18} />
             </ActionIcon>
+          )}
+          {onPlate && (
+            <>
+              <ActionIcon {...tool(editMode === "zoneBlock")} onClick={() => toggleEdit("zoneBlock")} title={t("preview.zone.paintBlock")} aria-label={t("preview.zone.paintBlock")}>
+                <Icon name="eraser" size={18} />
+              </ActionIcon>
+              <ActionIcon {...tool(editMode === "zoneForce")} onClick={() => toggleEdit("zoneForce")} title={t("preview.zone.paintForce")} aria-label={t("preview.zone.paintForce")}>
+                <Icon name="sparkle" size={18} />
+              </ActionIcon>
+            </>
           )}
           {sprueOn && showLayout && (
             <ActionIcon {...tool(editSprue)} onClick={() => toggleEdit("sprue")} title={t("preview.moveSprue")} aria-label={t("preview.moveSprue")}>
@@ -486,6 +635,9 @@ export function PreviewPane({
               <Icon name="pen" size={18} />
             </ActionIcon>
           )}
+          <ActionIcon variant="subtle" color="gray" size={compact ? 40 : 34} onClick={capture} title={t("preview.capture")} aria-label={t("preview.capture")}>
+            <Icon name="camera" size={18} />
+          </ActionIcon>
           <ActionIcon {...tool(turntable)} onClick={() => setTurntable(!turntable)} title={t("preview.turntable")} aria-label={t("preview.turntable")}>
             <Icon name="rotate" size={18} />
           </ActionIcon>
