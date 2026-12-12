@@ -76,18 +76,22 @@ export function ExportDialog({
           <Text c="dimmed">
             {triangles ? `${name}.${f.ext} · ${triangles.toLocaleString()} ${t("preview.tris")} · ${size}` : t("export.noModel")}
           </Text>
-          <Button variant="default" onClick={onClose}>{t("common.cancel")}</Button>
+          <Group gap="xs" wrap="nowrap" ml="auto" style={{ minWidth: 0 }}>
+          <Button variant="default" onClick={onClose} style={{ flex: "none" }}>{t("common.cancel")}</Button>
           <Button
             variant="default"
+            style={{ minWidth: 0 }}
+            styles={{ label: { overflow: "hidden", textOverflow: "ellipsis" } }}
             title={sliceable ? undefined : t("export.sliceNoProfile", { printer: pr.printerDef.name })}
             disabled={!triangles || !sliceable}
             onClick={() => onSlice({ ...pick, supports: canSupports })}
           >
             {t("export.slice", { printer: pr.printerDef.name })}
           </Button>
-          <Button disabled={!triangles} onClick={() => onExport(format, { ...pick, supports: canSupports && pick.supports })}>
+          <Button style={{ flex: "none" }} disabled={!triangles} onClick={() => onExport(format, { ...pick, supports: canSupports && pick.supports })}>
             {t("export.action")}
           </Button>
+          </Group>
         </>
       }
     >
