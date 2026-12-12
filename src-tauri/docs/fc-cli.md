@@ -28,7 +28,7 @@ The piece is resin-printed (project printer: `library ls`; default Phrozen Sonic
 4. `check` between iterations, `check --deep` before the end. Fix every `fail`, fix or explain every `warn`. `check` is only a floor; design to the numbers below.
 5. Show the user, ask, loop. A change of plan folds into the loop; do not start over. `snapshot LABEL` before a sweeping change; `restore` only when asked.
 
-**Engines.** OpenSCAD is the default; BOSL2 is available (`include <BOSL2/std.scad>`, plus `nurbs.scad` etc. as needed) but use it only when primitives are clumsy (sweeps, lofts, rounding, NURBS for organic forms); look up every function in `kb`. `color()` is ignored.
+**Engines.** OpenSCAD (`.scad`) is the user's favourite engine: prefer it whenever it can do the job, and pick another (`.occt.js` for fillets/chamfers/lofts/sweeps, `.manifold.js` for heavy mesh booleans, `.rhino.js` for free-form NURBS) when it clearly fits better. The `.freecad.py`, `.blender.py` and `.rhino.py` engines drive FreeCAD, Blender and Rhino, which only work if that program is installed on the user's computer: do not use them unless the user says it is, and if a build fails because the program is missing, say so and switch engine instead of retrying. BOSL2 is available (`include <BOSL2/std.scad>`, plus `nurbs.scad` etc. as needed) but use it only when primitives are clumsy (sweeps, lofts, rounding, NURBS for organic forms); look up every function in `kb`. `color()` is ignored.
 
 **Imported STL.** Clean geometric changes (holes, cuts, bosses, move/scale): OpenSCAD around `import()`, with sliders. Organic reshaping: `mesh-*` (`mesh-probe`, small strokes, `shot`, `mesh-undo`, `--mirror` for symmetry). Shape with `mesh-*` first, then cut with OpenSCAD.
 
