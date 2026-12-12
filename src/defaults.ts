@@ -3,6 +3,7 @@ import type { FcProject } from "./types";
 import { DEFAULT_PRINTER_DEF } from "./print/presets";
 import { DEFAULT_RESIN } from "./print/resin";
 import sampleScad from "./sample.scad?raw";
+import sampleTestScad from "./sample.test.scad?raw";
 
 export const DEFAULT_SETTINGS: FcProject["settings"] = {
   general: { name: "Untitled", notes: "" },
@@ -67,6 +68,9 @@ export function sampleProject(): FcProject {
       ...DEFAULT_SETTINGS,
       general: { name: "Solitaire ring", notes: "EU 54, 5 mm centre stone." },
     },
-    files: [{ name: "model.scad", text: sampleScad }],
+    files: [
+      { name: "model.scad", text: sampleScad },
+      { name: "model.test.scad", text: sampleTestScad },
+    ],
   };
 }
