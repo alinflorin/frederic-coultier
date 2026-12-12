@@ -41,7 +41,7 @@ export function ExportDialog({
     supports: canSupports,
     simplify: false,
     // a casting master is burned out, so it stays solid; a piece printed directly may be hollowed
-    sprue: project.settings.material.process === "casting",
+    sprue: false,
     hollow: project.settings.material.process !== "casting" && project.settings.printing.hollow.enabled,
   });
   const [format, setFormat] = useState<ExportFormat>("stl-bin");
