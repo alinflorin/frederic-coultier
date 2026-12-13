@@ -192,8 +192,10 @@ fn info(name: &str, bytes: &[u8]) -> AssetInfo {
 
 /// What was worked out about each stored file, kept while the file is the same one (an `Arc` held here cannot be freed
 /// and reused for other bytes), so listing the files does not parse every mesh again.
-fn info_cache() -> std::sync::MutexGuard<'static, BTreeMap<String, (Arc<Vec<u8>>, AssetInfo)>> {
-    static C: OnceLock<Mutex<BTreeMap<String, (Arc<Vec<u8>>, AssetInfo)>>> = OnceLock::new();
+type InfoCache = BTreeMap<String, (Arc<Vec<u8>>, AssetInfo)>;
+
+fn info_cache() -> std::sync::MutexGuard<'static, InfoCache> {
+    static C: OnceLock<Mutex<InfoCache>> = OnceLock::new();
     C.get_or_init(Default::default).lock().unwrap_or_else(|p| p.into_inner())
 }
 
