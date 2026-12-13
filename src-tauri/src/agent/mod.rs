@@ -368,10 +368,16 @@ mod tests {
         assert_eq!(s.port, port, "it must not quietly pick another port");
         // the failed apply leaves nothing listening on a different port either
         drop(taken);
-        assert!(
-            m.apply("127.0.0.1", port).await.running,
-            "works once the port is free"
-        );
+        // (parallel tests also grab ephemeral ports, so give it a few tries)
+        let mut running = false;
+        for _ in 0..40 {
+            if m.apply("127.0.0.1", port).await.running {
+                running = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(running, "works once the port is free");
     }
 
     #[tokio::test]
