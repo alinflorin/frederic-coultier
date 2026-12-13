@@ -1,5 +1,7 @@
 {
     "i18n-ally.localesPaths": [
         "public/locales"
-    ]
+    ],
+    "vitest.rootConfig": "vitest.config.ts",
+    "vitest.configSearchPatternExclude": "{**/node_modules/**,**/target/**,**/dist/**,**/.git/**}"
 }

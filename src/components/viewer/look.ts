@@ -18,7 +18,7 @@ export interface ViewerLook {
   surface: Surface;
 }
 
-export const DEFAULT_LOOK: ViewerLook = { light: "studio", brightness: 1, angle: 0, ao: true, aoStrength: 1, surface: "auto" };
+export const DEFAULT_LOOK: ViewerLook = { light: "studio", brightness: 1, angle: 0, ao: false, aoStrength: 1, surface: "auto" };
 
 export interface LightSpec {
   /** The fixed light that casts the floor shadow. */

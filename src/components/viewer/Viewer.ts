@@ -515,7 +515,7 @@ export class Viewer {
     this.scene.environmentRotation.set(spec.envUpright ? Math.PI / 2 : 0, 0, spec.envUpright ? turn : 0, "ZYX");
     if (this.aoPass) {
       this.aoPass.blendIntensity = this.look.aoStrength;
-      this.aoPass.updateGtaoMaterial({ radius: Math.max(this.radius * 0.5, 0.05), thickness: Math.max(this.radius * 0.8, 0.1), distanceExponent: 1, scale: 1, samples: 16 });
+      this.aoPass.updateGtaoMaterial({ radius: Math.max(this.radius * 0.5, 0.05), thickness: Math.max(this.radius * 0.8, 0.1), distanceExponent: 1, scale: 1, samples: 8 });
     }
   }
 
@@ -542,7 +542,7 @@ export class Viewer {
     const size = this.renderer.getSize(new THREE.Vector2());
     const ratio = this.renderer.getPixelRatio();
     if (!this.composer) {
-      const target = new THREE.WebGLRenderTarget(size.x * ratio, size.y * ratio, { type: THREE.HalfFloatType, samples: 4 });
+      const target = new THREE.WebGLRenderTarget(size.x * ratio, size.y * ratio, { type: THREE.HalfFloatType, samples: 2 });
       this.composer = new EffectComposer(this.renderer, target);
       this.renderPass = new RenderPass(this.scene, this.camera);
       this.aoPass = new AoPass(this.scene, this.camera, size.x * ratio, size.y * ratio);
@@ -2028,7 +2028,7 @@ export class Viewer {
       this.renderer.shadowMap.needsUpdate = true;
       this.shadowStale = false;
     }
-    this.draw(heavy && interacting);
+    this.draw(interacting); // AO only once the camera rests
     this.updateLabels();
     this.updatePins(!(heavy && interacting));
     if (!this.lastQ.equals(this.camera.quaternion)) {
