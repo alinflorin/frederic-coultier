@@ -425,7 +425,10 @@ function App() {
   const importStl = async () => {
     try {
       const p = await pickMeshToImport();
-      if (p) setImported(await importMesh(p));
+      if (p) {
+        setImported(await importMesh(p));
+        setAssetRev((n) => n + 1); // the imported-meshes list and the viewer read the assets again
+      }
     } catch (e) {
       notify(t("import.failed", { error: errorText(e) }));
     }

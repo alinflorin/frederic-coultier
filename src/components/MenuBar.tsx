@@ -26,7 +26,7 @@ export function MenuBar({ menus, title, dirty, trailing }: { menus: Menu[]; titl
       <Group component="nav" gap={2} wrap="nowrap" role="menubar" flex={{ base: 1, md: "none" }}>
         {menus.map((m) =>
           m.items ? (
-            <MantineMenu key={m.id} trigger="click-hover" openDelay={0} closeDelay={80} position="bottom-start" offset={6} width={240}>
+            <MantineMenu key={m.id} trigger="click" position="bottom-start" offset={6} width={240}>
               <MantineMenu.Target>
                 <Button variant="subtle" color="gray" c="var(--text)" size="compact-md" fw={500} styles={{ root: { background: "transparent", border: "none", boxShadow: "none" } }}>
                   {m.label}
