@@ -10,6 +10,7 @@ files are joined (union) into the one model that is previewed, checked and expor
 | `.manifold.js`  | Manifold (native, C++) | JavaScript (QuickJS) with the `manifold-3d` API |
 | `.occt.js`      | OpenCASCADE 8.0.1 (via `cadrum`, precompiled for every target) | JavaScript: `Shape` and `Wire`; fillet, chamfer, shell, loft, sweep |
 | `.truck.js`     | monstertruck (pure Rust, Apache-2.0) | JavaScript: `Solid` and `Profile` |
+| `.sculta`       | Sculta (pure Rust, **GPL-3.0-or-later**) | Sculta-Pipe: a pipe language, `name = box(4, 2, 1) \| bevel(vertical, 0.2) \| cut(cyl(0.5, 2))`; strict, watertight booleans |
 | `.brepkit.js`   | brepkit (pure Rust, **AGPL-3.0**) | JavaScript: `Solid` and `Profile` |
 | `.freecad.py`   | FreeCAD (`FreeCADCmd`), **installed separately** | Python: `App`, `Part`, `doc`; set `result` to a shape or a list |
 | `.blender.py`   | Blender, **installed separately** | Python: `bpy` in an empty scene; every visible object is the model |
@@ -34,7 +35,7 @@ and the change detection, so editing a test never rebuilds the model. A JavaScri
 model and `assert()`s. The runner is `src-tauri/src/engine/part_tests.rs` (QuickJS, with a stop switch and a time limit); run it from the **Tests**
 section under the parameters of the source pane (run all, a file, one test, stop) or with `fc`'s `test [FILE] [--name TEXT]`.
 
-**License note:** `brepkit` is AGPL-3.0-only and is included by default (cargo feature `brepkit`). A build that includes it is
+**License note:** Sculta is GPL-3.0-or-later and `brepkit` is AGPL-3.0-only and is included by default (cargo feature `brepkit`). A build that includes it is
 subject to the AGPL unless you hold brepkit's commercial license; `--no-default-features` leaves it out.
 
 ## Agent access (MCP)

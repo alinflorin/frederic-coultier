@@ -63,6 +63,9 @@ monstertruck-meshing = "0.4"
 brepkit-operations = { version = "4.11", optional = true }
 brepkit-topology = { version = "4.11", optional = true }
 brepkit-math = { version = "4.11", optional = true }
+# Sculta (GPL-3.0-or-later): the `.sculta` engine, a pure-Rust polyhedral kernel and its Sculta-Pipe language, linked natively
+sculta-core = { git = "https://github.com/wrong-nebula/sculta", rev = "ad920b892b0e4db71b7876c4367418a1d02ffeca" }
+sculta-lang = { git = "https://github.com/wrong-nebula/sculta", rev = "ad920b892b0e4db71b7876c4367418a1d02ffeca" }
 
 
 [features]

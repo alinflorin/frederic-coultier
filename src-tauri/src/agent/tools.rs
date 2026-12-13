@@ -24,7 +24,7 @@ use super::cli::code::run_code;
 /// Shown to the agent when it connects, before anything else. The rule in the middle is the one that matters.
 const INSTRUCTIONS: &str = "\
 A desktop CAD app for jewellery. The open project is a set of source files, each built by an engine chosen by its \
-ending (OpenSCAD is the favourite; also manifold, occt, truck and brepkit JavaScript, and FreeCAD, Blender or Rhino \
+ending (OpenSCAD is the favourite; also manifold, occt, truck and brepkit JavaScript, Sculta-Pipe, and FreeCAD, Blender or Rhino \
 Python when that program is installed). Through the `fc` command line you read and edit the sources, look at the model \
 (`shot`, and the `img` tools on the user's pictures), run checks and the parts' unit tests (`test`), manage supports \
 (placed by the slicer engine) and the casting sprue, plan the plate (`place`, `arrange`, `cut`, zones, `layers`), \
@@ -43,7 +43,7 @@ When you finish a long piece of work, or need the user's answer and they may be 
 /// For the agent of the chat panel, whose context already holds the manual (there is no `read_instructions` for it).
 const EMBEDDED_INSTRUCTIONS: &str = "\
 A desktop CAD app for jewellery. The open project is a set of source files, each built by an engine chosen by its \
-ending (OpenSCAD is the favourite; also manifold, occt, truck and brepkit JavaScript, and FreeCAD, Blender or Rhino \
+ending (OpenSCAD is the favourite; also manifold, occt, truck and brepkit JavaScript, Sculta-Pipe, and FreeCAD, Blender or Rhino \
 Python when that program is installed). Through the `fc` command line you read and edit the sources, look at the model \
 (`shot`, and the `img` tools on the user's pictures), run checks and the parts' unit tests (`test`), manage supports \
 (placed by the slicer engine) and the casting sprue, plan the plate (`place`, `arrange`, `cut`, zones, `layers`), \

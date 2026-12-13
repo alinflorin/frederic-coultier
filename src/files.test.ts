@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filesKey, fullKey, isTestFile, mainFile, modelFiles, partColor, testNameOf, testSubject, withScad } from "./files";
+import { engineOf, filesKey, fullKey, isTestFile, languageOf, mainFile, modelFiles, partColor, testNameOf, testSubject, withScad } from "./files";
 
 const f = (name: string, text = "x") => ({ name, text });
 
@@ -25,5 +25,15 @@ describe("test files", () => {
     const edited = [f("ring.test.scad", "changed"), ...files.slice(1)];
     expect(filesKey(edited)).toBe(filesKey(files));
     expect(fullKey(edited)).not.toBe(fullKey(files));
+  });
+});
+
+describe("Sculta files", () => {
+  it("are an engine of their own, with a language of their own", () => {
+    expect(engineOf("flange.sculta")?.id).toBe("sculta");
+    expect(engineOf(".sculta")).toBeUndefined();
+    expect(languageOf("Flange.SCULTA")).toBe("sculta");
+    expect(testSubject("flange.test.sculta")).toBe("flange.sculta");
+    expect(testNameOf("flange.sculta")).toBe("flange.test.sculta");
   });
 });

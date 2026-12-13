@@ -92,6 +92,12 @@ fn is_python(name: &str) -> bool {
     name.to_lowercase().ends_with(".py")
 }
 
+/// Files whose parameters are plain `name = number` lines with `#` comments, as in Python (and Sculta-Pipe).
+fn hash_style(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.ends_with(".py") || lower.ends_with(".sculta")
+}
+
 fn is_scad(name: &str) -> bool {
     engine_for(name).is_some_and(|e| e.id() == "scad")
 }
@@ -106,7 +112,7 @@ struct Slot {
 }
 
 fn slots(file: &str, text: &str) -> Vec<Slot> {
-    let py = file.to_lowercase().ends_with(".py");
+    let py = hash_style(file);
     let number = r"-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?";
     let re = if py {
         Regex::new(&format!(r"^()([A-Za-z_]\w*)(\s*=\s*)({number}|True|False)(\s*;?)(.*)$"))
@@ -161,7 +167,7 @@ pub fn with_params(
     overrides: &Map<String, Value>,
 ) -> Result<String, String> {
     let have = slots(file, text);
-    let py = file.to_lowercase().ends_with(".py");
+    let py = hash_style(file);
     let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     for (name, value) in overrides {
         let Some(slot) = have.iter().find(|s| &s.name == name) else {
@@ -914,6 +920,20 @@ mod tests {
         );
         assert_eq!(one.tests.len(), 1);
         assert!(one.tests[0].ok);
+    }
+
+    #[test]
+    fn a_sculta_part_is_built_and_its_scalars_are_parameters() {
+        let files = [
+            file("plate.sculta", "w = 10  # [5:1:40]\np = box(w, 10, 2)\n"),
+            file(
+                "plate.test.sculta",
+                "test('volume', () => {\n  expect(build().volume).toBeCloseTo(200, 0);\n  expect(build('plate.sculta', { w: 20 }).volume).toBeCloseTo(400, 0);\n  expect(build().watertight).toBe(true);\n});\n",
+            ),
+        ];
+        let r = run(&files, TestFilter::default());
+        assert_eq!(r.tests.len(), 1, "{r:#?}");
+        assert!(r.tests[0].ok, "{:?}", r.tests[0]);
     }
 
     #[test]

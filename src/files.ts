@@ -2,7 +2,7 @@ import type { SourceFile } from "./types";
 
 /** The engines that turn a source file into geometry, told apart by the ending of the file name. */
 export interface SourceEngine {
-  id: "scad" | "manifold" | "occt" | "truck" | "brepkit" | "freecad" | "blender" | "rhino";
+  id: "scad" | "manifold" | "occt" | "truck" | "sculta" | "brepkit" | "freecad" | "blender" | "rhino";
   /** File name ending, with the dot. */
   ext: string;
   label: string;
@@ -24,6 +24,11 @@ export const ENGINES: SourceEngine[] = [
     id: "truck",
     ext: ".truck.js",
     label: "monstertruck (JavaScript)"
+  },
+  {
+    id: "sculta",
+    ext: ".sculta",
+    label: "Sculta (Sculta-Pipe)"
   },
   {
     id: "brepkit",
@@ -89,10 +94,11 @@ export const modelFiles = (files: readonly SourceFile[]) => files.filter((f) => 
 
 export const testFiles = (files: readonly SourceFile[]) => files.filter((f) => isTestFile(f.name));
 
-/** The editor language of a file: `scad`, `js`, `py` or plain text. */
-export function languageOf(name: string): "scad" | "js" | "py" | "text" {
+/** The editor language of a file: `scad`, `js`, `py`, `sculta` or plain text. */
+export function languageOf(name: string): "scad" | "js" | "py" | "sculta" | "text" {
   const e = engineOf(name);
   if (e && e.ext.endsWith(".py")) return "py";
+  if (e && e.id === "sculta") return "sculta";
   if (e) return e.id === "scad" ? "scad" : "js";
   return /\.(c|m)?js$/i.test(name) ? "js" : "text";
 }

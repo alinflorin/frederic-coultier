@@ -8,6 +8,7 @@
 //! | `.occt.js`      | JavaScript (QuickJS) over OpenCASCADE, a B-rep kernel         |
 //! | `.truck.js`     | JavaScript (QuickJS) over monstertruck, a B-rep kernel in Rust |
 //! | `.brepkit.js`   | JavaScript (QuickJS) over brepkit, a B-rep kernel in Rust (AGPL, feature `brepkit`) |
+//! | `.sculta`       | Sculta-Pipe, the pipe language of Sculta, a pure-Rust polyhedral kernel |
 //! | `.freecad.py`   | Python run by FreeCAD (`FreeCADCmd`), found on the machine (see `external`)  |
 //! | `.blender.py`   | Python run by Blender in the background                      |
 //! | `.rhino.py`     | Python run by Rhino (Windows, macOS)                          |
@@ -25,6 +26,7 @@ pub mod manifold;
 pub mod occt;
 pub mod scad;
 pub mod part_tests;
+pub mod sculta;
 pub mod text;
 pub mod truck;
 pub mod weld;
@@ -59,6 +61,7 @@ fn engines() -> &'static [&'static dyn Engine] {
         &manifold::ManifoldJs,
         &occt::OcctJs,
         &truck::TruckJs,
+        &sculta::Sculta,
         &external::FREECAD,
         &external::BLENDER,
         &external::RHINO,

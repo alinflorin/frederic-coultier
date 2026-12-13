@@ -8,6 +8,7 @@ import { Decoration, EditorView, keymap } from "@codemirror/view";
 import { indentWithTab } from "@codemirror/commands";
 import { basicSetup } from "codemirror";
 import { openscadLanguage, tokenHighlighting } from "./openscad";
+import { scultaLanguage } from "./sculta";
 import { Icon } from "./Icon";
 import { ParamsPanel } from "./ParamsPanel";
 import { TestsPanel } from "./TestsPanel";
@@ -74,7 +75,7 @@ const theme = EditorView.theme({
 
 const languageFor = (name: string): Extension => {
   const l = languageOf(name);
-  return l === "scad" ? openscadLanguage : l === "js" ? javascript() : l === "py" ? [python(), tokenHighlighting] : [];
+  return l === "scad" ? openscadLanguage : l === "js" ? javascript() : l === "py" ? [python(), tokenHighlighting] : l === "sculta" ? scultaLanguage : [];
 };
 
 export function SourcePane({
@@ -356,7 +357,7 @@ export function SourcePane({
         </Group>
       )}
       <Box style={{ display: shownTab === "params" ? "flex" : "none", flexDirection: "column", flex: "0 1 auto", minHeight: 0 }}>
-        {params && <ParamsPanel source={source} py={file ? languageOf(file.name) === "py" : false} onChange={(text) => onChange(active, text)} onCount={setParamCount} />}
+        {params && <ParamsPanel source={source} py={file ? ["py", "sculta"].includes(languageOf(file.name)) : false} onChange={(text) => onChange(active, text)} onCount={setParamCount} />}
       </Box>
       <Box style={{ display: shownTab === "tests" ? "flex" : "none", flexDirection: "column", flex: "0 1 auto", minHeight: 0 }}>
         <TestsPanel files={files} onOpen={onSelect} onPresent={setHasTests} />

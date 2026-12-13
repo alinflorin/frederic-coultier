@@ -2275,6 +2275,8 @@ dependencies = [
  "reqwest",
  "rmcp",
  "rquickjs",
+ "sculta-core",
+ "sculta-lang",
  "serde",
  "serde_json",
  "tauri",
@@ -5583,6 +5585,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d68f2ec51b097e4c1a75b681a8bec621909b5e91f15bb7b840c4f2f7b01148b2"
 
 [[package]]
+name = "sculta-core"
+version = "0.4.6"
+source = "git+https://github.com/wrong-nebula/sculta?rev=ad920b892b0e4db71b7876c4367418a1d02ffeca#ad920b892b0e4db71b7876c4367418a1d02ffeca"
+dependencies = [
+ "serde",
+ "serde_json",
+ "smallvec",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sculta-lang"
+version = "0.4.6"
+source = "git+https://github.com/wrong-nebula/sculta?rev=ad920b892b0e4db71b7876c4367418a1d02ffeca#ad920b892b0e4db71b7876c4367418a1d02ffeca"
+dependencies = [
+ "sculta-core",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5925,6 +5946,9 @@ name = "smallvec"
 version = "1.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5b3dc8af474f516a851ff4bd12db780f948b9250ad37211e4eec0bccea54e01b"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "socket2"
