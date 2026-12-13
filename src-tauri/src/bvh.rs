@@ -348,7 +348,7 @@ mod tests {
         assert!(m.tris.len() >= PAR_FROM);
         let b = Bvh::new(&m);
         for k in 0..300 {
-            let p = [0.3 + (k % 17) as f64 * 0.6, 0.2 + (k % 23) as f64 * 0.45, 2.0];
+            let p = [0.337 + (k % 17) as f64 * 0.6, 0.213 + (k % 23) as f64 * 0.45, 2.0];
             let d = [0.0, 0.0, -1.0];
             let brute = m
                 .tris
