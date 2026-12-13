@@ -168,7 +168,8 @@
       "shaded": "Shaded",
       "edges": "Edges",
       "wireframe": "Wireframe",
-      "xray": "X-ray"
+      "xray": "X-ray",
+      "matcap": "MatCap"
     },
     "tris": "triangles",
     "volume": "Volume",
@@ -482,6 +483,27 @@
     "send": "Send to chat",
     "done": "Done",
     "attached": "Drawing attached to the chat message."
+  },
+  "look": {
+    "title": "Lighting",
+    "preset": {
+      "studio": "Studio",
+      "soft": "Soft",
+      "contrast": "Contrast",
+      "neutral": "Neutral",
+      "classic": "Classic"
+    },
+    "brightness": "Brightness",
+    "angle": "Light direction",
+    "ao": "Ambient occlusion",
+    "aoStrength": "Occlusion strength",
+    "surface": "Surface",
+    "surfaces": {
+      "auto": "Auto",
+      "metal": "Metal",
+      "plastic": "Plastic"
+    },
+    "reset": "Reset"
   },
   "analysis": {
     "title": "Analyze",

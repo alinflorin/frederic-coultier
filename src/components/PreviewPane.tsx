@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Anchor, Box, Button, Divider, Group, Menu, Slider, Stack } from "@mantine/core";
+import { ActionIcon, Anchor, Box, Button, Divider, Group, Menu, SegmentedControl, Slider, Stack, Switch, Text } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
 import type { SourceFile, Attached, FcProject, ShadingMode } from "../types";
@@ -9,6 +9,7 @@ import type { Measurement, P3 } from "./viewer/measure";
 import { FindingsCard, LayerCard, LocateCard, MeasurePanel, Readout, ZoneCard } from "./viewer/Panels";
 import { loopsToSegments, paintStep } from "./viewer/overlay";
 import { Gizmo } from "./viewer/Gizmo";
+import { LIGHT_PRESETS, SURFACES, normalizeLook, type ViewerLook } from "./viewer/look";
 import { Annotator } from "./viewer/Annotator";
 import { type PartMesh, extraChecks, layerReport, type LayerReport, locateSource, meshHealth, meshReport, printParams, savePicture, type Diagnostic, type Finding, type Health, type PrintLayout, type RenderError, type SourceHit } from "../api";
 import type { MeshBuf } from "./viewer/geometry";
@@ -19,7 +20,7 @@ import { getPref, setPref } from "../prefs";
 import { orientOf, upOf } from "../printFrame";
 import { lengthText } from "../units";
 
-const MODES: ShadingMode[] = ["shaded", "edges", "wireframe", "xray"];
+const MODES: ShadingMode[] = ["shaded", "edges", "wireframe", "xray", "matcap"];
 const VIEWS: ViewName[] = ["iso", "front", "back", "left", "right", "top", "bottom"];
 type Printing = FcProject["settings"]["printing"];
 type EditMode = "supports" | "sprue" | "measure" | "locate" | "zoneBlock" | "zoneForce";
@@ -86,6 +87,13 @@ export function PreviewPane({
   const [cut, setCut] = useState(false);
   const [section, setSection] = useState<Section>({ axis: "z", t: 0.5, flip: false });
   const [turntable, setTurntable] = useState(false);
+  const [look, setLookState] = useState<ViewerLook>(() => normalizeLook(getPref("viewLook")));
+  const setLook = (patch: Partial<ViewerLook>) =>
+    setLookState((l) => {
+      const next = normalizeLook({ ...l, ...patch });
+      setPref("viewLook", next);
+      return next;
+    });
   const compact = useMediaQuery("(max-width: 899px)");
   const [console_, setConsole] = useState(false);
   const [annotate, setAnnotate] = useState(false);
@@ -159,6 +167,7 @@ export function PreviewPane({
       metalColor: r.metalColor,
       singleColor: !r.partColors,
       roughness: ROUGHNESS[r.finish],
+      metalness: look.surface === "plastic" || (look.surface === "auto" && material.metal === "resin") ? 0 : 1,
       display: r.shading,
       ortho: r.orthographic,
       grid,
@@ -166,7 +175,11 @@ export function PreviewPane({
       axes,
       turntable,
     });
-  }, [viewer, r, grid, dimensions, axes, turntable]);
+  }, [viewer, r, material.metal, look.surface, grid, dimensions, axes, turntable]);
+
+  useEffect(() => {
+    viewer?.setLook(look);
+  }, [viewer, look]);
 
   useEffect(() => {
     viewer?.setSection(cut ? section : null);
@@ -553,6 +566,32 @@ export function PreviewPane({
                   {t(`preview.shading.${m}`)}
                 </Menu.Item>
               ))}
+            </Menu.Dropdown>
+          </Menu>
+          <Menu position="left-start" offset={8} shadow="md" withinPortal closeOnItemClick={false}>
+            <Menu.Target>
+              <ActionIcon variant="subtle" color="gray" size={compact ? 40 : 34} title={t("look.title")} aria-label={t("look.title")}>
+                <Icon name="bulb" size={18} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown miw={240}>
+              {LIGHT_PRESETS.map((p) => (
+                <Menu.Item key={p} role="menuitemradio" aria-checked={look.light === p} c={look.light === p ? "var(--accent)" : undefined} bg={look.light === p ? "var(--accent-soft)" : undefined} onClick={() => setLook({ light: p })}>
+                  {t(`look.preset.${p}`)}
+                </Menu.Item>
+              ))}
+              <Menu.Divider />
+              <Stack gap={6} px={12} py={6} onPointerDown={(e) => e.stopPropagation()}>
+                <Text size="xs" c="dimmed">{t("look.brightness")}</Text>
+                <Slider size="sm" label={null} min={0.4} max={2.5} step={0.05} value={look.brightness} aria-label={t("look.brightness")} onChange={(v) => setLook({ brightness: v })} />
+                <Text size="xs" c="dimmed">{t("look.angle")}</Text>
+                <Slider size="sm" label={null} min={-180} max={180} step={5} value={look.angle} aria-label={t("look.angle")} onChange={(v) => setLook({ angle: v })} />
+                <Switch size="xs" mt={4} checked={look.ao} label={t("look.ao")} onChange={(e) => setLook({ ao: e.currentTarget.checked })} />
+                <Slider size="sm" label={null} min={0.2} max={2} step={0.05} disabled={!look.ao} value={look.aoStrength} aria-label={t("look.aoStrength")} onChange={(v) => setLook({ aoStrength: v })} />
+                <Text size="xs" c="dimmed" mt={4}>{t("look.surface")}</Text>
+                <SegmentedControl size="xs" fullWidth value={look.surface} onChange={(v) => setLook({ surface: v as ViewerLook["surface"] })} data={SURFACES.map((s) => ({ value: s, label: t(`look.surfaces.${s}`) }))} />
+                <Button size="compact-xs" variant="default" mt={4} onClick={() => setLook(normalizeLook(null))}>{t("look.reset")}</Button>
+              </Stack>
             </Menu.Dropdown>
           </Menu>
           <Menu position="left-start" offset={8} shadow="md" withinPortal closeOnItemClick={false}>

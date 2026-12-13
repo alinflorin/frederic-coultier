@@ -1,6 +1,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
@@ -12,6 +16,7 @@ import { BvhBuilder } from "./bvh";
 import { type MeshBuf, shadedMesh } from "./geometry";
 import { panShift } from "./pan";
 import { wheelFactor, zoomToward } from "./zoom";
+import { DEFAULT_LOOK, LIGHT_SPECS, matcapPixels, rigDirections, type ViewerLook } from "./look";
 import { type OverlayData, angleDelta, ballRings, cutGeometry, ringValue, snap01 } from "./overlay";
 
 const AXIS_COLOR = { x: "#e0524d", y: "#52b86a", z: "#4b8fe0" };
@@ -33,6 +38,23 @@ const PIN: Partial<CSSStyleDeclaration> = {
 };
 
 /** `a` with the pixels that differ from `b` in red and the rest faded, and the share that differs. */
+/** Ambient occlusion drawn after the scene; the helper drawings stay out of its depth pass. */
+class AoPass extends GTAOPass {
+  hide: THREE.Object3D[] = [];
+  render(...args: Parameters<GTAOPass["render"]>) {
+    const was = this.hide.map((o) => o.visible);
+    for (const o of this.hide) o.visible = false;
+    try {
+      super.render(...args);
+    } finally {
+      this.hide.forEach((o, i) => (o.visible = was[i]));
+    }
+  }
+}
+
+/** Above this many triangles the viewer draws cheaper while the camera moves. */
+const HEAVY_TRIS = 300_000;
+
 function diffCanvas(a: HTMLCanvasElement, b: HTMLCanvasElement): { canvas: HTMLCanvasElement; changed: number } {
   const w = a.width;
   const h = a.height;
@@ -68,6 +90,8 @@ export interface ViewerStyle {
   /** Draw every part in the one `metalColor` (default: each part in its own colour). */
   singleColor?: boolean;
   roughness: number;
+  /** 1 = metal (default), 0 = plastic or resin. */
+  metalness?: number;
   display: ShadingMode;
   ortho: boolean;
   grid: boolean;
@@ -266,7 +290,35 @@ export class Viewer {
   private center = new THREE.Vector3();
   private radius = 17;
   private tween: Tween | null = null;
-  private dirty = true;
+  private _dirty = true;
+  /** Anything but the camera moved since the shadow map was drawn (the light is fixed to the piece, so orbiting leaves it valid). */
+  private shadowStale = true;
+  private get dirty() {
+    return this._dirty;
+  }
+  private set dirty(v: boolean) {
+    this._dirty = v;
+    if (v) this.shadowStale = true;
+  }
+  /** Camera-only change: redraw, but the shadow map stays. */
+  private redraw() {
+    this._dirty = true;
+  }
+  private look: ViewerLook = { ...DEFAULT_LOOK };
+  private keyLight = new THREE.DirectionalLight(0xffffff, 0);
+  private fillLight = new THREE.DirectionalLight(0xffffff, 0);
+  private rimLight = new THREE.DirectionalLight(0xffffff, 0);
+  private matcapUniforms = { uFcMatcapOn: { value: 0 }, uFcMatcap: { value: null as THREE.Texture | null } };
+  private composer: EffectComposer | null = null;
+  private renderPass: RenderPass | null = null;
+  private aoPass: AoPass | null = null;
+  private composerKey = "";
+  private lastMove = 0;
+  /** Triangles of the piece shown (for the cheaper drawing while moving). */
+  private triangles = 0;
+  private fullRatio = 1;
+  private settle = false;
+  private lowRes = false;
   private raf = 0;
   private ro: ResizeObserver;
   private themeObserver: MutationObserver;
@@ -318,17 +370,24 @@ export class Viewer {
   onPaint: ((p: P3 | null) => void) | null = null;
 
   constructor(private host: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.fullRatio = Math.min(window.devicePixelRatio, 2);
+    this.renderer.setPixelRatio(this.fullRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // redrawn only when the piece, light or section change (see shadowStale)
+    {
+      const gl = this.renderer.getContext();
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      console.info("[viewer] GL:", dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    }
     Object.assign(this.renderer.domElement.style, { display: "block", touchAction: "none" });
     host.prepend(this.renderer.domElement);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.14, 0.1, 100, { size: 512 }).texture;
     pmrem.dispose();
 
     this.sun.castShadow = true;
@@ -336,6 +395,10 @@ export class Viewer {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.radius = 5;
     this.scene.add(this.sun, this.sun.target);
+    this.scene.add(this.keyLight, this.fillLight, this.rimLight, this.keyLight.target);
+    for (const l of [this.fillLight, this.rimLight]) l.target = this.keyLight.target;
+    this.matcapUniforms.uFcMatcap.value = this.makeMatcap();
+    this.applyLook();
 
     this.scene.add(this.grid);
     this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.28 }));
@@ -388,7 +451,7 @@ export class Viewer {
     this.controls.screenSpacePanning = true;
     this.controls.autoRotateSpeed = 2.2;
     this.controls.addEventListener("change", () => {
-      this.dirty = true;
+      this.redraw();
       this.clampPan();
     });
     this.renderer.domElement.addEventListener("dblclick", () => this.fit());
@@ -419,6 +482,88 @@ export class Viewer {
     return () => void this.orientCbs.delete(cb);
   }
 
+  /** How the piece is lit and shaded (a viewing preference). */
+  setLook(look: ViewerLook) {
+    this.look = look;
+    this.applyLook();
+    this.dirty = true;
+  }
+
+  private makeMatcap(): THREE.Texture {
+    const size = 256;
+    const px = matcapPixels(size);
+    const flipped = new Uint8Array(px.length);
+    for (let j = 0; j < size; j++) flipped.set(px.subarray(j * size * 4, (j + 1) * size * 4), (size - 1 - j) * size * 4);
+    const tex = new THREE.DataTexture(flipped, size, size, THREE.RGBAFormat);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  private applyLook() {
+    const spec = LIGHT_SPECS[this.look.light];
+    this.sun.intensity = spec.sun;
+    this.scene.environmentIntensity = spec.env;
+    this.keyLight.intensity = spec.key;
+    this.fillLight.intensity = spec.fill;
+    this.rimLight.intensity = spec.rim;
+    this.renderer.toneMapping = spec.tone === "neutral" ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = spec.exposure * this.look.brightness;
+    const turn = THREE.MathUtils.degToRad(this.look.angle);
+    // the environment's room is y-up: stand it along the scene's z, then turn it about z
+    this.scene.environmentRotation.set(spec.envUpright ? Math.PI / 2 : 0, 0, spec.envUpright ? turn : 0, "ZYX");
+    if (this.aoPass) {
+      this.aoPass.blendIntensity = this.look.aoStrength;
+      this.aoPass.updateGtaoMaterial({ radius: Math.max(this.radius * 0.5, 0.05), thickness: Math.max(this.radius * 0.8, 0.1), distanceExponent: 1, scale: 1, samples: 16 });
+    }
+  }
+
+  /** The camera lights shine from the camera's side whatever way it is turned. */
+  private updateRig() {
+    const d = rigDirections(this.look.angle);
+    const at = this.controls.target;
+    const far = Math.max(this.radius, 1) * 8;
+    this.keyLight.target.position.copy(at);
+    for (const [light, dir] of [[this.keyLight, d.key], [this.fillLight, d.fill], [this.rimLight, d.rim]] as const) {
+      light.position.copy(dir).applyQuaternion(this.camera.quaternion).multiplyScalar(far).add(at);
+    }
+  }
+
+  private aoActive(): boolean {
+    const mode = this.style?.display;
+    return this.look.ao && (mode === "shaded" || mode === "edges") && !!this.model;
+  }
+
+  /** One frame: through the AO composer when it is on (and cheap enough), else straight to the canvas. */
+  private draw(cheap = false) {
+    this.updateRig();
+    if (cheap || !this.aoActive()) return void this.renderer.render(this.scene, this.camera);
+    const size = this.renderer.getSize(new THREE.Vector2());
+    const ratio = this.renderer.getPixelRatio();
+    if (!this.composer) {
+      const target = new THREE.WebGLRenderTarget(size.x * ratio, size.y * ratio, { type: THREE.HalfFloatType, samples: 4 });
+      this.composer = new EffectComposer(this.renderer, target);
+      this.renderPass = new RenderPass(this.scene, this.camera);
+      this.aoPass = new AoPass(this.scene, this.camera, size.x * ratio, size.y * ratio);
+      this.aoPass.hide = [this.rings, this.over, this.diag, this.tools];
+      this.composer.addPass(this.renderPass);
+      this.composer.addPass(this.aoPass);
+      this.composer.addPass(new OutputPass());
+      this.composerKey = "";
+      this.applyLook();
+    }
+    const key = `${size.x}x${size.y}@${ratio}`;
+    if (key !== this.composerKey) {
+      this.composerKey = key;
+      this.composer.setPixelRatio(ratio);
+      this.composer.setSize(size.x, size.y);
+    }
+    this.renderPass!.camera = this.camera;
+    this.aoPass!.camera = this.camera;
+    this.composer.render();
+  }
+
   setStyle(s: ViewerStyle) {
     const prev = this.style;
     this.style = s;
@@ -428,6 +573,13 @@ export class Viewer {
     const wire = s.display === "wireframe";
     const xray = s.display === "xray";
     const m = this.metalMat;
+    const matcap = s.display === "matcap";
+    this.matcapUniforms.uFcMatcapOn.value = matcap ? 1 : 0;
+    m.metalness = s.metalness ?? 1;
+    for (const x of [m, this.sprueMat, this.supportMat]) {
+      x.toneMapped = !matcap;
+      x.needsUpdate = true;
+    }
     m.wireframe = wire;
     m.transparent = xray;
     m.opacity = xray ? 0.3 : 1;
@@ -453,12 +605,17 @@ export class Viewer {
    */
   private patchOverhang(mat: THREE.MeshStandardMaterial, over = true) {
     mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, this.bedUniforms);
+      Object.assign(sh.uniforms, this.bedUniforms, this.matcapUniforms);
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vFcWorld;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvFcWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uFcBedOn;\nuniform vec3 uFcBed;\nvarying vec3 vFcWorld;")
+        .replace("#include <common>", "#include <common>\nuniform float uFcBedOn;\nuniform vec3 uFcBed;\nvarying vec3 vFcWorld;\nuniform float uFcMatcapOn;\nuniform sampler2D uFcMatcap;")
+        .replace(
+          "#include <opaque_fragment>",
+          `if (uFcMatcapOn > 0.5) outgoingLight = texture2D(uFcMatcap, normalize(normal).xy * 0.5 + 0.5).rgb * diffuseColor.rgb;
+          #include <opaque_fragment>`,
+        )
         .replace(
           "#include <dithering_fragment>",
           `#include <dithering_fragment>
@@ -547,6 +704,8 @@ export class Viewer {
       const m = p.mat;
       m.color.set(s.singleColor ? s.metalColor : p.color);
       m.roughness = s.roughness;
+      m.metalness = s.metalness ?? 1;
+      m.toneMapped = s.display !== "matcap";
       m.wireframe = s.display === "wireframe";
       m.transparent = s.display === "xray";
       m.opacity = s.display === "xray" ? 0.3 : 1;
@@ -606,6 +765,7 @@ export class Viewer {
       this.edges = [];
     }
     this.dirty = true;
+    this.triangles = 0;
     const body3 = mesh ? shadedMesh(mesh) : null;
     if (!body3) {
       if (this.style) this.setStyle(this.style);
@@ -636,6 +796,7 @@ export class Viewer {
     this.radius = Math.max(this.box.getBoundingSphere(new THREE.Sphere()).radius, 0.5);
     this.limitZoom();
     this.layoutStage();
+    this.applyLook();
     this.applySection();
     if (this.style) this.setStyle(this.style);
     if (first) this.fit(false);
@@ -646,6 +807,7 @@ export class Viewer {
       tris: body3.triangles,
       metalVolumeMm3: body3.volume,
     };
+    this.triangles = body3.triangles;
     this.shown = { mesh: mesh as MeshBuf, sprue, stats };
     this.applyLive();
     this.rebuildCut();
@@ -683,9 +845,18 @@ export class Viewer {
     });
   }
 
+  /** A heavy piece is only raycast through its BVH: testing every triangle would freeze the UI until the worker is done. */
+  private pickable(): boolean {
+    if (this.triangles <= HEAVY_TRIS / 4) return true;
+    return this.model!.children.every((c) => {
+      const g = (c as THREE.Mesh).geometry as (THREE.BufferGeometry & { boundsTree?: unknown }) | undefined;
+      return !g || !!g.boundsTree || !(c as THREE.Mesh).isMesh;
+    });
+  }
+
   /** The first thing under a screen position. */
   private cast(clientX: number, clientY: number) {
-    if (!this.model) return null;
+    if (!this.model || !this.pickable()) return null;
     const r = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     this.rc.setFromCamera(ndc, this.camera);
@@ -1382,7 +1553,8 @@ export class Viewer {
 
       this.marks = [];
       this.updateAxes();
-      this.renderer.render(this.scene, this.camera);
+      this.renderer.shadowMap.needsUpdate = true;
+      this.draw();
       this.updateLabels();
 
       const out = document.createElement("canvas");
@@ -1417,7 +1589,8 @@ export class Viewer {
         this.model.visible = false;
         this.scene.add(altModel);
         try {
-          this.renderer.render(this.scene, this.camera);
+          this.renderer.shadowMap.needsUpdate = true;
+          this.draw();
           prev.getContext("2d")!.drawImage(this.renderer.domElement, 0, 0, w, h);
         } finally {
           this.scene.remove(altModel);
@@ -1511,6 +1684,7 @@ export class Viewer {
     this.supportMat.dispose();
     this.sprueMat.dispose();
     this.edgeMat.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.labelLayer.remove();
@@ -1576,7 +1750,7 @@ export class Viewer {
     };
     if (animate) this.tween = tw;
     else this.applyTween(tw, 1);
-    this.dirty = true;
+    this.redraw();
   }
 
   private applyTween(tw: Tween, t: number) {
@@ -1738,6 +1912,7 @@ export class Viewer {
   /** Is the point (scene coordinates) in view, and not hidden behind the piece? */
   private visibleFromCamera(p: THREE.Vector3): boolean {
     if (!this.model) return false;
+    if (!this.pickable()) return true;
     const from = this.camera.position;
     const dir = p.clone().sub(from);
     const d = dir.length();
@@ -1750,7 +1925,7 @@ export class Viewer {
   }
 
   /** Puts the pins and the measurement labels over the spots they belong to. */
-  private updatePins() {
+  private updatePins(occlude = true) {
     const [w, h] = this.viewSize();
     const place = (el: HTMLElement, at: THREE.Vector3) => {
       const v = at.clone().project(this.camera);
@@ -1760,7 +1935,7 @@ export class Viewer {
     for (const p of this.pins) {
       const at = new THREE.Vector3(...p.data.at).applyMatrix4(this.frame);
       place(p.el, at);
-      p.el.style.opacity = this.visibleFromCamera(at) ? "1" : "0.35";
+      if (occlude) p.el.style.opacity = this.visibleFromCamera(at) ? "1" : "0.35";
     }
     for (const l of this.measureLabels) place(l.el, l.at);
   }
@@ -1821,19 +1996,41 @@ export class Viewer {
 
   private loop() {
     this.raf = requestAnimationFrame(this.loop);
+    const now = performance.now();
     if (this.tween) {
-      const t = this.tween.dur ? Math.min(1, (performance.now() - this.tween.t0) / this.tween.dur) : 1;
+      const t = this.tween.dur ? Math.min(1, (now - this.tween.t0) / this.tween.dur) : 1;
       this.applyTween(this.tween, t);
       if (t >= 1) this.tween = null;
-      this.dirty = true;
+      this.redraw();
     }
-    const moved = this.controls.update();
-    if (!this.dirty && !moved && !this.controls.autoRotate) return;
-    this.dirty = false;
+    const moving = !!this.tween || this.controls.update();
+    const turning = this.controls.autoRotate;
+    const interacting = moving || turning;
+    if (interacting) {
+      this.lastMove = now;
+      this.settle = true;
+    }
+    // a heavy piece is drawn cheaper while the camera moves, and in full once it has rested a moment
+    const heavy = this.triangles > HEAVY_TRIS;
+    const settling = this.settle && !interacting && now - this.lastMove > 150;
+    if (!this._dirty && !interacting && !settling) return;
+    if (heavy && interacting && !this.lowRes && this.fullRatio > 1) {
+      this.lowRes = true;
+      this.renderer.setPixelRatio(1);
+    } else if (settling && this.lowRes) {
+      this.lowRes = false;
+      this.renderer.setPixelRatio(this.fullRatio);
+    }
+    if (settling) this.settle = false;
+    this._dirty = false;
     this.updateAxes(); // before drawing: it toggles and rebuilds the axis lines
-    this.renderer.render(this.scene, this.camera);
+    if (this.shadowStale) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowStale = false;
+    }
+    this.draw(heavy && interacting);
     this.updateLabels();
-    this.updatePins();
+    this.updatePins(!(heavy && interacting));
     if (!this.lastQ.equals(this.camera.quaternion)) {
       this.lastQ.copy(this.camera.quaternion);
       this.orientCbs.forEach((cb) => cb(this.lastQ));

@@ -32,7 +32,7 @@ export interface Zone {
   kind: "block" | "force";
 }
 
-export type ShadingMode = "shaded" | "edges" | "wireframe" | "xray";
+export type ShadingMode = "shaded" | "edges" | "wireframe" | "xray" | "matcap";
 export type ExportFormat = "stl-bin" | "stl-ascii" | "obj" | "3mf";
 
 export interface ProjectSettings {

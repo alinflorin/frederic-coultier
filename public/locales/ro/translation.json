@@ -168,7 +168,8 @@
       "shaded": "Umbrit",
       "edges": "Muchii",
       "wireframe": "Schelet",
-      "xray": "Transparent"
+      "xray": "Transparent",
+      "matcap": "MatCap"
     },
     "tris": "triunghiuri",
     "volume": "Volum",
@@ -482,6 +483,27 @@
     "send": "Trimite în chat",
     "done": "Gata",
     "attached": "Desenul a fost atașat mesajului din chat."
+  },
+  "look": {
+    "title": "Iluminare",
+    "preset": {
+      "studio": "Studio",
+      "soft": "Blândă",
+      "contrast": "Contrast",
+      "neutral": "Neutră",
+      "classic": "Clasică"
+    },
+    "brightness": "Luminozitate",
+    "angle": "Direcția luminii",
+    "ao": "Ocluzie ambientală",
+    "aoStrength": "Intensitate ocluzie",
+    "surface": "Suprafață",
+    "surfaces": {
+      "auto": "Auto",
+      "metal": "Metal",
+      "plastic": "Plastic"
+    },
+    "reset": "Resetează"
   },
   "analysis": {
     "title": "Analiză",

@@ -39,7 +39,7 @@ const ENUMS: Record<string, string[]> = {
   "material.metal": Object.keys(DENSITY),
   "material.process": ["direct", "casting"],
   "render.finish": Object.keys(ROUGHNESS),
-  "render.shading": ["shaded", "edges", "wireframe", "xray"],
+  "render.shading": ["shaded", "edges", "wireframe", "xray", "matcap"],
 };
 
 const COLORS = new Set(["render.metalColor"]);
