@@ -680,7 +680,7 @@ export function PreviewPane({
               <Icon name="palette" size={18} />
             </ActionIcon>
           )}
-          {severalParts && (
+          {project.files.length > 1 && (
             <ActionIcon {...tool(solo)} onClick={() => setSolo(!solo)} title={t("preview.solo")} aria-label={t("preview.solo")}>
               <Icon name="cube" size={18} />
             </ActionIcon>

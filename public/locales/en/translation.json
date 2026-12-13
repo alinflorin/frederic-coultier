@@ -79,7 +79,9 @@
     "assets": "Imported meshes",
     "assetsHint": "Use in {{file}}",
     "assetsUnsupported": "This file cannot use meshes (OpenSCAD and Manifold files can)",
-    "addTest": "New test for {{file}}"
+    "useMesh": "Use {{name}} in {{file}}",
+    "addTest": "New test for {{file}}",
+    "addTestFor": "Test file ({{engine}})"
   },
   "chat": {
     "title": "Chat",

@@ -211,7 +211,6 @@ export function SourcePane({
   const paramsOn = !!params && paramCount > 0;
   const both = paramsOn && hasTests;
   const shownTab = both ? panelTab : paramsOn ? "params" : "tests";
-  const testable = file ? testNameOf(file.name) : undefined;
 
   return (
     <Stack className="pane" component="section" gap={0} aria-label={t("source.title")}>
@@ -300,17 +299,17 @@ export function SourcePane({
                 {e.label} <Text span c="dimmed" ff="monospace" fz={11}>{e.ext}</Text>
               </Menu.Item>
             ))}
-            {file && testable && (
-              <>
-                <Menu.Divider />
-                <Menu.Item
-                  disabled={files.some((f) => f.name === testable)}
-                  onClick={() => onAddTest(file.name)}
-                >
-                  {t("source.addTest", { file: file.name })} <Text span c="dimmed" ff="monospace" fz={11}>{testable}</Text>
+            <Menu.Divider />
+            {ENGINES.filter((e) => !e.ext.endsWith(".py")).map((e) => {
+              // a test of the open file when it is of this engine, else of a part to come (`part.test…`)
+              const subject = file && !isTestFile(file.name) && engineOf(file.name)?.id === e.id ? file.name : `part${e.ext}`;
+              const name = testNameOf(subject);
+              return (
+                <Menu.Item key={`test-${e.id}`} disabled={!name || files.some((f) => f.name === name)} onClick={() => onAddTest(subject)}>
+                  {t("source.addTestFor", { engine: e.label })} <Text span c="dimmed" ff="monospace" fz={11}>{name}</Text>
                 </Menu.Item>
-              </>
-            )}
+              );
+            })}
           </Menu.Dropdown>
         </Menu>
         </Group>
@@ -324,8 +323,8 @@ export function SourcePane({
               </Tooltip>
             </Menu.Target>
             <Menu.Dropdown>
-              <Menu.Label>{file && canUseAssets(file.name) ? t("source.assetsHint", { file: file.name }) : t("source.assetsUnsupported")}</Menu.Label>
-              {assets.map((a) => {
+              {!(file && canUseAssets(file.name)) && <Menu.Label>{t("source.assetsUnsupported")}</Menu.Label>}
+              {file && canUseAssets(file.name) && assets.map((a) => {
                 const used = !!file && mentionsAsset(file.text, a.name);
                 return (
                   <Menu.Item
@@ -334,7 +333,7 @@ export function SourcePane({
                     onClick={() => file && onChange(file.name, withAssetLine(file.text, file.name, a.name, !used))}
                     leftSection={<input type="checkbox" readOnly checked={used} style={{ pointerEvents: "none" }} />}
                   >
-                    <Text span ff="monospace" fz={12}>{a.name}</Text> <Text span c="dimmed" fz={11}>{a.triangles}△</Text>
+                    {t("source.useMesh", { name: a.name, file: file.name })}
                   </Menu.Item>
                 );
               })}

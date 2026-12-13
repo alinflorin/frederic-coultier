@@ -79,7 +79,9 @@
     "assets": "Mesh-uri importate",
     "assetsHint": "Folosește în {{file}}",
     "assetsUnsupported": "Acest fișier nu poate folosi mesh-uri (cele OpenSCAD și Manifold pot)",
-    "addTest": "Test nou pentru {{file}}"
+    "useMesh": "Folosește {{name}} în {{file}}",
+    "addTest": "Test nou pentru {{file}}",
+    "addTestFor": "Fișier de test ({{engine}})"
   },
   "chat": {
     "title": "Chat",
