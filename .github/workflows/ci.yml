@@ -61,9 +61,6 @@ jobs:
       - name: Build frontend (typecheck + bundle)
         run: pnpm build
 
-      - name: Build backend
-        run: cargo build --manifest-path src-tauri/Cargo.toml
-
       - name: Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
 
