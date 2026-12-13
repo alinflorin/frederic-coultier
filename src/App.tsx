@@ -810,6 +810,7 @@ function App() {
         project={project}
         render={render}
         activeFile={shownFile}
+        assetRev={assetRev}
         layout={layout}
         printView={printView}
         onTogglePrintView={() => setPrintView((v) => !v)}

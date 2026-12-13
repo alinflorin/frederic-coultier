@@ -258,6 +258,7 @@ export class Viewer {
   private ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 2000);
   private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.persp;
   private controls: OrbitControls;
+  private importGroup = new THREE.Group();
   private metalMat = new THREE.MeshStandardMaterial({ metalness: 1 });
   /** The piece as one mesh is kept for picking, the BVH and stats, but not drawn while the parts are. */
   private hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -408,6 +409,7 @@ export class Viewer {
 
     this.boxHelper = new THREE.Box3Helper(this.box, new THREE.Color("#d4a24c"));
     this.scene.add(this.boxHelper);
+    this.scene.add(this.importGroup);
 
     this.diag.matrixAutoUpdate = false;
     this.diag.renderOrder = 10;
@@ -678,6 +680,38 @@ export class Viewer {
     }
     this.applySection();
     if (this.style) this.setStyle(this.style);
+    this.dirty = true;
+  }
+
+  /** Imported meshes that no file draws: shown on their own, as they came (null/empty = none). */
+  setImports(items: { name: string; pos: Float32Array; idx: Uint32Array }[]) {
+    for (const m of [...this.importGroup.children] as THREE.Mesh[]) {
+      this.importGroup.remove(m);
+      m.geometry.dispose();
+    }
+    for (const it of items) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(it.pos, 3));
+      g.setIndex(new THREE.BufferAttribute(it.idx, 1));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, this.metalMat);
+      mesh.castShadow = true;
+      mesh.name = it.name;
+      this.importGroup.add(mesh);
+    }
+    if (!this.model) {
+      const had = !this.box.isEmpty();
+      this.box.setFromObject(this.importGroup);
+      if (this.box.isEmpty()) this.box.makeEmpty();
+      else {
+        this.box.getCenter(this.center);
+        this.radius = Math.max(this.box.getBoundingSphere(new THREE.Sphere()).radius, 0.5);
+        this.limitZoom();
+        this.layoutStage();
+        if (!had) this.fit(false);
+      }
+    }
+    this.applySection();
     this.dirty = true;
   }
 

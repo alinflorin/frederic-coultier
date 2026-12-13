@@ -15,7 +15,9 @@ import { type PartMesh, extraChecks, layerReport, type LayerReport, locateSource
 import type { MeshBuf } from "./viewer/geometry";
 import { Icon } from "./Icon";
 import { NumberTween } from "./NumberTween";
-import { partColor } from "../files";
+import { canUseAssets, mentionsAsset, partColor } from "../files";
+import { listAssets, readAsset } from "../api";
+import { parseStl } from "../sculpt/engine";
 import { getPref, setPref } from "../prefs";
 import { orientOf, upOf } from "../printFrame";
 import { lengthText } from "../units";
@@ -53,6 +55,7 @@ export function PreviewPane({
   onAnnotated,
   onLocate,
   activeFile,
+  assetRev = 0,
 }: {
   project: FcProject;
   render: RenderState;
@@ -76,6 +79,8 @@ export function PreviewPane({
   onLocate?: (hit: SourceHit | null) => void;
   /** The file open in the editor, for the "only this part" view. */
   activeFile?: string;
+  /** Changes whenever the imported meshes do. */
+  assetRev?: number;
 }) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
@@ -288,6 +293,29 @@ export function PreviewPane({
   useEffect(() => {
     viewer?.setSolo(solo && activeFile && render.parts && render.parts.length > 1 ? activeFile : null);
   }, [viewer, solo, activeFile, render.parts, render.mesh]);
+  // imported meshes no file draws are shown on their own (like in Owl); one a file uses is drawn by that file
+  useEffect(() => {
+    if (!viewer) return;
+    if (showLayout || solo) {
+      viewer.setImports([]);
+      return;
+    }
+    let live = true;
+    (async () => {
+      const used = (name: string) => project.files.some((f) => canUseAssets(f.name) && mentionsAsset(f.text, name));
+      const free = (await listAssets()).filter((a) => !used(a.name));
+      const items = await Promise.all(
+        free.map(async (a) => {
+          const m = parseStl(await readAsset(a.name));
+          return { name: a.name, pos: m.pos, idx: m.idx };
+        }),
+      );
+      if (live) viewer.setImports(items);
+    })().catch(() => live && viewer.setImports([]));
+    return () => {
+      live = false;
+    };
+  }, [viewer, assetRev, project.files, showLayout, solo, render.mesh]);
   const severalParts = !showLayout && (render.parts?.length ?? 0) > 1;
 
   useEffect(() => {
