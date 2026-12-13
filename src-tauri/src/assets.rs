@@ -6,7 +6,7 @@
 //! `save_project` writes them out.
 
 use std::collections::BTreeMap;
-use std::hash::{Hash, Hasher};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use openrscad_geom::Mesh;
@@ -16,6 +16,13 @@ use crate::meshedit::MeshOp;
 use crate::meshtools::{self, RepairReport};
 
 type Store = BTreeMap<String, Arc<Vec<u8>>>;
+
+/// Counts the changes made to the stored files (see `fingerprint`).
+static REVISION: AtomicU64 = AtomicU64::new(0);
+
+fn changed() {
+    REVISION.fetch_add(1, Ordering::SeqCst);
+}
 
 fn store() -> &'static Mutex<Store> {
     static S: OnceLock<Mutex<Store>> = OnceLock::new();
@@ -65,6 +72,8 @@ pub fn replace_all(files: impl IntoIterator<Item = (String, Vec<u8>)>) {
     e.base.retain(|n, _| e.ops.contains_key(n));
     *lock() = store;
     *edits() = e;
+    changed();
+    crate::engine::scad::forget_warm();
 }
 
 /// Everything to save in the project: the files, and the edit records next to them.
@@ -94,7 +103,11 @@ pub fn remove(name: &str) -> bool {
     e.base.remove(name);
     e.ops.remove(name);
     drop(e);
-    lock().remove(name).is_some()
+    let had = lock().remove(name).is_some();
+    if had {
+        changed();
+    }
+    had
 }
 
 /// The operations applied to `name` since it was imported, oldest first.
@@ -144,15 +157,11 @@ pub fn rewind(name: &str, change: impl FnOnce(&mut Vec<MeshOp>) -> Result<(), St
     Ok(info)
 }
 
-/// Changes whenever the stored files change, so cached renders of a model that imports them go stale.
+/// Changes whenever the stored files change, so cached renders of a model that imports them go stale. It is a count
+/// of the changes made, not a hash of the bytes: every render and every layout asks for it, and hashing a 100 MB mesh
+/// each time was a cost of its own.
 pub fn fingerprint() -> u64 {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    for (name, bytes) in lock().iter() {
-        name.hash(&mut h);
-        bytes.len().hash(&mut h);
-        bytes.hash(&mut h);
-    }
-    h.finish()
+    REVISION.load(Ordering::SeqCst)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -181,8 +190,28 @@ fn info(name: &str, bytes: &[u8]) -> AssetInfo {
     AssetInfo { name: name.to_owned(), bytes: bytes.len(), triangles: mesh.tris.len(), bounds, repair: None }
 }
 
+/// What was worked out about each stored file, kept while the file is the same one (an `Arc` held here cannot be freed
+/// and reused for other bytes), so listing the files does not parse every mesh again.
+fn info_cache() -> std::sync::MutexGuard<'static, BTreeMap<String, (Arc<Vec<u8>>, AssetInfo)>> {
+    static C: OnceLock<Mutex<BTreeMap<String, (Arc<Vec<u8>>, AssetInfo)>>> = OnceLock::new();
+    C.get_or_init(Default::default).lock().unwrap_or_else(|p| p.into_inner())
+}
+
 pub fn list() -> Vec<AssetInfo> {
-    lock().iter().map(|(n, b)| info(n, b)).collect()
+    let files: Vec<(String, Arc<Vec<u8>>)> = lock().iter().map(|(n, b)| (n.clone(), b.clone())).collect();
+    let mut cache = info_cache();
+    cache.retain(|n, _| files.iter().any(|(m, _)| m == n));
+    files
+        .into_iter()
+        .map(|(name, bytes)| match cache.get(&name) {
+            Some((held, known)) if Arc::ptr_eq(held, &bytes) => known.clone(),
+            _ => {
+                let fresh = info(&name, &bytes);
+                cache.insert(name, (bytes, fresh.clone()));
+                fresh
+            }
+        })
+        .collect()
 }
 
 /// A file name usable inside `import("...")` and a zip entry: letters, digits, `.`, `-`, `_`.
@@ -225,6 +254,9 @@ pub fn repair(name: &str) -> Option<(AssetInfo, bool)> {
         g.insert(name.to_owned(), Arc::new(new.clone()));
     }
     drop(g);
+    if changed {
+        self::changed();
+    }
     Some((AssetInfo { repair: report, ..info(name, &new) }, changed))
 }
 
@@ -247,6 +279,8 @@ fn replace_stl_keeping_edits(name: &str, bytes: Vec<u8>) -> Option<AssetInfo> {
     let mut g = lock();
     let slot = g.get_mut(name)?;
     *slot = Arc::new(bytes);
+    drop(g);
+    changed();
     Some(probe)
 }
 
@@ -272,6 +306,7 @@ pub fn add_stl(file_name: &str, bytes: Vec<u8>) -> Result<AssetInfo, String> {
     }
     g.insert(name.clone(), Arc::new(bytes));
     drop(g);
+    changed();
     Ok(AssetInfo { name, ..probe })
 }
 
@@ -353,6 +388,54 @@ mod tests {
         let below = "part_cut2_x = 2; // [-1:0.1:11]\n\
             difference() {\n  import(\"part.stl\");\n  translate([part_cut2_x - 110, -110, -110]) cube([110, 110 * 2, 110 * 2]);\n}\n";
         assert!((xmin(below) - 2.0).abs() < 1e-6, "{}", xmin(below));
+        replace_all([]);
+    }
+
+    #[test]
+    fn the_fingerprint_moves_with_every_change_and_only_then() {
+        let _turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+        replace_all([]);
+        let f0 = fingerprint();
+        let name = add_stl("fp.stl", tetra()).unwrap().name;
+        let f1 = fingerprint();
+        assert_ne!(f0, f1, "adding a file");
+        let _ = get(&name);
+        let _ = list();
+        assert_eq!(fingerprint(), f1, "reading changes nothing");
+        replace_stl(&name, tetra()).unwrap();
+        let f2 = fingerprint();
+        assert_ne!(f1, f2, "replacing a file");
+        assert!(remove(&name));
+        assert_ne!(f2, fingerprint(), "removing a file");
+        let f3 = fingerprint();
+        assert!(!remove(&name));
+        assert_eq!(f3, fingerprint(), "removing nothing changes nothing");
+        replace_all([]);
+    }
+
+    #[test]
+    fn the_listing_is_remembered_until_a_file_changes() {
+        let _turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+        replace_all([]);
+        let name = add_stl("listed.stl", tetra()).unwrap().name;
+        let first = list();
+        let again = list();
+        assert_eq!(first.len(), 1);
+        assert_eq!((first[0].triangles, first[0].bytes), (again[0].triangles, again[0].bytes));
+        // a different mesh under the same name is not answered from memory
+        let bigger = {
+            let mut m = Mesh::from_stl(&tetra());
+            let extra = m.tris.clone();
+            let base = m.verts.len() as u32;
+            m.verts.extend(m.verts.clone().iter().map(|v| [v[0] + 10.0, v[1], v[2]]));
+            m.tris.extend(extra.iter().map(|t| [t[0] + base, t[1] + base, t[2] + base]));
+            m.to_binary_stl()
+        };
+        replace_stl(&name, bigger).unwrap();
+        let after = list();
+        assert_eq!(after[0].triangles, first[0].triangles * 2);
+        assert!(remove(&name));
+        assert!(list().is_empty());
         replace_all([]);
     }
 }

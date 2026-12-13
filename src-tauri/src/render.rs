@@ -2,7 +2,8 @@
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use crate::engine::{self, SourceFile};
@@ -55,9 +56,86 @@ pub struct Rendered {
     pub ms: u64,
 }
 
-/// Last rendered mesh, so exporting right after previewing doesn't evaluate twice.
+/// Last rendered mesh, so exporting right after previewing doesn't evaluate twice. It also counts the renders asked for
+/// by the preview, so one that a newer request has overtaken can stop early (see `render_files_latest`).
 #[derive(Default, Clone)]
-pub struct RenderCache(Arc<Mutex<CachedMesh>>);
+pub struct RenderCache(Arc<Mutex<CachedMesh>>, Arc<AtomicU64>);
+
+/// Set `FC_PERF=1` to have the renderer print how long each stage took.
+fn perf() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("FC_PERF").is_some())
+}
+
+/// A small least-recently-used memory of results, bounded by how many there are and by their weight (triangles), so
+/// that remembering big meshes cannot grow without limit.
+pub(crate) struct Lru<V> {
+    items: Vec<(u64, Arc<V>, usize)>,
+    cap: usize,
+    budget: usize,
+}
+
+impl<V> Lru<V> {
+    pub(crate) const fn new(cap: usize, budget: usize) -> Self {
+        Lru { items: Vec::new(), cap, budget }
+    }
+
+    pub(crate) fn get(&mut self, key: u64) -> Option<Arc<V>> {
+        let at = self.items.iter().position(|(k, ..)| *k == key)?;
+        let item = self.items.remove(at);
+        let value = item.1.clone();
+        self.items.push(item);
+        Some(value)
+    }
+
+    pub(crate) fn put(&mut self, key: u64, value: Arc<V>, weight: usize) {
+        self.items.retain(|(k, ..)| *k != key);
+        self.items.push((key, value, weight));
+        while self.items.len() > 1 && (self.items.len() > self.cap || self.items.iter().map(|i| i.2).sum::<usize>() > self.budget) {
+            self.items.remove(0);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
+        self.items.len()
+    }
+}
+
+/// What an engine made of one file.
+struct FileOut {
+    mesh: Arc<Mesh>,
+    echoes: Vec<String>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+/// Triangles kept in either memory below.
+const KEEP_TRIS: usize = 8_000_000;
+
+/// The result of each file's engine, by the file's name, text and the imported meshes it can see: an edit to one file
+/// does not run the engines of the others again (for Blender or FreeCAD that is a process started each time).
+fn file_memory() -> &'static Mutex<Lru<FileOut>> {
+    static M: OnceLock<Mutex<Lru<FileOut>>> = OnceLock::new();
+    M.get_or_init(|| Mutex::new(Lru::new(32, KEEP_TRIS)))
+}
+
+/// The union of the files' meshes, by the files it was made of.
+fn union_memory() -> &'static Mutex<Lru<Mesh>> {
+    static M: OnceLock<Mutex<Lru<Mesh>>> = OnceLock::new();
+    M.get_or_init(|| Mutex::new(Lru::new(4, KEEP_TRIS)))
+}
+
+fn file_key(f: &SourceFile) -> u64 {
+    let mut h = DefaultHasher::new();
+    f.name.hash(&mut h);
+    f.text.hash(&mut h);
+    crate::assets::fingerprint().hash(&mut h);
+    h.finish()
+}
+
+fn locked<T>(m: &'static Mutex<T>) -> std::sync::MutexGuard<'static, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// The source hash and the mesh it produced.
 type CachedMesh = Option<(u64, Arc<Mesh>)>;
@@ -100,9 +178,12 @@ pub(crate) fn failure(source: &str, message: String, span: Option<std::ops::Rang
     RenderFailure { message, line, column, file: None }
 }
 
-fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
+/// The failure a render gives when a newer request has taken its place.
+const SUPERSEDED: &str = "superseded by a newer render";
+
+fn render_files_now(files: &[SourceFile], stale: &dyn Fn() -> bool) -> Result<Rendered, RenderFailure> {
     let started = Instant::now();
-    let mut meshes = Vec::new();
+    let mut meshes: Vec<(u64, Arc<Mesh>)> = Vec::new();
     let mut names = Vec::new();
     let mut echoes = Vec::new();
     let mut diagnostics = Vec::new();
@@ -111,38 +192,81 @@ fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
         if engine::is_test_file(&f.name) || f.text.trim().is_empty() {
             continue;
         }
-        match engine.render(&f.text) {
-            Ok(out) => {
-                if !out.mesh.is_empty() {
-                    meshes.push(out.mesh);
-                    names.push(f.name.clone());
+        if stale() {
+            return Err(RenderFailure::new(SUPERSEDED.into()));
+        }
+        let key = file_key(f);
+        let remembered = locked(file_memory()).get(key);
+        let out = match remembered {
+            Some(out) => {
+                if perf() {
+                    eprintln!("[perf] {}: remembered", f.name);
                 }
-                echoes.extend(out.echoes);
-                diagnostics.extend(out.diagnostics.into_iter().map(|mut d| {
-                    d.file = Some(f.name.clone());
-                    d
-                }));
+                out
             }
-            Err(mut e) => {
-                e.file = Some(f.name.clone());
-                return Err(e);
+            None => {
+                let at = Instant::now();
+                let made = engine.render(&f.text).map_err(|mut e| {
+                    e.file = Some(f.name.clone());
+                    e
+                })?;
+                if perf() {
+                    eprintln!("[perf] {}: {} ms, {} triangles", f.name, at.elapsed().as_millis(), made.mesh.tris.len());
+                }
+                let weight = made.mesh.tris.len() + 1;
+                let out = Arc::new(FileOut { mesh: Arc::new(made.mesh), echoes: made.echoes, diagnostics: made.diagnostics });
+                locked(file_memory()).put(key, out.clone(), weight);
+                out
             }
+        };
+        echoes.extend(out.echoes.iter().cloned());
+        diagnostics.extend(out.diagnostics.iter().cloned().map(|mut d| {
+            d.file = Some(f.name.clone());
+            d
+        }));
+        if !out.mesh.is_empty() {
+            meshes.push((key, out.mesh.clone()));
+            names.push(f.name.clone());
         }
     }
     let parts: Vec<(String, Arc<Mesh>)> = if meshes.len() > 1 {
-        names.into_iter().zip(meshes.iter().cloned()).map(|(n, m)| (n, Arc::new(m))).collect()
+        names.into_iter().zip(meshes.iter().map(|(_, m)| m.clone())).collect()
     } else {
         Vec::new()
     };
     let mesh = match meshes.len() {
-        0 => Mesh::new(),
-        1 => meshes.pop().unwrap_or_default(),
-        _ => Kernel::new()
-            .union(meshes)
-            .map_err(|e| RenderFailure::new(format!("could not join the files into one model: {e}")))?,
+        0 => Arc::new(Mesh::new()),
+        1 => meshes[0].1.clone(),
+        _ => {
+            let mut h = DefaultHasher::new();
+            for (k, _) in &meshes {
+                k.hash(&mut h);
+            }
+            let key = h.finish();
+            let remembered = locked(union_memory()).get(key);
+            match remembered {
+                Some(m) => m,
+                None => {
+                    if stale() {
+                        return Err(RenderFailure::new(SUPERSEDED.into()));
+                    }
+                    let at = Instant::now();
+                    let joined = Kernel::new()
+                        .union(meshes.iter().map(|(_, m)| (**m).clone()).collect())
+                        .map_err(|e| RenderFailure::new(format!("could not join the files into one model: {e}")))?;
+                    if perf() {
+                        eprintln!("[perf] union of {} files: {} ms", meshes.len(), at.elapsed().as_millis());
+                    }
+                    let weight = joined.tris.len() + 1;
+                    let joined = Arc::new(joined);
+                    locked(union_memory()).put(key, joined.clone(), weight);
+                    joined
+                }
+            }
+        }
     };
     Ok(Rendered {
-        mesh: Arc::new(mesh),
+        mesh,
         parts,
         echoes,
         diagnostics,
@@ -152,23 +276,73 @@ fn render_files_now(files: &[SourceFile]) -> Result<Rendered, RenderFailure> {
 
 /// Renders every file that has an engine (see `engine`) on a thread with a large stack and unions the
 /// results into one mesh; a panic in an engine becomes an error instead of taking the app down.
-/// Nothing is cached.
+/// What each engine made of a file is remembered (see `file_memory`), so only the files that changed are worked out again.
 pub fn render_plain_files(files: Vec<SourceFile>) -> Result<Rendered, RenderFailure> {
+    render_on_stack(files, Arc::new(|| false))
+}
+
+fn render_on_stack(files: Vec<SourceFile>, stale: Arc<dyn Fn() -> bool + Send + Sync>) -> Result<Rendered, RenderFailure> {
     let handle = std::thread::Builder::new()
         .stack_size(STACK_BYTES)
-        .spawn(move || render_files_now(&files))
+        .spawn(move || render_files_now(&files, &*stale))
         .map_err(|e| RenderFailure::new(e.to_string()))?;
     handle
         .join()
         .unwrap_or_else(|_| Err(RenderFailure::new("the renderer crashed on this model".into())))
 }
 
-/// [`render_plain_files`], remembering the mesh so an export right after doesn't evaluate twice.
+/// Like `render_plain_files`, remembering the mesh so an export right after doesn't evaluate twice.
 pub fn render_files(files: Vec<SourceFile>, cache: &RenderCache) -> Result<Rendered, RenderFailure> {
     let key = hash(&files);
     let rendered = render_plain_files(files)?;
     *cache.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((key, rendered.mesh.clone()));
     Ok(rendered)
+}
+
+/// Like `render_files`, for the preview: when another preview render is asked for while this one runs, this one gives
+/// up at the next file (with the failure "superseded by a newer render") instead of finishing work nobody will look at.
+pub fn render_files_latest(files: Vec<SourceFile>, cache: &RenderCache) -> Result<Rendered, RenderFailure> {
+    let turn = cache.1.fetch_add(1, Ordering::SeqCst) + 1;
+    let counter = cache.1.clone();
+    let key = hash(&files);
+    let rendered = render_on_stack(files, Arc::new(move || counter.load(Ordering::SeqCst) != turn))?;
+    *cache.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((key, rendered.mesh.clone()));
+    Ok(rendered)
+}
+
+/// What a model was shaded into (see `encode_model`), by the files it came from and the cut applied to it, so a piece that is
+/// only turned on the plate can be carried from this instead of being shaded again (see `shade::transform`).
+fn encoded_memory() -> &'static Mutex<Lru<Vec<u8>>> {
+    static M: OnceLock<Mutex<Lru<Vec<u8>>>> = OnceLock::new();
+    M.get_or_init(|| Mutex::new(Lru::new(2, 300_000_000)))
+}
+
+/// A key for the files of a project (what `mesh_for` goes by).
+pub fn files_key(files: &[SourceFile]) -> u64 {
+    hash(files)
+}
+
+/// The key of the model made from files `files_key` with this cut (`"None"` for none, as `Debug` prints it).
+pub fn base_key(files_key: u64, cut: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    files_key.hash(&mut h);
+    cut.hash(&mut h);
+    h.finish()
+}
+
+/// The shaded payload of `mesh`, from memory when this model was shaded lately.
+pub fn encoded_model(key: u64, mesh: &Mesh) -> Arc<Vec<u8>> {
+    if let Some(done) = locked(encoded_memory()).get(key) {
+        return done;
+    }
+    let at = Instant::now();
+    let done = Arc::new(encode_model(mesh));
+    if perf() {
+        eprintln!("[perf] shading {} triangles: {} ms", mesh.tris.len(), at.elapsed().as_millis());
+    }
+    let weight = done.len();
+    locked(encoded_memory()).put(key, done.clone(), weight);
+    done
 }
 
 /// The mesh for `files`, from the cache if it is the model last rendered.
@@ -441,5 +615,93 @@ mod tests {
     #[test]
     fn line_col_handles_unicode() {
         assert_eq!(line_col("é\nab", 4), (2, 2));
+    }
+
+    fn volume_of(files: Vec<SourceFile>) -> f64 {
+        render_plain_files(files).unwrap().mesh.volume()
+    }
+
+    #[test]
+    fn the_memory_forgets_the_oldest_by_count_and_by_weight() {
+        let mut m: Lru<u32> = Lru::new(3, 100);
+        for k in 0..3u64 {
+            m.put(k, Arc::new(k as u32), 10);
+        }
+        assert_eq!(m.len(), 3);
+        m.get(0); // 0 is now the newest
+        m.put(3, Arc::new(3), 10);
+        assert!(m.get(1).is_none(), "the oldest went");
+        assert!(m.get(0).is_some() && m.get(2).is_some() && m.get(3).is_some());
+        m.put(9, Arc::new(9), 95); // too heavy to keep company
+        assert_eq!(m.len(), 1);
+        assert!(m.get(9).is_some());
+        m.put(9, Arc::new(10), 5); // the same key replaces
+        assert_eq!(*m.get(9).unwrap(), 10);
+        assert_eq!(m.len(), 1);
+    }
+
+    #[test]
+    fn what_a_file_made_is_remembered_and_follows_its_text() {
+        let a = file("keep-a.scad", "cube([2, 2, 2]);");
+        assert!((volume_of(vec![a.clone()]) - 8.0).abs() < 1e-6);
+        assert!(locked(file_memory()).get(file_key(&a)).is_some(), "kept after the render");
+        let edited = file("keep-a.scad", "cube([3, 3, 3]);");
+        assert_ne!(file_key(&a), file_key(&edited));
+        assert!((volume_of(vec![edited]) - 27.0).abs() < 1e-6);
+        assert!((volume_of(vec![a]) - 8.0).abs() < 1e-6, "the old text still gives the old model");
+    }
+
+    #[test]
+    fn the_union_of_several_files_is_remembered_and_follows_each_of_them() {
+        let a = file("u-a.scad", "cube([2, 2, 2]);");
+        let b = file("u-b.scad", "translate([10, 0, 0]) cube([2, 2, 2]);");
+        let both = render_plain_files(vec![a.clone(), b.clone()]).unwrap();
+        assert_eq!(both.parts.len(), 2);
+        assert!((both.mesh.volume() - 16.0).abs() < 1e-6);
+        let again = render_plain_files(vec![a.clone(), b.clone()]).unwrap();
+        assert!(Arc::ptr_eq(&both.mesh, &again.mesh), "the same union comes back");
+        let b2 = file("u-b.scad", "translate([10, 0, 0]) cube([3, 3, 3]);");
+        let changed = render_plain_files(vec![a, b2]).unwrap();
+        assert!((changed.mesh.volume() - 35.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_file_with_an_error_is_not_remembered_and_still_fails() {
+        let bad = file("e-bad.manifold.js", "\n\nreturn nope();");
+        assert!(render_plain_files(vec![bad.clone()]).is_err());
+        assert!(locked(file_memory()).get(file_key(&bad)).is_none());
+        assert!(render_plain_files(vec![bad]).is_err());
+    }
+
+    #[test]
+    fn an_overtaken_render_gives_up() {
+        let files = vec![file("s-a.scad", "cube(2);")];
+        let e = render_on_stack(files.clone(), Arc::new(|| true)).map(|_| ()).unwrap_err();
+        assert_eq!(e.message, SUPERSEDED);
+        assert!(render_on_stack(files, Arc::new(|| false)).is_ok());
+        assert!(render_on_stack(vec![], Arc::new(|| true)).is_ok(), "nothing to do, nothing to give up");
+    }
+
+    #[test]
+    fn each_preview_render_takes_a_turn() {
+        let cache = RenderCache::default();
+        let files = vec![file("t-a.scad", "cube(2);")];
+        assert!(render_files_latest(files.clone(), &cache).is_ok());
+        assert!(render_files_latest(files, &cache).is_ok());
+        assert_eq!(cache.1.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_model_is_shaded_once_per_key() {
+        let mesh = Mesh {
+            verts: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 1.0]],
+            tris: vec![[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]],
+        };
+        let key = base_key(files_key(&[file("enc.scad", "x")]), "None");
+        let first = encoded_model(key, &mesh);
+        let second = encoded_model(key, &mesh);
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(*first, encode_model(&mesh));
+        assert_ne!(key, base_key(files_key(&[file("enc.scad", "x")]), "Some(cut)"));
     }
 }

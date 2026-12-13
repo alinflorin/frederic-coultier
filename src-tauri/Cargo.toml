@@ -1,6 +1,6 @@
 [package]
 name = "frederic-coultier"
-version = "0.6.3"
+version = "0.6.4"
 description = "Frederic Coultier desktop app"
 authors = ["Alin-Florin Ciu"]
 edition = "2024"
@@ -37,6 +37,8 @@ rmcp = { version = "3.5", features = ["server", "macros", "transport-streamable-
 axum = "0.8"
 tokio = { version = "1", features = ["net", "process", "sync", "time", "rt", "rt-multi-thread", "macros"] }
 tokio-util = "0.7"
+# data parallelism for the mesh passes (shading, BVH, ray checks); already in the tree through other crates
+rayon = "1"
 # fetching a printer or resin profile from a URL, on request (already built for the updater)
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 include_dir = "0.7.4"
@@ -68,6 +70,13 @@ default = ["brepkit"]
 brepkit = ["dep:brepkit-operations", "dep:brepkit-topology", "dep:brepkit-math"]
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+# the geometry code runs in `tauri dev` too: optimise the dependencies there (and lightly our own code) so a 2M-triangle mesh is not 20x slower
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = true

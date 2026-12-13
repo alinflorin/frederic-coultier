@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use openrscad_eval::{NullResolver, eval_program_with_budget, register_system_fonts};
 use openrscad_geom::{GeomCache, Mesh, render_cached_warns};
 use openrscad_syntax::{Arg, Modifier, Param, Program, Spanned, Stmt};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -524,16 +525,15 @@ pub fn sprue_findings(m: &Mesh, spec: &SprueSpec) -> Vec<Finding> {
     ));
 
     let bvh = Bvh::new(m);
-    let mut far: Vec<(f64, V3)> = Vec::new();
-    for s in checks::samples(m) {
-        let wall = bvh.ray(s.centre, s.normal.map(|x| -x), Some(s.tri), false, checks::FILL_THIN);
-        if wall.is_some() {
+    let samples = checks::samples(m);
+    let mut far: Vec<(f64, V3)> = samples
+        .par_iter()
+        .filter_map(|s| {
+            let wall = bvh.ray(s.centre, s.normal.map(|x| -x), Some(s.tri), false, checks::FILL_THIN);
             let d = dist(s.centre, at);
-            if d > SPRUE_REACH {
-                far.push((d, s.centre));
-            }
-        }
-    }
+            (wall.is_some() && d > SPRUE_REACH).then_some((d, s.centre))
+        })
+        .collect();
     if far.is_empty() {
         out.push(Finding::new("pass", "sprueReachOk", format!("{SPRUE_REACH:.0}")));
     } else {

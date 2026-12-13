@@ -184,47 +184,56 @@ async fn render_project(
     cache: State<'_, RenderCache>,
 ) -> Result<Response, RenderFailure> {
     let cache = cache.inner().clone();
-    let rendered =
-        tauri::async_runtime::spawn_blocking(move || render::render_files(files, &cache))
-            .await
-            .map_err(|e| RenderFailure::new(e.to_string()))??;
+    // everything on a blocking thread: the shading of a big mesh must not hold up the async runtime either
+    tauri::async_runtime::spawn_blocking(move || {
+        use rayon::prelude::*;
+        let key = render::files_key(&files);
+        let rendered = render::render_files_latest(files, &cache)?;
+        let empty = rendered.mesh.is_empty();
+        let at = std::time::Instant::now();
+        // the model and each part are shaded side by side; the model's payload is kept for the print view
+        let (mesh, part_meshes) = rayon::join(
+            || {
+                if empty {
+                    std::sync::Arc::new(Vec::new())
+                } else {
+                    render::encoded_model(render::base_key(key, "None"), &rendered.mesh)
+                }
+            },
+            || rendered.parts.par_iter().map(|(n, m)| (n.clone(), render::encode_model(m))).collect::<Vec<_>>(),
+        );
+        if std::env::var_os("FC_PERF").is_some() {
+            eprintln!("[perf] shading for the preview: {} ms", at.elapsed().as_millis());
+        }
+        let mut info = serde_json::to_vec(&RenderInfo {
+            model_len: mesh.len(),
+            parts: part_meshes
+                .iter()
+                .map(|(n, b)| PartInfo {
+                    file: n.clone(),
+                    len: b.len(),
+                })
+                .collect(),
+            echoes: rendered.echoes,
+            diagnostics: rendered.diagnostics,
+            ms: rendered.ms,
+            empty,
+        })
+        .map_err(|e| RenderFailure::new(e.to_string()))?;
+        pad4(&mut info);
 
-    let empty = rendered.mesh.is_empty();
-    let mesh = if empty {
-        Vec::new()
-    } else {
-        render::encode_model(&rendered.mesh)
-    };
-    let part_meshes: Vec<(String, Vec<u8>)> = rendered
-        .parts
-        .iter()
-        .map(|(n, m)| (n.clone(), render::encode_model(m)))
-        .collect();
-    let mut info = serde_json::to_vec(&RenderInfo {
-        model_len: mesh.len(),
-        parts: part_meshes
-            .iter()
-            .map(|(n, b)| PartInfo {
-                file: n.clone(),
-                len: b.len(),
-            })
-            .collect(),
-        echoes: rendered.echoes,
-        diagnostics: rendered.diagnostics,
-        ms: rendered.ms,
-        empty,
+        let parts_len: usize = part_meshes.iter().map(|(_, b)| b.len()).sum();
+        let mut out = Vec::with_capacity(4 + info.len() + mesh.len() + parts_len);
+        out.extend_from_slice(&(info.len() as u32).to_le_bytes());
+        out.extend_from_slice(&info);
+        out.extend_from_slice(&mesh);
+        for (_, b) in &part_meshes {
+            out.extend_from_slice(b);
+        }
+        Ok(Response::new(out))
     })
-    .map_err(|e| RenderFailure::new(e.to_string()))?;
-    pad4(&mut info);
-
-    let mut out = Vec::with_capacity(4 + info.len() + mesh.len());
-    out.extend_from_slice(&(info.len() as u32).to_le_bytes());
-    out.extend_from_slice(&info);
-    out.extend_from_slice(&mesh);
-    for (_, b) in &part_meshes {
-        out.extend_from_slice(b);
-    }
-    Ok(Response::new(out))
+    .await
+    .map_err(|e| RenderFailure::new(e.to_string()))?
 }
 
 /// Supports to bake into an export, in the model's coordinates.
@@ -564,6 +573,22 @@ fn layout_key(files: &[SourceFile], print: &PrintParams, sprue: &Option<SprueSpe
     format!("{:x}", h.finish())
 }
 
+/// The shaded payload of the model as it stands on the plate. Turning, tilting, scaling or mirroring a piece moves every
+/// point by one affine map and leaves the shading as it was, so it is the model's own payload (kept from the last time it
+/// was shaded) carried through that map; only a model never shaded, or a payload that cannot be carried, is shaded afresh.
+fn layout_model(files_key: u64, mesh: &openrscad_geom::Mesh, print: &PrintParams, zoff: f64) -> Vec<u8> {
+    let base = render::encoded_model(render::base_key(files_key, &format!("{:?}", print.cut)), mesh);
+    let o = supports::print_point([0.0; 3], print);
+    let column = |e: [f64; 3]| {
+        let p = supports::print_point(e, print);
+        [p[0] - o[0], p[1] - o[1], p[2] - o[2]]
+    };
+    let (x, y, z) = (column([1.0, 0.0, 0.0]), column([0.0, 1.0, 0.0]), column([0.0, 0.0, 1.0]));
+    let lin = [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]];
+    shade::transform(&base, lin, [o[0], o[1], o[2] + zoff])
+        .unwrap_or_else(|| render::encode_model(&supports::tilted_model(mesh, print, zoff)))
+}
+
 /// The piece as it will be printed. Reply: `u32 LE JSON length | JSON {size, fits, key, modelLen, ...}
 /// (padded to 4 bytes) | shaded mesh of the tilted model | shaded mesh of the supports and raft |
 /// shaded mesh of the sprue` (empty sections are zero bytes). When `have` matches, the JSON only has
@@ -599,7 +624,7 @@ async fn print_layout(
                 let sprue_at = planned.as_ref().map(|p| p.2);
                 let stub = planned.map(|(m, _, _)| m);
                 let (zoff, frame) = supports::frame(&mesh, &print).ok_or("The model is empty.")?;
-                let model = render::encode_model(&supports::tilted_model(&mesh, &print, zoff));
+                let model = layout_model(render::files_key(&files), &mesh, &print, zoff);
                 let sprue_mesh = stub
                     .map(|m| render::encode_flat(&supports::tilted_model(&m, &print, zoff)))
                     .unwrap_or_default();
@@ -871,4 +896,77 @@ pub fn run() {
                 engine::external::shutdown();
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openrscad_geom::Mesh;
+
+    fn params(tilt: f64, xf: xform::Xf, place: [f64; 2]) -> PrintParams {
+        PrintParams {
+            tilt,
+            lift: 3.0,
+            tip: 0.2,
+            base: 0.8,
+            raft: 1.0,
+            raft_radius: 3.0,
+            brace_gap: 8.0,
+            brace_radius: 0.35,
+            tower_span: 8.0,
+            xf,
+            place,
+            bed: supports::BED,
+            cut: None,
+        }
+    }
+
+    /// Payloads equal up to float rounding: the same counts and indices, the same numbers.
+    fn same(a: &[u8], b: &[u8]) {
+        assert_eq!(a.len(), b.len());
+        assert_eq!(a[..16], b[..16]);
+        let nv = u32::from_le_bytes(a[0..4].try_into().unwrap()) as usize;
+        let nt = u32::from_le_bytes(a[4..8].try_into().unwrap()) as usize;
+        let f = |s: &[u8], at: usize| f32::from_le_bytes(s[at..at + 4].try_into().unwrap());
+        let end = shade::HEADER + nv * 24;
+        for at in (16..end).chain(end + nt * 12..a.len()).step_by(4) {
+            assert!((f(a, at) - f(b, at)).abs() < 2e-3, "float at {at}: {} vs {}", f(a, at), f(b, at));
+        }
+        assert_eq!(a[end..end + nt * 12], b[end..end + nt * 12]);
+    }
+
+    fn ring() -> Mesh {
+        render::render_plain("$fn = 32; rotate_extrude() translate([8, 0]) circle(2);".into()).unwrap().mesh.as_ref().clone()
+    }
+
+    #[test]
+    fn the_model_on_the_plate_is_the_models_own_shading_carried_over() {
+        let mesh = ring();
+        let files = vec![SourceFile { name: "layout-ring.scad".into(), text: "ring".into() }];
+        let key = render::files_key(&files);
+        for (tilt, xf, place) in [
+            (30.0, xform::Xf::default(), [0.0, 0.0]),
+            (45.0, xform::Xf { spin: 25.0, scale: 1.3, mirror: false }, [4.0, -6.0]),
+            (20.0, xform::Xf { spin: 70.0, scale: 0.8, mirror: true }, [-3.0, 2.0]),
+        ] {
+            let p = params(tilt, xf, place);
+            let (zoff, _) = supports::frame(&mesh, &p).unwrap();
+            let carried = layout_model(key, &mesh, &p, zoff);
+            let direct = render::encode_model(&supports::tilted_model(&mesh, &p, zoff));
+            same(&carried, &direct);
+        }
+    }
+
+    #[test]
+    fn a_cut_model_is_shaded_on_its_own_key() {
+        let mesh = ring();
+        let files = vec![SourceFile { name: "layout-cut.scad".into(), text: "ring".into() }];
+        let key = render::files_key(&files);
+        let mut p = params(30.0, xform::Xf::default(), [0.0, 0.0]);
+        let whole = layout_model(key, &mesh, &p, 0.0);
+        p.cut = Some(xform::CutSpec { axis: xform::Axis::Z, at: 0.0, keep: xform::Keep::High });
+        let cut = xform::cut_for(&mesh, &p).unwrap();
+        let half = layout_model(key, &cut, &p, 0.0);
+        assert_ne!(whole.len(), half.len());
+    }
 }

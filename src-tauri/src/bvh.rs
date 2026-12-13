@@ -1,6 +1,7 @@
 //! A bounding-volume hierarchy over a triangle mesh, for ray and box queries.
 
 use openrscad_geom::Mesh;
+use rayon::prelude::*;
 
 pub type V3 = [f64; 3];
 
@@ -38,13 +39,9 @@ fn tri_box(m: &Mesh, t: usize) -> (V3, V3) {
 
 impl<'a> Bvh<'a> {
     pub fn new(mesh: &'a Mesh) -> Self {
-        let boxes: Vec<_> = (0..mesh.tris.len()).map(|t| tri_box(mesh, t)).collect();
+        let boxes: Vec<_> = (0..mesh.tris.len()).into_par_iter().map(|t| tri_box(mesh, t)).collect();
         let mut order: Vec<u32> = (0..mesh.tris.len() as u32).collect();
-        let mut nodes = Vec::new();
-        if !order.is_empty() {
-            let n = order.len();
-            build(&boxes, &mut order, 0, n, &mut nodes);
-        }
+        let nodes = if order.is_empty() { Vec::new() } else { build_par(&boxes, &mut order, 0) };
         Bvh {
             mesh,
             nodes,
@@ -136,12 +133,62 @@ pub fn shares_vertex(m: &Mesh, a: usize, b: usize) -> bool {
     m.tris[a].iter().any(|v| m.tris[b].contains(v))
 }
 
+/// Subtrees at least this big are built on two threads.
+const PAR_FROM: usize = 20_000;
+
+/// The nodes of the tree over `order` (whose first slot is slot `base` of the whole order), numbered from 0, in the
+/// order `build` makes them. The halves of a big node are built side by side and joined with their indices shifted.
+fn build_par(boxes: &[(V3, V3)], order: &mut [u32], base: usize) -> Vec<Node> {
+    let n = order.len();
+    if n < PAR_FROM {
+        let mut nodes = Vec::new();
+        build(boxes, order, 0, n, &mut nodes, base);
+        return nodes;
+    }
+    let mut lo = [f64::MAX; 3];
+    let mut hi = [f64::MIN; 3];
+    for &t in order.iter() {
+        let (l, h) = boxes[t as usize];
+        for k in 0..3 {
+            lo[k] = lo[k].min(l[k]);
+            hi[k] = hi[k].max(h[k]);
+        }
+    }
+    let axis = (0..3)
+        .max_by(|&i, &j| (hi[i] - lo[i]).total_cmp(&(hi[j] - lo[j])))
+        .unwrap();
+    let mid = n / 2;
+    let centre = |t: &u32| {
+        let (l, h) = boxes[*t as usize];
+        l[axis] + h[axis]
+    };
+    order.select_nth_unstable_by(mid, |x, y| centre(x).total_cmp(&centre(y)));
+    let (left, right) = order.split_at_mut(mid);
+    let (l, r) = rayon::join(|| build_par(boxes, left, base), || build_par(boxes, right, base + mid));
+    let mut nodes = Vec::with_capacity(1 + l.len() + r.len());
+    nodes.push(Node { lo, hi, a: 1, count: 0, right: 1 + l.len() as u32 });
+    let shift = |mut n: Node, by: u32| {
+        if n.count == 0 {
+            n.a += by;
+            n.right += by;
+        }
+        n
+    };
+    nodes.extend(l.into_iter().map(|n| shift(n, 1)));
+    let by = 1 + (nodes.len() - 1) as u32;
+    nodes.extend(r.into_iter().map(|n| shift(n, by)));
+    nodes
+}
+
+/// Adds the node over `order[start..end]` and its subtree to `nodes`; leaves name their triangles by slot (`base` +
+/// the position in `order`).
 fn build(
     boxes: &[(V3, V3)],
     order: &mut [u32],
     start: usize,
     end: usize,
     nodes: &mut Vec<Node>,
+    base: usize,
 ) -> u32 {
     let mut lo = [f64::MAX; 3];
     let mut hi = [f64::MIN; 3];
@@ -156,7 +203,7 @@ fn build(
     nodes.push(Node {
         lo,
         hi,
-        a: start as u32,
+        a: (base + start) as u32,
         count: (end - start) as u32,
         right: 0,
     });
@@ -172,8 +219,8 @@ fn build(
         l[axis] + h[axis]
     };
     order[start..end].select_nth_unstable_by(mid - start, |x, y| centre(x).total_cmp(&centre(y)));
-    let left = build(boxes, order, start, mid, nodes);
-    let right = build(boxes, order, mid, end, nodes);
+    let left = build(boxes, order, start, mid, nodes, base);
+    let right = build(boxes, order, mid, end, nodes, base);
     let n = &mut nodes[me as usize];
     n.count = 0;
     n.a = left;
@@ -272,6 +319,71 @@ mod tests {
             b.ray([5.0, 5.0, -2.0], [0.0, 0.0, 1.0], None, false, 10.0)
                 .is_none()
         );
+    }
+
+    /// A bumpy sheet of about 24k triangles: big enough for the threaded build.
+    fn sheet() -> Mesh {
+        let n = 110usize;
+        let mut verts = Vec::new();
+        for j in 0..=n {
+            for i in 0..=n {
+                let (x, y) = (i as f64 * 0.1, j as f64 * 0.1);
+                verts.push([x, y, (x * 3.0).sin() * (y * 2.0).cos() * 0.3]);
+            }
+        }
+        let at = |i: usize, j: usize| (j * (n + 1) + i) as u32;
+        let mut tris = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                tris.push([at(i, j), at(i + 1, j), at(i + 1, j + 1)]);
+                tris.push([at(i, j), at(i + 1, j + 1), at(i, j + 1)]);
+            }
+        }
+        Mesh { verts, tris }
+    }
+
+    #[test]
+    fn the_threaded_build_answers_like_a_brute_force_scan() {
+        let m = sheet();
+        assert!(m.tris.len() >= PAR_FROM);
+        let b = Bvh::new(&m);
+        for k in 0..300 {
+            let p = [0.3 + (k % 17) as f64 * 0.6, 0.2 + (k % 23) as f64 * 0.45, 2.0];
+            let d = [0.0, 0.0, -1.0];
+            let brute = m
+                .tris
+                .iter()
+                .filter_map(|t| {
+                    let [a, bb, c] = t.map(|i| m.verts[i as usize]);
+                    moller(p, d, a, bb, c).filter(|&h| h > 1e-4 && h <= 10.0)
+                })
+                .fold(None, |best: Option<f64>, h| Some(best.map_or(h, |x| x.min(h))));
+            let fast = b.ray(p, d, None, false, 10.0);
+            match (brute, fast) {
+                (Some(x), Some(y)) => assert!((x - y).abs() < 1e-9, "ray {k}: {x} vs {y}"),
+                (None, None) => {}
+                other => panic!("ray {k}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn the_threaded_build_finds_every_overlap() {
+        let m = sheet();
+        let b = Bvh::new(&m);
+        let (lo, hi) = ([2.0, 3.0, -1.0], [2.5, 3.4, 1.0]);
+        let mut fast = Vec::new();
+        b.overlapping(lo, hi, &mut fast);
+        fast.sort_unstable();
+        let mut brute: Vec<usize> = (0..m.tris.len())
+            .filter(|&t| {
+                let (l, h) = tri_box(&m, t);
+                (0..3).all(|k| h[k] >= lo[k] && l[k] <= hi[k])
+            })
+            .collect();
+        brute.sort_unstable();
+        assert!(!brute.is_empty());
+        assert_eq!(fast, brute);
     }
 
     #[test]

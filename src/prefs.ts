@@ -40,10 +40,9 @@ export async function loadPrefs(): Promise<void> {
       console.warn("preferences store unavailable, using localStorage", e);
     }
   }
-  for (const key of KEYS) {
-    const value = store ? await store.get(key) : fromLocalStorage(key);
-    if (value !== undefined) cache.set(key, value);
-  }
+  // all the keys at once: with the store each read is a round trip to the backend, and they used to queue one behind the other
+  const values = await Promise.all(KEYS.map(async (key) => [key, store ? await store.get(key) : fromLocalStorage(key)] as const));
+  for (const [key, value] of values) if (value !== undefined) cache.set(key, value);
 }
 
 export function getPref<T>(key: string): T | undefined {

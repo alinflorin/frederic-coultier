@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use manifold_csg::{CrossSection, JoinType, Manifold};
 use openrscad_geom::Mesh;
@@ -98,6 +99,27 @@ fn to_mesh(m: &Manifold) -> Mesh {
     };
     let tris = tris.chunks(3).map(|t| [t[0] as u32, t[1] as u32, t[2] as u32]).collect();
     Mesh { verts, tris }
+}
+
+/// Imported files already turned into solids. Parsing and checking a big mesh is most of what a script that imports one
+/// costs, and it would be paid again on every edit; the solid is a cheap shared handle. The file's own `Arc` is held
+/// with it, so the address that identifies it cannot be reused for other bytes while it is here.
+fn imported_solid(bytes: &Arc<Vec<u8>>) -> Result<Manifold, String> {
+    static SOLIDS: Mutex<Vec<(Arc<Vec<u8>>, Manifold)>> = Mutex::new(Vec::new());
+    const KEEP: usize = 6;
+    {
+        let list = SOLIDS.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((_, solid)) = list.iter().find(|(held, _)| Arc::ptr_eq(held, bytes)) {
+            return Ok(solid.clone());
+        }
+    }
+    let solid = from_mesh(&Mesh::from_stl(bytes))?;
+    let mut list = SOLIDS.lock().unwrap_or_else(|p| p.into_inner());
+    if list.len() >= KEEP {
+        list.remove(0);
+    }
+    list.push((bytes.clone(), solid.clone()));
+    Ok(solid)
 }
 
 fn from_mesh(mesh: &Mesh) -> Result<Manifold, String> {
@@ -239,8 +261,7 @@ fn install<'js>(ctx: &Ctx<'js>, root: &Rc<RefCell<Arena>>) -> rquickjs::Result<(
         native!(ctx, "m_import", move |c: Ctx<'js>, name: String| -> rquickjs::Result<i32> {
             let bytes = crate::assets::get(&name)
                 .ok_or_else(|| throw(&c, format!("importStl: no imported mesh named \"{name}\"")))?;
-            let mesh = Mesh::from_stl(&bytes);
-            let solid = from_mesh(&mesh)
+            let solid = imported_solid(&bytes)
                 .map_err(|e| throw(&c, format!("importStl: \"{name}\" is not a closed manifold mesh ({e}). Repair it first.")))?;
             Ok(arena.borrow_mut().add(solid))
         });
@@ -502,4 +523,27 @@ mod tests {
         assert!(!e.message.is_empty());
     }
 
+
+    /// A closed tetrahedron of the given size as STL bytes.
+    fn tetra(s: f64) -> Vec<u8> {
+        Mesh {
+            verts: vec![[0.0, 0.0, 0.0], [s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]],
+            tris: vec![[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]],
+        }
+        .to_binary_stl()
+    }
+
+    #[test]
+    fn an_imported_file_gives_the_same_solid_again_and_follows_a_replacement() {
+        let _turn = crate::assets::TEST_TURN.lock().unwrap_or_else(|p| p.into_inner());
+        crate::assets::replace_all([("t.stl".to_string(), tetra(6.0))]);
+        let volume = || run("return importStl('t.stl');").unwrap().mesh.volume();
+        let (a, b) = (volume(), volume());
+        assert!((a - 36.0).abs() < 1e-6, "{a}"); // 6^3 / 6
+        assert_eq!(a, b);
+        // the same name with other bytes is another file: the remembered solid must not be served
+        crate::assets::replace_all([("t.stl".to_string(), tetra(12.0))]);
+        assert!((volume() - 288.0).abs() < 1e-6);
+        crate::assets::replace_all([]);
+    }
 }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ComponentType } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Affix, Box, Group, Text, UnstyledButton } from "@mantine/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useMediaQuery } from "@mantine/hooks";
@@ -33,10 +34,7 @@ import { emptyProject, sampleProject } from "./defaults";
 import { appendSource } from "./importScad";
 import { filesKey, fullKey, mainFile, testNameOf, testTemplate, uniqueName, withScad, withText } from "./files";
 import type { SourceEngine } from "./files";
-import { ImportDialog } from "./components/ImportDialog";
-import { SculptDialog } from "./components/SculptDialog";
 import { removeSnapshot, renameSnapshot, restoreSnapshot, withSnapshot } from "./history";
-import { HistoryDialog } from "./components/HistoryDialog";
 import { orientOf, printPoint, unprintPoint } from "./printFrame";
 import { addRecent, baseName, fromWire, getRecents, removeRecent, toWire } from "./project";
 import type { Attached, ExportFormat, FcProject, ProjectSettings, SnapshotKind, SupportsData } from "./types";
@@ -44,13 +42,9 @@ import { MenuBar, type Menu } from "./components/MenuBar";
 import { SourcePane } from "./components/SourcePane";
 import { ChatPane } from "./components/ChatPane";
 import { PreviewPane, type RenderState } from "./components/PreviewPane";
-import { SettingsDialog, type Tab as SettingsTab } from "./components/SettingsDialog";
-import { ExportDialog } from "./components/ExportDialog";
+import type { Tab as SettingsTab } from "./components/SettingsDialog";
 import { sliceProject } from "./slice";
-import { PreferencesDialog } from "./components/PreferencesDialog";
 import { getPref, setPref } from "./prefs";
-import { KbDialog } from "./components/KbDialog";
-import { AboutDialog } from "./components/AboutDialog";
 import { McpIndicator } from "./components/McpIndicator";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import type { ExportPick } from "./components/ExportDialog";
@@ -62,6 +56,18 @@ import { useAgentBridge } from "./agent/useAgentBridge";
 import { listEngines, type EngineInfo } from "./chat/engines";
 import { useAgentChat } from "./chat/useAgentChat";
 import type { AgentApi } from "./agent/ops";
+
+// Dialogs are loaded when first opened, so the window comes up without their code (the sculpt window brings three.js's sculpting engine).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const lazyDialog = <M extends Record<K, ComponentType<any>>, K extends string>(load: () => Promise<M>, name: K) => lazy<M[K]>(() => load().then((m) => ({ default: m[name] })));
+const ImportDialog = lazyDialog(() => import("./components/ImportDialog"), "ImportDialog");
+const SculptDialog = lazyDialog(() => import("./components/SculptDialog"), "SculptDialog");
+const HistoryDialog = lazyDialog(() => import("./components/HistoryDialog"), "HistoryDialog");
+const SettingsDialog = lazyDialog(() => import("./components/SettingsDialog"), "SettingsDialog");
+const ExportDialog = lazyDialog(() => import("./components/ExportDialog"), "ExportDialog");
+const PreferencesDialog = lazyDialog(() => import("./components/PreferencesDialog"), "PreferencesDialog");
+const KbDialog = lazyDialog(() => import("./components/KbDialog"), "KbDialog");
+const AboutDialog = lazyDialog(() => import("./components/AboutDialog"), "AboutDialog");
 
 type PaneId = "source" | "chat" | "preview";
 const RELEASES_URL = "https://github.com/alinflorin/frederic-coultier/releases/latest";
@@ -895,6 +901,7 @@ function App() {
         </Box>
       )}
 
+      <Suspense fallback={null}>
       {sculpting && (
         <SculptDialog
           assets={sculpting.assets}
@@ -967,6 +974,7 @@ function App() {
           onRefreshEngines={refreshEngines}
           onClose={() => setDialog(null)}
         />}
+      </Suspense>
       {pending && (
         <ConfirmDialog
           name={title}
