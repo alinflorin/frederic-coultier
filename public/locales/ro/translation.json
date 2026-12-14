@@ -155,6 +155,8 @@
   },
   "preview": {
     "title": "Previzualizare",
+    "soft": "Vizualizare simplificată (WebGL indisponibil)",
+    "softHint": "Calculatorul acesta nu poate desena 3D cu placa video, așa că piesa e desenată pe procesor: fără umbre sau reflexii, și fără plasare sau pictare pe platoul de printare.",
     "views": "Vederi cameră",
     "view": {
       "front": "Față",

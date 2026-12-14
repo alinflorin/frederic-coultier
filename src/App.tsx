@@ -51,7 +51,7 @@ import type { ExportPick } from "./components/ExportDialog";
 import { Onboarding } from "./components/Onboarding";
 import { Welcome } from "./components/Welcome";
 import { Icon } from "./components/Icon";
-import type { Viewer } from "./components/viewer/Viewer";
+import type { ViewerApi } from "./components/viewer/viewerApi";
 import { useAgentBridge } from "./agent/useAgentBridge";
 import { listEngines, type EngineInfo } from "./chat/engines";
 import { useAgentChat } from "./chat/useAgentChat";
@@ -549,7 +549,7 @@ function App() {
   }, []);
 
   // --- agent: the MCP tools read and change the live project through this ---
-  const viewerRef = useRef<Viewer | null>(null);
+  const viewerRef = useRef<ViewerApi | null>(null);
   const live = useRef({ path, dirty, docName, render, layout, printView });
   live.current = { path, dirty, docName, render, layout, printView };
   const saveRef = useRef(doSave);

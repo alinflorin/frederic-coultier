@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Box, UnstyledButton } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import * as THREE from "three";
-import type { Viewer, ViewName } from "./Viewer";
+import type { ViewName } from "./Viewer";
+import type { ViewerApi } from "./viewerApi";
 
 const AXES: { view: ViewName; v: THREE.Vector3; label: string; positive: boolean }[] = [
   { view: "right", v: new THREE.Vector3(1, 0, 0), label: "X", positive: true },
@@ -17,7 +18,7 @@ const SIZE = 92;
 const R = 31;
 
 /** Axis orientation widget. Each end is a button that snaps the camera. */
-export function Gizmo({ viewer }: { viewer: Viewer | null }) {
+export function Gizmo({ viewer }: { viewer: ViewerApi | null }) {
   const { t } = useTranslation();
   const [q, setQ] = useState(new THREE.Quaternion());
 

@@ -155,6 +155,8 @@
   },
   "preview": {
     "title": "Preview",
+    "soft": "Simplified view (WebGL unavailable)",
+    "softHint": "This computer cannot draw 3D with the graphics card, so the piece is drawn on the processor: no shadows or reflections, and no placing or painting on the print plate.",
     "views": "Camera views",
     "view": {
       "front": "Front",

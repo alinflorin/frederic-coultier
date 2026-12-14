@@ -18,7 +18,8 @@ import {
 } from "../api";
 import type { RenderState } from "../components/PreviewPane";
 import { MESH_HEADER, type MeshBuf } from "../components/viewer/geometry";
-import type { CaptureOptions, Pin, Viewer } from "../components/viewer/Viewer";
+import type { CaptureOptions, Pin } from "../components/viewer/Viewer";
+import type { ViewerApi } from "../components/viewer/viewerApi";
 import { DENSITY } from "../materials";
 import type { ExportFormat, FcProject, Support, Zone } from "../types";
 import { DEFAULT_SETTINGS } from "../defaults";
@@ -45,7 +46,7 @@ export interface AgentApi {
   layoutPending(): boolean;
   printView(): boolean;
   setPrintView(v: boolean): void;
-  viewer(): Viewer | null;
+  viewer(): ViewerApi | null;
   edit(fn: (p: FcProject) => FcProject): void;
   /** Replaces the open project as a whole (not an edit of the source, so no "before agent" snapshot). */
   replace(next: FcProject): void;
@@ -760,7 +761,7 @@ const loadImage = (b64: string) =>
   });
 
 /** Six views of the piece on one sheet (3 × 2, labelled), so one picture shows it from all around. */
-export async function turnaround(viewer: Viewer, base: CaptureOptions) {
+export async function turnaround(viewer: ViewerApi, base: CaptureOptions) {
   const tile = 400;
   const aspect = base.width && base.height ? base.height / base.width : 1;
   const tw = tile;

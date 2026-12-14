@@ -6,6 +6,8 @@ import type { SourceFile, Attached, FcProject, ShadingMode } from "../types";
 import { DENSITY, ROUGHNESS } from "../materials";
 import { Viewer, type ViewName, type Pin, type Probe, type Section, type ViewerStats } from "./viewer/Viewer";
 import type { Measurement, P3 } from "./viewer/measure";
+import { SoftViewer } from "./viewer/SoftViewer";
+import type { ViewerApi } from "./viewer/viewerApi";
 import { FindingsCard, LayerCard, LocateCard, MeasurePanel, Readout, ZoneCard } from "./viewer/Panels";
 import { loopsToSegments, paintStep } from "./viewer/overlay";
 import { Gizmo } from "./viewer/Gizmo";
@@ -72,7 +74,7 @@ export function PreviewPane({
   onPatchPrinting: (p: Partial<Printing> | ((pr: Printing) => Partial<Printing> | null)) => void;
   onStats: (s: ViewerStats | null) => void;
   /** The 3D viewer, once it exists (null again when it goes away). */
-  onViewer?: (v: Viewer | null) => void;
+  onViewer?: (v: ViewerApi | null) => void;
   /** Drawing on the view to show the agent: given, the tool is offered and its picture goes here. */
   onAnnotated?: (picture: Attached) => void;
   /** The statement of the source a clicked spot comes from, to show in the editor (null = none). */
@@ -84,7 +86,9 @@ export function PreviewPane({
 }) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
-  const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [viewer, setViewer] = useState<ViewerApi | null>(null);
+  /** WebGL is not available here: the simplified view drawn on the CPU is shown instead. */
+  const [soft, setSoft] = useState(false);
   const [stats, setStats] = useState<ViewerStats | null>(null);
   const [grid, setGrid] = useState(true);
   const [dimensions, setDimensions] = useState(false);
@@ -149,11 +153,17 @@ export function PreviewPane({
   const renderedSource = render.files ?? project.files;
   useEffect(() => {
     if (!host.current) return;
-    let v: Viewer;
+    let v: ViewerApi;
     try {
       v = new Viewer(host.current);
     } catch {
-      return; // WebGL unavailable
+      // WebGL unavailable (or refused by the driver): draw on the CPU instead
+      try {
+        v = new SoftViewer(host.current) as unknown as ViewerApi;
+        setSoft(true);
+      } catch {
+        return;
+      }
     }
     setViewer(v);
     return () => {
@@ -526,6 +536,7 @@ export function PreviewPane({
           style={{ zIndex: 4, pointerEvents: "none" }}
           onPointerDown={(e) => e.stopPropagation()}
         >
+          {soft && <span className="chip glass" title={t("preview.softHint")} style={{ color: "var(--warn, var(--accent))" }}><Icon name="warn" size={12} /> {t("preview.soft")}</span>}
           {render.status === "rendering" && <span className="chip glass" style={{ color: "var(--accent)" }}>{t("preview.rendering")}</span>}
           {render.status === "error" && <span className="chip glass" style={{ color: "var(--bad)" }}><Icon name="warn" size={12} /> {t("preview.failed")}</span>}
           {render.status === "ok" && <span className="chip glass" style={{ color: "var(--ok)" }}><Icon name="check" size={12} /> {t("preview.rendered", { ms: render.ms })}</span>}

@@ -3,7 +3,7 @@ import { Box, Button, ColorInput, Group, Slider, Text, UnstyledButton } from "@m
 import { useTranslation } from "react-i18next";
 import type { Attached } from "../../types";
 import { Icon } from "../Icon";
-import type { Viewer } from "./Viewer";
+import type { ViewerApi } from "./viewerApi";
 
 interface Stroke {
   color: string;
@@ -51,7 +51,7 @@ export function Annotator({
   onSend,
   onClose,
 }: {
-  viewer: Viewer | null;
+  viewer: ViewerApi | null;
   onSend: (picture: Attached) => void;
   onClose: () => void;
 }) {
