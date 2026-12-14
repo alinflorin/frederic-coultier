@@ -59,7 +59,7 @@ print(await fc('check'));
 ## The model
 
 - The model is made of the project's **source files** (`src ls`), in millimetres, **Z up**. The app renders it live and the user watches every change. The ending of a file name picks its engine, and the compiled files are **joined (union) into one model**:
-  - `.scad`: OpenSCAD, the language of `kb`'s references and BOSL2.
+  - `.scad`: OpenSCAD, the language of `kb`'s references and BOSL2. **BOSL2 is bundled** (v2.0.776): `include <BOSL2/std.scad>` (and `include <BOSL2/nurbs.scad>`, `screws.scad`, ... any top-level file of the library) works in every `.scad` file with no setup. Prefer it for chamfers/rounding (`cuboid(..., rounding=, chamfer=)`), `attach`/`position`/`align` placement, `rect_tube`, `skin`/`path_sweep`, `xcopies`/`grid_copies`/`arc_copies`, threads and screws, NURBS. Its documentation and sources are in `kb` (folder `openscad-examples/BelfrySCAD_BOSL2`): look a function up there before using it, as its arguments differ from plain OpenSCAD.
   - `.manifold.js`: JavaScript over the Manifold mesh kernel (fast, always a valid solid), with the `manifold-3d` API.
   - `.occt.js`: JavaScript over OpenCASCADE, a B-rep kernel: **fillets, chamfers, shells, lofts, sweeps**, true curved surfaces.
   - `.truck.js`: JavaScript over monstertruck, a smaller B-rep kernel written in Rust (`Solid`, `Profile`: `Solid.box/cylinder/cone/sphere/torus`, `Solid.extrude(profile, v)`, `Solid.revolve(profile, origin, axis, degrees)`, `fuse/cut/common`, `translate/rotate/scale`, `fillet(r, edges)`, `edges()`, `Solid.text(string, depth, options)`). Younger than OpenCASCADE: a boolean may be refused (the error says so); then use `.occt.js`.
